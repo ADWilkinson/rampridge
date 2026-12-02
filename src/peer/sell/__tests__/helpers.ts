@@ -1,5 +1,7 @@
 import { vi, type Mock } from "vitest";
-import { CashError, deriveCashOrder, type CashClient, type CashErrorCode, type CashOrder, type PrepareResult } from "@zkp2p/cash";
+import { CashError, deriveCashOrder, type CashErrorCode } from "@zkp2p/cash";
+import { type SellerClient as CashClient, type PrepareResult } from "@/peer/sell/sdk";
+import { type SellOrder as CashOrder } from "@zkp2p/sdk";
 import type { Address, Hex, TransactionReceipt, WalletClient } from "viem";
 import type { TxSender, WalletCall, WalletKind } from "@/wallet/types";
 import { createPendingSellStore, memoryStorage, type KeyValueStorage, type PendingSellStore } from "../persistence";
@@ -58,7 +60,7 @@ export function mockCashClient(): MockCashClient & CashClient {
     "estimate",
     "cashout",
     "prepare",
-    "finalizePreparedCashout",
+    "finalizePrepared",
     "prepareAccessPolicy",
     "order",
     "buyer",
@@ -71,12 +73,6 @@ export function mockCashClient(): MockCashClient & CashClient {
   ] as const;
   const client = Object.fromEntries(methods.map((m) => [m, vi.fn()])) as unknown as MockCashClient & CashClient;
   client.orders.mockResolvedValue([]);
-  client.prepareAccessPolicy.mockImplementation((_depositId: string, method: Hex) => ({
-    to: ESCROW,
-    data: method,
-    value: 0n,
-    chainId: 8453,
-  }));
   return client;
 }
 

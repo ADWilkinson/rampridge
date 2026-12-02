@@ -18,7 +18,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["tests/fork/**/*.fork.test.ts"],
+    include: ["tests/fork/**/*.fork.test.ts", "tests/buy-parity/golden/v4-fulfil.parity.test.ts"],
     environment: "node",
     globalSetup: ["tests/fork/setup/global.ts"],
     env: { VITE_BASE_RPC_URL: FORK_RPC_URL, FORK_RPC_URL },

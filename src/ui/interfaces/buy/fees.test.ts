@@ -23,6 +23,10 @@ describe("feeBreakdown", () => {
     expect(feeBreakdown({ serviceBps: 95, service: 1_200_000n, manager: 0n, referrer: 0n, referrerBps: null, total: 1_200_000n })).toBe("1.20 USDC Peer");
   });
 
+  it("keeps a taker referral separate from RampRidge", () => {
+    expect(feeBreakdown({ serviceBps: null, service: 500_000n, referrer: 0n, referrerBps: null, manager: 0n, takerReferral: 250_000n, total: 750_000n })).toBe("0.50 USDC Peer + 0.25 USDC referral");
+  });
+
   it("names RampRidge's fee without a rate when Curator did not report one", () => {
     expect(feeBreakdown({ serviceBps: null, service: 950_000n, manager: 0n, referrer: 500_000n, referrerBps: null, total: 1_450_000n })).toBe(
       "0.95 USDC Peer + 0.50 USDC RampRidge",

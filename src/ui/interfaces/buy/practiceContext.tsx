@@ -13,7 +13,7 @@ export function usePractice(): boolean {
 }
 
 /** Said on every practice screen. */
-const PRACTICE_NOTE = "Practice trade: no money moves.";
+const PRACTICE_NOTE = "Practice trade: example prices and fees. No money moves.";
 
 export function PracticeNote({ tone = "stone", className }: { tone?: "stone" | "parchment"; className?: string }) {
   return (

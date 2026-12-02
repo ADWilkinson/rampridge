@@ -16,8 +16,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CDP_URL, beforeExecution, cdpPolicyRefusal, receiptWith, userOpEvent } from "@/wallet/__tests__/userOps";
 import { createSmartSender } from "@/wallet/senders";
 import type { WalletCall } from "@/wallet/types";
-import { PEER_ABIS } from "../../client";
-import { normalizeQuote, type BuyQuoteResult } from "../../market";
+import { O4_ABI, PEER_ABIS } from "../../client";
+import { PEER_CONTRACTS } from "@/config";
+import { normalizeQuote, type BuyQuote, type BuyQuoteResult } from "../../market";
 import { createBuyStore, type BuyDeps } from "../store";
 import { memoryOrderStorage } from "../storage";
 import type { BuyOrder } from "../types";
@@ -32,6 +33,8 @@ import {
   RAMPRIDGE_LEG,
   captureMessage,
   deferred,
+  eventAbi,
+  log,
   fakeClient,
   fakeExtension,
   fakeSender,
@@ -154,9 +157,75 @@ async function toSelectPayment(ctx: ReturnType<typeof setup>) {
 }
 
 describe("buy flow", () => {
+  it("retains a vault payout across reloads and allows only read-only actions until settlement", async () => {
+    const ctx = setup();
+    await toSelectPayment(ctx);
+    const vault = PEER_CONTRACTS.StakeVaultV2;
+    const amount = 48_600_663n;
+    const o4 = PEER_CONTRACTS.OrchestratorV4;
+    const mine = { intentHash: INTENT_HASH, recipient: BUYER, vault, amount };
+    ctx.fc.fulfillPrepare.mockResolvedValue({ to: o4, data: "0xf0f0", value: 0n, chainId: 8453 });
+    vi.mocked(ctx.sender.sendCalls).mockResolvedValue(receipt([
+      log(o4, eventAbi(O4_ABI, "IntentPayoutDeferred"), mine),
+      log(o4, eventAbi(O4_ABI, "IntentFulfilled"), { intentHash: INTENT_HASH, fundsTransferredTo: vault, amount, releasedBy: zeroAddress }),
+    ]));
+    await ctx.store.getState().choosePayment(0);
+    expect(ctx.store.getState()).toMatchObject({ step: "payoutPending", completion: null,
+      order: { status: "payoutPending", payout: { state: "held", vault, amount: amount.toString() } } });
+    const next = setup({ deps: { storage: ctx.storage } });
+    const status = vi.fn().mockRejectedValueOnce(new Error("not indexed"));
+    Object.assign(next.fc.client, { getPayoutStatus: status });
+    next.store.getState().bindSender(next.sender);
+    await flush();
+    const actions = next.store.getState();
+    await actions.requestQuotes({ fiatAmount: "20", currency: "USD" });
+    await actions.markPaid();
+    await actions.startVerification();
+    await actions.choosePayment(0);
+    await actions.cancelOrder();
+    actions.dismissOrder();
+    actions.reset();
+    expect(next.store.getState()).toMatchObject({ step: "payoutPending", order: { payout: { state: "held" } } });
+    expect(next.sender.sendCalls).not.toHaveBeenCalled();
+    expect(next.quotes).not.toHaveBeenCalled();
+    status.mockResolvedValue({ state: "CLAIMABLE", vault, recipient: BUYER, amount, maturesAt: 1_800_000_000n });
+    await actions.recover();
+    expect(ctx.storage.load(BUYER)?.payout).toMatchObject({ state: "claimable", maturesAt: 1_800_000_000_000 });
+    status.mockResolvedValue({ state: "RELEASED" });
+    await actions.recover();
+    expect(next.store.getState()).toMatchObject({ step: "payoutPending", order: { payout: { state: "resolved" } }, completion: null });
+    actions.dismissOrder();
+    expect(ctx.storage.load(BUYER)).toBeNull();
+  });
+
+  it("recovers a historical O4 receipt only when fulfillment paid this owner", async () => {
+    const ctx = setup();
+    const o4 = PEER_CONTRACTS.OrchestratorV4;
+    ctx.storage.save(storedOrder({ orchestrator: o4 }));
+    const result = (to: typeof BUYER) => receipt([log(o4, eventAbi(O4_ABI, "IntentFulfilled"), {
+      intentHash: INTENT_HASH, fundsTransferredTo: to, amount: 7n, releasedBy: zeroAddress,
+    })]);
+    const read = vi.fn().mockResolvedValue(result(ESCROW));
+    Object.assign(ctx.fc.client.publicClient, { getTransactionReceipt: read });
+    ctx.fc.intentByHash.mockResolvedValue({ status: "FULFILLED", fulfillTxHash: result(BUYER).transactionHash });
+    ctx.store.getState().bindSender(ctx.sender);
+    await flush();
+    expect(ctx.store.getState()).toMatchObject({ step: "payoutPending", completion: null, order: { payout: { state: "checking" } } });
+    read.mockResolvedValue(result(BUYER));
+    await ctx.store.getState().recover();
+    expect(ctx.store.getState()).toMatchObject({ step: "completed", completion: { usdcReceived: 7n } });
+    expect(ctx.storage.load(BUYER)).toBeNull();
+  });
+
+  // A historical partner-priced quote with an agreed RampRidge leg. The current
+  // public endpoint only carries an unattributed referral amount.
+  function withAgreedRampRidgeFee(quote: BuyQuote): BuyQuote {
+    const { takerReferral, ...fees } = quote.fees;
+    return { ...quote, fees: { ...fees, referrer: takerReferral!, referrerBps: 50 } };
+  }
   const feeQuoteSetup = () => {
     const ctx = setup();
-    const feeQuote = normalizeQuote(rawQuote({ referrerFeeAmount: "245333", referrerFeeBps: 50 }), "USD", NOW + 600_000)!;
+    const feeQuote = withAgreedRampRidgeFee(normalizeQuote(rawQuote({ referrerFeeAmount: "245333", referrerFeeBps: 50 }), "USD", NOW + 600_000)!);
     ctx.quotes.mockImplementation(async () => ({
       fiatAmount: 50_000_000n,
       currency: "USD",
@@ -230,11 +299,11 @@ describe("buy flow", () => {
     const tofiatSetup = () => {
       const { ctx, prepared } = feeQuoteSetup();
       // Live quotes net out the service, manager and referrer fees: 49_066_797 - 466_134 - 49_116 - 245_333.
-      const quote = normalizeQuote(
+      const quote = withAgreedRampRidgeFee(normalizeQuote(
         rawQuote({ tokenAmount: "48306214", referrerFeeAmount: "245333", referrerFeeBps: 50, totalFeeAmount: "760583" }),
         "USD",
         NOW + 600_000,
-      )!;
+      )!);
       ctx.quotes.mockImplementation(async () => ({
         fiatAmount: 50_000_000n,
         currency: "USD",
@@ -352,7 +421,7 @@ describe("buy flow", () => {
         actionType: "transfer_revolut",
         actionPlatform: "revolut",
       },
-      attestationServiceUrl: "https://attestation-service.zkp2p.xyz",
+      attestationServiceUrl: "https://attestation-proxy.zkp2p.xyz",
       postIntentHookData: "0x",
       orchestratorAddress: ORCHESTRATOR,
       txOverrides: { referrer: ["rampridge", "peer-ref-TOFIAT"] },

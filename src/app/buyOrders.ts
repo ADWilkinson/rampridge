@@ -23,14 +23,16 @@ export interface ScrollFacts {
 }
 
 export function paymentScrollExamine(pay: ScrollFacts, step: BuyStep | null, expired: boolean): string {
+  if (step === "payoutPending") return "Your USDC payout is pending. Read this scroll to check its status. Do not pay again.";
   if (step !== null && VERIFYING_STEPS.has(step)) return "Your payment is being verified.";
   if (expired) return "This offer has expired. If you already paid, read this scroll and verify it now. Otherwise don't pay it.";
-  const to = pay.payeeDisplay ? ` to ${pay.payeeDisplay}` : "";
-  return `Pay ${pay.amountText}${to} on ${pay.platformName} once, then verify it with Peer. If you have already paid, don't pay again.`;
+  if (!pay.payeeDisplay) return "Read the payment scroll to load the seller’s payment details. Wait to pay until the recipient is shown.";
+  return `Read this scroll for the recipient and the exact ${pay.amountText} ${pay.platformName} payment instructions. If you have already paid, don't pay again.`;
 }
 
 /** Chatbox reminder for an open order the player didn't just place (found on entry, recovered or adopted). */
-export function buyOrderReminder(expired: boolean, earlierWallet: boolean): string {
+export function buyOrderReminder(expired: boolean, earlierWallet: boolean, payoutPending = false): string {
+  if (payoutPending) return "Your USDC payout is pending. Read the Payment scroll in your inventory to check its status.";
   if (expired) return "Your buy offer has expired. If you already paid, read the Payment scroll and verify it now. Otherwise don't pay it.";
   return earlierWallet
     ? "You have an open buy offer from your earlier wallet. Read the Payment scroll in your inventory to pay it or to verify your payment."
@@ -70,7 +72,7 @@ export function canAdoptEarlierOrder(flow: FlowView, main: Address): boolean {
     flow.owner === main.toLowerCase() &&
     !flow.recovering &&
     !txPending(flow) &&
-    flow.order?.status !== "active" &&
+    flow.order?.status !== "active" && flow.order?.status !== "payoutPending" &&
     ADOPT_STEPS.has(flow.step)
   );
 }
@@ -83,7 +85,7 @@ export function canAdoptEarlierOrder(flow: FlowView, main: Address): boolean {
  * cancellation screen stays up until the player closes it.
  */
 export function canReleaseEarlierOrder(flow: FlowView, buyInterfaceOpen: boolean): boolean {
-  if (flow.recovering || txPending(flow) || flow.order?.status === "active") return false;
+  if (flow.recovering || txPending(flow) || flow.order?.status === "active" || flow.order?.status === "payoutPending") return false;
   if (flow.step === "quoted" || flow.step === "confirming") return true;
   if (buyInterfaceOpen) return false;
   return flow.step === "idle" || flow.step === "completed" || flow.step === "cancelled" || flow.step === "error";
@@ -155,5 +157,5 @@ export function blockedEarlierOrder(input: LatchInput, latched: boolean): string
   if (latched || !input.found || !input.main || input.found.at <= input.staleBefore) return null;
   const intentHash = input.found.intentHash.toLowerCase();
   if (input.released.has(intentHash)) return null;
-  return input.flow.owner === input.main.toLowerCase() && input.flow.order?.status === "active" ? intentHash : null;
+  return input.flow.owner === input.main.toLowerCase() && (input.flow.order?.status === "active" || input.flow.order?.status === "payoutPending") ? intentHash : null;
 }

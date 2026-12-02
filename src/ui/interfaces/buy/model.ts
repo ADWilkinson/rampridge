@@ -10,7 +10,7 @@ import type { ProgressState } from "@/ui/kit/ProgressBar";
 import type { PaymentInstructions } from "@/peer/buy/instructions";
 import type { BuyError, BuyErrorCode, BuyOrder, BuyStep } from "@/peer/buy/types";
 import { canInstallPeerExtension, extensionBrowser, peerExtension, type ExtensionStatus, type PaymentRow } from "@/peer/extension";
-import { FIAT_DECIMALS, RATE_DECIMALS, fiatDisplayDecimals, formatDecimal, formatFiat, rateFromAmounts, tryParseAmount } from "@/peer/format";
+import { FIAT_DECIMALS, RATE_DECIMALS, fiatDisplayDecimals, formatDecimal, formatFiat, formatUsdc, rateFromAmounts, tryParseAmount } from "@/peer/format";
 import type { BuyQuote, PlatformPrice } from "@/peer/market";
 import { BUY_PLATFORMS, needsRecipientId, platformsForCurrency, type BuyPlatform, type BuyPlatformId, type FiatCode } from "@/peer/platforms";
 
@@ -19,7 +19,11 @@ import { BUY_PLATFORMS, needsRecipientId, platformsForCurrency, type BuyPlatform
 
 export const SLOT_COUNT = 8;
 
-export type BuySlotStatus = "awaitingPayment" | "verifying" | "releasing" | "completed" | "cancelled" | "expired";
+export function expectedUsdcText(order: Pick<BuyOrder, "netUnknown" | "usdcExpected">): string {
+  return order.netUnknown ? "USDC (net amount pending)" : `${formatUsdc(order.usdcExpected)} USDC`;
+}
+
+export type BuySlotStatus = "awaitingPayment" | "verifying" | "releasing" | "payoutPending" | "completed" | "cancelled" | "expired";
 
 export interface BuySlotView {
   status: BuySlotStatus;
@@ -36,6 +40,7 @@ const BUY_SLOT_VIEW: Record<BuySlotStatus, BuySlotView> = {
   awaitingPayment: { status: "awaitingPayment", progress: 0.2, bar: "progress", label: "Pay the seller" },
   verifying: { status: "verifying", progress: 0.55, bar: "progress", label: "Verifying payment" },
   releasing: { status: "releasing", progress: 0.85, bar: "progress", label: "Releasing USDC" },
+  payoutPending: { status: "payoutPending", progress: 0.9, bar: "progress", label: "Payout pending" },
   completed: { status: "completed", progress: 1, bar: "complete", label: "Completed" },
   cancelled: { status: "cancelled", progress: 1, bar: "aborted", label: "Cancelled" },
   expired: { status: "expired", progress: 1, bar: "aborted", label: "Expired" },
@@ -56,6 +61,11 @@ const PAID_CLAIMED: BuySlotView = { status: "verifying", progress: 0.4, bar: "pr
  */
 export function buySlotView(step: BuyStep, order: BuyOrder | null, now: number, verificationFailed = false): BuySlotView | null {
   if (!order) return null;
+  if (order.status === "payoutPending" || step === "payoutPending") {
+    if (order.payout?.state === "resolved") return { ...BUY_SLOT_VIEW.payoutPending, label: "Check settlement" };
+    if (order.payout?.state === "claimable") return { ...BUY_SLOT_VIEW.payoutPending, label: "Ready to claim" };
+    return BUY_SLOT_VIEW.payoutPending;
+  }
   if (order.status === "fulfilled" || step === "completed") return BUY_SLOT_VIEW.completed;
   if (order.status === "cancelled" || step === "cancelled") return BUY_SLOT_VIEW.cancelled;
   if (step === "fulfilling") return BUY_SLOT_VIEW.releasing;
@@ -113,6 +123,7 @@ export function buySlotTarget(status: BuySlotStatus): "payment" | "verify" | "co
   switch (status) {
     case "verifying":
     case "releasing":
+    case "payoutPending":
       return "verify";
     case "completed":
     case "cancelled":

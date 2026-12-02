@@ -109,7 +109,6 @@ export function rawQuote(overrides: Partial<GetQuoteSingleResponse> = {}): GetQu
     sellerAutomatedReleaseAvailable: false,
     whitelistEnabled: false,
     allowedGroupIds: [],
-    disputeProtectionOptedOut: false,
     disputeProtectionRequiresStake: false,
     intent: {
       depositId: 6528,
@@ -128,7 +127,7 @@ export function rawQuote(overrides: Partial<GetQuoteSingleResponse> = {}): GetQu
   };
 }
 
-function eventAbi(abi: readonly unknown[], name: string): AbiEvent {
+export function eventAbi(abi: readonly unknown[], name: string): AbiEvent {
   const item = (abi as AbiEvent[]).find((x) => x.type === "event" && x.name === name);
   if (!item) throw new Error(`No ${name} event in ABI`);
   return item;
@@ -136,7 +135,7 @@ function eventAbi(abi: readonly unknown[], name: string): AbiEvent {
 
 type MinedLog = Log<bigint, number, false>;
 
-function log(address: Address, event: AbiEvent, args: Record<string, unknown>): MinedLog {
+export function log(address: Address, event: AbiEvent, args: Record<string, unknown>): MinedLog {
   const topics = encodeEventTopics({ abi: [event], eventName: event.name, args } as never) as [Hex, ...Hex[]];
   const nonIndexed = event.inputs.filter((i) => !i.indexed);
   const data = encodeAbiParameters(

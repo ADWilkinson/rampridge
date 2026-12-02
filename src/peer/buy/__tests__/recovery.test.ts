@@ -1,5 +1,6 @@
 import { zeroAddress, type Hex } from "viem";
 import { describe, expect, it, vi } from "vitest";
+import { PEER_CONTRACTS } from "@/config";
 import { EXPIRED_ORDER_ADOPT_MS, recoverBuyOrder } from "../recovery";
 import { BUYER, ESCROW, INTENT_HASH, QUOTE_FEES, fakeClient, pvIntentView, storedOrder } from "./helpers";
 
@@ -144,6 +145,20 @@ describe("what the buyer receives", () => {
     fc.accountIntents.mockResolvedValue([pvIntentView()]);
     fc.intentByHash.mockResolvedValue({ status: "SIGNALED", takerAmountNetFees: NET_WITH_MANAGER_FEE.toString() });
     expect(await adopt(fc)).toMatchObject({ kind: "active", order: { usdcExpected: NET_WITH_MANAGER_FEE } });
+  });
+
+  it("keeps a chain-only O4 fee-inclusive net unknown until the index supplies it", async () => {
+    const fc = fakeClient();
+    const view = pvIntentView();
+    fc.accountIntents.mockResolvedValue([{ ...view, intent: { ...view.intent, payerCommitment: INTENT_HASH } }]);
+    fc.intentByHash.mockResolvedValue(null);
+    const initial = await adopt(fc);
+    expect(initial).toMatchObject({ kind: "active", order: { orchestrator: PEER_CONTRACTS.OrchestratorV4, netUnknown: true, usdcExpected: 0n } });
+    if (initial.kind !== "active") throw new Error("expected a recovered active order");
+    fc.intentByHash.mockResolvedValue({ takerAmountNetFees: "48000000" });
+    const updated = await recover(fc, initial.order);
+    expect(updated).toMatchObject({ kind: "active", order: { usdcExpected: 48_000_000n } });
+    if (updated.kind === "active") expect(updated.order.netUnknown).toBeUndefined();
   });
 
   it("falls back to the referral legs only when neither storage nor the indexer knows", async () => {

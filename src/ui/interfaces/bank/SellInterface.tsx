@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import type { CurrencyType } from "@zkp2p/cash";
+import { type CurrencyType } from "@zkp2p/sdk";
 import { shareIdFor, usdcFromUnits } from "@shared/share";
 import {
   PEER_WEB_URL,
@@ -298,6 +298,7 @@ function SellForm({ flow, sender, mobile, balanceError, onRetryBalance }: { flow
           </div>
         </section>
         {flow.spreadEnabled && <SpreadPicker flow={flow} />}
+        <p className="rs-p11 rs-c-orange rs-shadow">New Venmo and PayPal listings are paused. Peer retired merchant-only access. You can manage existing offers in your bank.</p>
         {flow.legs.map((leg, i) => (
           <LegEditor
             key={leg.id}
@@ -962,6 +963,7 @@ function ListedView({ listed, onNew }: { listed: ListedSell; onNew: () => void }
 }
 
 function RecoveryView({ flow }: { flow: SellFlow }) {
+  const { open } = useGame();
   const error = flow.error!;
   const rows = stepRows(flow.steps);
   const reconcile = error.recovery.action === "reconcile";
@@ -972,6 +974,7 @@ function RecoveryView({ flow }: { flow: SellFlow }) {
       <ErrorNote error={error}>
         {error.transactionHash && <TextLink href={txUrl(error.transactionHash)}>View on Basescan</TextLink>}
         <ErrorButtons flow={flow} buttons={errorButtons(error)} />
+        {error.recovery.action === "retryAccessPolicy" && <StoneButton onClick={() => open({ id: "bank" })}>View offers in bank</StoneButton>}
       </ErrorNote>
     </div>
   );

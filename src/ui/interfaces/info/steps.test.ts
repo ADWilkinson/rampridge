@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { BUY_REFERRER_FEE } from "@/config";
 import { DEFAULT_INTENT_TTL_MS } from "@/peer/buy/chain";
 import { bankerScript } from "@/ui/interfaces/dialogue/scripts";
 import { BUY_STEP_TEXT, SELL_STEP_TEXT } from "./steps";
@@ -22,9 +21,8 @@ describe("How it works", () => {
     expect(DEFAULT_INTENT_TTL_MS).toBe(6 * 60 * 60 * 1000);
   });
 
-  it("names both fees, with RampRidge's at the rate the buy flow charges", () => {
-    expect(buyText).toMatch(/Peer's fee and RampRidge's 0\.5% fee come out of the USDC you receive; every confirm screen lists them\./);
-    expect(BUY_REFERRER_FEE.feeBps / 100).toBe(0.5);
+  it("explains where buyers see the quote’s fees and net amount", () => {
+    expect(buyText).toContain("Before you reserve an offer, the Exchange shows its fees and the USDC you’ll receive.");
   });
 
   it("matches the banker's own explanation of buying", () => {

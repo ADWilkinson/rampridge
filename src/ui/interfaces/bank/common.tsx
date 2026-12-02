@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQueries } from "@tanstack/react-query";
-import type { CashClient } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import { fetchSellOrder, sellQueryKeys, type SellFlowError, type SellOrderRow } from "@/peer/sell";
 import { ContextMenu } from "@/ui/frame";
 import { HelpLink } from "@/ui/interfaces/shared/help";

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { deriveCashOrder, type CashOrder } from "@zkp2p/cash";
+import { deriveCashOrder } from "@zkp2p/cash";
+import { type SellOrder as CashOrder } from "@zkp2p/sdk";
 import type { BalanceReader } from "../balance";
 import { isSellFlowError } from "../errors";
 import { fetchSellOrders, topUpSellOrder, toSellOrderRow, watchSellOrder, withdrawSellOrder } from "../orders";

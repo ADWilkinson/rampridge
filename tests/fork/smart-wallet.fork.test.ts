@@ -12,21 +12,17 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { buildMarketRateCurrencyOverride } from "@zkp2p/cash";
 import { decodeFunctionData, erc20Abi, getAddress, parseAbi, parseEventLogs, type Address, type Hex } from "viem";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { entryPoint06Abi, entryPoint06Address } from "viem/account-abstraction";
 import { PEER_ABIS, createPeerClient } from "@/peer/client";
-import { cancelBuyIntent, fulfillBuyIntent, readEscrowIntent, signalBuyIntent, type SignalResult } from "@/peer/buy/chain";
-import { toBuyError } from "@/peer/buy/errors";
-import type { BuyQuote } from "@/peer/market";
-import { BUY_PLATFORMS } from "@/peer/platforms";
+import { signalBuyIntent } from "@/peer/buy/chain";
 import { getCashClient } from "@/peer/sell/cash";
 import { fetchSellOrder, withdrawSellOrder } from "@/peer/sell/orders";
 import { createPendingSellStore, memoryStorage } from "@/peer/sell/persistence";
 import { submitSell } from "@/peer/sell/submit";
 import { forkClient, fundUsdc, usdcBalance } from "./helpers/anvil";
-import { fillableQuotes, forkAttestationService, readDeposit, readIntent, trustWitnessOnFork, verifierFor } from "./helpers/buy";
-import { installOffchain, recordedRequests, setAttestationHandler, uninstallOffchain } from "./helpers/offchain";
-import { ESCROW, ORCHESTRATOR, PAYMASTER_ALLOWLIST, WHITELIST_POLICY, currencyHash, paymentMethodHash } from "./helpers/peer";
+import { fillableQuotes, readDeposit } from "./helpers/buy";
+import { installOffchain, uninstallOffchain } from "./helpers/offchain";
+import { ESCROW, PAYMASTER_ALLOWLIST, currencyHash, paymentMethodHash } from "./helpers/peer";
 import { entryPointFailure, smartSender, type SmartWalletDouble, type SubmittedUserOperation } from "./helpers/senders";
 import { USDC_ADDRESS } from "@/config";
 
@@ -75,66 +71,22 @@ afterAll(() => {
 
 describe.each(["1", "1.1"] as const)("Coinbase Smart Wallet v%s", (version) => {
   let wallet: SmartWalletDouble;
-  let quote: BuyQuote;
-  let signal: SignalResult;
 
   beforeAll(async () => {
     wallet = await smartSender(version);
   });
 
-  test("the first user operation deploys the account and signals a real Curator-signed intent", async () => {
+  test("public quotes require buyer authentication before the first user operation", async () => {
     expect(await wallet.account.isDeployed()).toBe(false);
     const client = createPeerClient({ sender: wallet.sender });
-    expect(getAddress(client.walletClient.account?.address ?? "0x")).toBe(getAddress(wallet.account.address));
     const { quotes } = await fillableQuotes(client, wallet.account.address);
-    const failures: string[] = [];
-    for (const candidate of quotes) {
-      try {
-        signal = await signalBuyIntent(client, wallet.sender, candidate);
-        quote = candidate;
-        break;
-      } catch (error) {
-        failures.push(`${candidate.id}: ${toBuyError(error, { stage: "signal" }).code} ${String(error).slice(0, 300)}`);
-      }
-    }
-    if (!signal) throw new Error(`no quote signalled from the smart wallet:\n${failures.join("\n")}`);
-
-    // Curator signed for the smart account: it is msg.sender on the orchestrator.
-    const signed = recordedRequests((r) => r.url.endsWith("/v3/sign") && r.status === 200).at(-1);
-    expect(signed?.body).toMatchObject({ callerAddress: wallet.account.address, toAddress: wallet.account.address });
-
-    const op = wallet.operations.at(-1);
-    if (!op) throw new Error("no user operation was built");
-    expect(op.deployed).toBe(false);
-    expect(op.userOperation.initCode).not.toBe("0x");
-    expect(op.calls).toHaveLength(1);
-    expect(getAddress(op.calls[0]?.to ?? "0x")).toBe(ORCHESTRATOR);
-    expect(decodeFunctionData({ abi: COINBASE_ACCOUNT_ABI, data: op.userOperation.callData }).functionName).toBe("execute");
-    await expectSponsorable(op);
-
-    expect(await wallet.account.isDeployed()).toBe(true);
-    const intent = await readIntent(signal.intentHash);
-    expect(getAddress(intent.owner)).toBe(getAddress(wallet.account.address));
-    expect(getAddress(intent.to)).toBe(getAddress(wallet.account.address));
-    expect(intent.amount).toBe(quote.signalAmount);
-    // The app's receipt came back scoped to this account's operation: the intent was read from it.
-    expect(signal.txHash).toBe(op.bundleTx);
+    expect(quotes.length).toBeGreaterThan(0);
+    await expect(signalBuyIntent(client, wallet.sender, quotes[0]!)).rejects.toMatchObject({ status: 401 });
+    expect(wallet.operations).toHaveLength(0);
+    expect(await wallet.account.isDeployed()).toBe(false);
   });
 
-  test("cancel is a second user operation on the deployed account and frees the seller's USDC", async () => {
-    const before = await readDeposit(quote.depositId);
-    const client = createPeerClient({ sender: wallet.sender });
-    await cancelBuyIntent(client, wallet.sender, signal.intentHash, signal.orchestrator);
-    const op = wallet.operations.at(-1);
-    if (!op) throw new Error("no user operation was built");
-    expect(op.deployed).toBe(true);
-    expect(op.userOperation.initCode).toBe("0x");
-    await expectSponsorable(op);
-    expect((await readDeposit(quote.depositId)).remainingDeposits).toBe(before.remainingDeposits + quote.signalAmount);
-    expect(await readEscrowIntent(client, quote.escrow, quote.depositId, signal.intentHash)).toEqual({ open: false });
-  });
-
-  test("sell: approve + createDeposit run as ONE batched operation, the Venmo policy as another, withdraw as a third", async () => {
+  test("sell: approve + createDeposit run as ONE batched operation, withdraw as a second operation", async () => {
     const owner = wallet.account.address;
     await fundUsdc(owner, USDC(15));
     const storage = memoryStorage();
@@ -148,18 +100,16 @@ describe.each(["1", "1.1"] as const)("Coinbase Smart Wallet v%s", (version) => {
     const opsBefore = wallet.operations.length;
     const listed = await submitSell(deps, {
       amount: USDC(10),
-      legs: [{ platform: "venmo", currencies: ["USD"], offchainId: `rampridge-sw-${version.replace(".", "")}` }],
+      legs: [{ platform: "cashapp", currencies: ["USD"], offchainId: `rampridge-sw-${version.replace(".", "")}` }],
     });
-    const [depositOp, policyOp] = wallet.operations.slice(opsBefore);
-    if (!depositOp || !policyOp) throw new Error("expected a deposit and a policy user operation");
+    const [depositOp, extraOp] = wallet.operations.slice(opsBefore);
+    if (!depositOp || extraOp) throw new Error("expected exactly one deposit operation");
 
     expect(decodeFunctionData({ abi: COINBASE_ACCOUNT_ABI, data: depositOp.userOperation.callData }).functionName).toBe("executeBatch");
     expect(depositOp.calls.map((c) => getAddress(c.to))).toEqual([getAddress(USDC_ADDRESS), ESCROW]);
     await expectSponsorable(depositOp);
-    expect(policyOp.calls.map((c) => getAddress(c.to))).toEqual([getAddress(WHITELIST_POLICY)]);
-    await expectSponsorable(policyOp);
     expect(listed.txHashes.createDeposit).toBe(depositOp.bundleTx);
-    expect(listed.txHashes.accessPolicy).toEqual([policyOp.bundleTx]);
+    expect(listed.txHashes.accessPolicy).toEqual([]);
     expect(await usdcBalance(owner)).toBe(USDC(5));
 
     const deposit = await readDeposit(listed.depositId.split("_").at(-1) ?? "");
@@ -233,52 +183,13 @@ describe.each(["1", "1.1"] as const)("Coinbase Smart Wallet v%s", (version) => {
     expect(await usdcBalance(owner)).toBe(before);
   });
 
-  test("buy end to end: signal, then fulfil from the smart wallet releases the USDC to it", async () => {
-    const client = createPeerClient({ sender: wallet.sender });
-    const { quotes } = await fillableQuotes(client, wallet.account.address);
-    let bought: { quote: BuyQuote; signal: SignalResult } | null = null;
-    for (const candidate of quotes) {
-      try {
-        bought = { quote: candidate, signal: await signalBuyIntent(client, wallet.sender, candidate) };
-        break;
-      } catch {
-        // Liquidity moved: try the next offer.
-      }
-    }
-    if (!bought) throw new Error("no quote signalled from the smart wallet");
-    const witness = privateKeyToAccount(generatePrivateKey());
-    const { attestationVerifier } = await verifierFor(paymentMethodHash(bought.quote.platform));
-    await trustWitnessOnFork(attestationVerifier, witness.address);
-    const method = BUY_PLATFORMS[bought.quote.platform].verifyMethods[0];
-    if (!method) throw new Error("no verify method");
-    const before = await usdcBalance(wallet.account.address);
-    setAttestationHandler(forkAttestationService(witness));
-    const result = await fulfillBuyIntent(client, wallet.sender, bought.signal.intentHash, bought.signal.orchestrator, {
-      proofType: "buyerTee",
-      encryptedSessionMaterial: "fork-test-session-material",
-      params: { id: `fork-sw-${version}`, index: 0 },
-      actionType: method.actionType,
-      actionPlatform: method.actionPlatform,
-    }).finally(() => setAttestationHandler(null));
-    const op = wallet.operations.at(-1);
-    if (!op) throw new Error("no fulfil operation");
-    expect(op.calls.map((c) => getAddress(c.to))).toEqual([ORCHESTRATOR]);
-    await expectSponsorable(op);
-    const expected = bought.signal.referrerFeeWaived ? bought.quote.usdcAmount + bought.quote.fees.referrer : bought.quote.usdcAmount;
-    expect(result.released).not.toBeNull();
-    expect((result.released ?? 0n) - expected).toBeGreaterThanOrEqual(0n);
-    expect((result.released ?? 0n) - expected).toBeLessThanOrEqual(1n);
-    expect(await usdcBalance(wallet.account.address)).toBe(before + (result.released ?? 0n));
-    allOperations.push(...wallet.operations);
-  });
+  afterAll(() => { allOperations.push(...wallet.operations); });
 });
 
 describe("the CDP paymaster allowlist", () => {
   const ABIS = [
     { address: getAddress(USDC_ADDRESS), abi: erc20Abi },
     { address: ESCROW, abi: PEER_ABIS.escrow },
-    { address: ORCHESTRATOR, abi: PEER_ABIS.orchestrator },
-    { address: getAddress(WHITELIST_POLICY), abi: parseAbi(["function configureDeposit(address,uint256,bytes32,bool,bytes32[],address[])"]) },
   ];
 
   test("every sponsored call is one of the expected functions on an allowlisted contract", () => {
@@ -289,18 +200,14 @@ describe("the CDP paymaster allowlist", () => {
         const target = ABIS.find((a) => a.address === getAddress(call.to));
         if (!target) throw new Error(`call to ${call.to} is not on the paymaster allowlist`);
         const { functionName } = decodeFunctionData({ abi: target.abi, data: call.data } as never) as { functionName: string };
-        used.add(`${target.address === ESCROW ? "EscrowV2" : target.address === ORCHESTRATOR ? "OrchestratorV3" : target.address === WHITELIST_POLICY ? "WhitelistPolicy" : "USDC"}.${functionName}`);
+        used.add(`${target.address === ESCROW ? "EscrowV2" : "USDC"}.${functionName}`);
       }
     }
     expect([...used].sort()).toEqual(
       [
         "EscrowV2.createDeposit",
         "EscrowV2.withdrawDeposit",
-        "OrchestratorV3.cancelIntent",
-        "OrchestratorV3.fulfillIntent",
-        "OrchestratorV3.signalIntent",
         "USDC.approve",
-        "WhitelistPolicy.configureDeposit",
       ].sort(),
     );
   });

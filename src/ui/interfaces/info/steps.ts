@@ -18,7 +18,7 @@ export const BUY_STEP_TEXT: readonly StepText[] = [
   },
   {
     lead: "The seller's USDC is held for you.",
-    body: "When you confirm, the Peer contract on Base reserves the seller's USDC for your order until it expires. Peer's fee and RampRidge's 0.5% fee come out of the USDC you receive; every confirm screen lists them.",
+    body: "When you confirm, the Peer contract on Base reserves the seller's USDC for your order until it expires. Before you reserve an offer, the Exchange shows its fees and the USDC you’ll receive.",
   },
   {
     lead: "Pay the seller directly.",

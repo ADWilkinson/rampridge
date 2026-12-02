@@ -11,6 +11,30 @@ import { useBuyDeps } from "./deps";
 import { errorActions, errorText, feeWaived, usdcStack } from "./model";
 import { usePractice } from "./practiceContext";
 
+/** A deferred release has already consumed the original payment proof. */
+export function PendingPayout({ buy, order, parchment = false }: { buy: BuyFlowStore; order: BuyOrder; parchment?: boolean }) {
+  const payout = order.payout;
+  const claimable = payout?.state === "claimable";
+  const resolved = payout?.state === "resolved";
+  const heldUntil = payout?.maturesAt ? new Date(payout.maturesAt).toLocaleString() : null;
+  let explanation = "Check back here for the release status.";
+  if (resolved) explanation = "Check your wallet and your Peer history for the settlement outcome.";
+  else if (claimable) explanation = "Open Peer with the same wallet to claim your USDC, then check the payout here.";
+  else if (payout?.state === "held" && heldUntil) explanation = `Peer is holding your USDC until ${heldUntil}. Check the payout after that time.`;
+  return (
+    <div className={parchment ? "rb-pay__center" : "rb-gate"}>
+      <p className={cx("rs-b12", parchment ? "rb-ink" : "rs-c-orange rs-shadow")}>{resolved ? "Settlement resolved" : claimable ? "USDC ready to claim" : "USDC payout pending"}</p>
+      <p className={cx("rs-p12", parchment ? "rb-ink" : "rs-c-white rs-shadow")}>{payout?.state === "held" || claimable ? "Your payment was accepted. Do not pay the seller again." : "Do not pay the seller again."}</p>
+      <p className={cx("rs-p12", parchment ? "rb-ink" : "rs-c-orange rs-shadow")}>{explanation}</p>
+      <div className="rb-buttons">
+        {(claimable || resolved) && <a className={cx("rs-textbtn rs-p12", parchment ? "rb-ink" : "rs-textbtn--yellow")} href="https://app.peer.xyz/" target="_blank" rel="noopener noreferrer">{claimable ? "Open Peer to claim" : "Open Peer history"}</a>}
+        {resolved && <StoneButton disabled={buy.recovering} onClick={() => buy.dismissOrder()}>Dismiss settled order</StoneButton>}
+        <StoneButton disabled={buy.recovering} onClick={() => void buy.recover()}>{buy.recovering ? "Checking payout…" : "Check payout"}</StoneButton>
+      </div>
+    </div>
+  );
+}
+
 /** USDC drawn as the coins item: whole dollars as the stack, exact cents on examine. */
 export function usdcItem(usdc: bigint, name = "USDC"): ItemData {
   const stack = usdcStack(usdc);
@@ -309,6 +333,7 @@ export function BuyErrorPanel({
   return (
     <div className={cx("rb-error", tone === "parchment" && "rb-error--parchment")} role="alert">
       <p className={cx("rs-p12", tone === "parchment" ? "rb-ink-red" : "rs-c-stone-red rs-shadow")}>{errorText(error, expired)}</p>
+      {error.code === "identity_required" && <a className="rs-textbtn rs-textbtn--yellow rs-p12" href="https://app.peer.xyz/" target="_blank" rel="noopener noreferrer">Open Peer to verify your payment account</a>}
       {withActions && (
         <div className="rb-buttons">
           {actions.primary && (

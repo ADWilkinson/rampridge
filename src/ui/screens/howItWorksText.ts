@@ -26,7 +26,7 @@ export const HOW_IT_WORKS_STEPS: readonly HowItWorksStep[] = [
   },
   {
     title: "The contract releases your USDC.",
-    body: "Once the proof checks out, the Peer contract on Base sends the seller's escrowed USDC to your wallet. Peer's fee and RampRidge's 0.5% fee come out of the USDC you receive; every confirm screen lists them.",
+    body: "Once the proof checks out, the Peer contract on Base sends the seller's escrowed USDC to your wallet. Before you reserve an offer, the Exchange shows its fees and the USDC you’ll receive.",
   },
   {
     title: "Sellers deposit USDC and get paid.",

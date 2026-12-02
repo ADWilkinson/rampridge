@@ -1,48 +1,25 @@
-/**
- * Seller spread on the live oracle rate, as Peer's web app offers it when a
- * deposit is created (helpers/depositRateConfig.ts buildSpreadOracleRateConfig,
- * NewDeposit/utils/computeSpreadRate.ts): every currency keeps its spread
- * oracle (adapter, adapter config, max staleness, the 1 wei minimum
- * conversion rate sentinel) and only `spreadBps` changes. A buyer pays
- * oracle x (1 + spreadBps / 10000) fiat per USDC, so a positive spread pays
- * the seller more and a negative one fills faster. Peer web allows -5% to +5%
- * for a new deposit.
- *
- * A 0% spread is Peer Cash's own `prepare()` unchanged (submit.ts). Peer Cash
- * 0.7.2 only builds zero-spread tuples, so a non-zero spread is built here
- * with Peer Cash's exported `prepareCashDepositParams` (the same Curator
- * `makers/create` registration and error mapping, payment-method hashes,
- * gating service, intent range and retainOnEmpty), the spread set on each
- * oracle tuple, and the same approve + createDeposit calls with the same
- * ERC-8021 codes. Peer Cash's order reads refuse such a deposit; see
- * `spreadOrders.ts`.
+/** Custom signed-spread preparation and owner-authenticated maker registration.
+ * The current SDK sends the unsigned deposit. Cash supplies the public tuple
+ * builder used by existing RampRidge spread orders. Both paths retain the
+ * same oracle, receipt recovery key and ERC-8021 codes.
  */
-
-import {
-  CASH_ATTRIBUTION_CODE,
-  errors,
-  isCashError,
-  normalizeCashPayee,
-  prepareCashDepositParams,
-  toCashReferralAttributionCode,
-  type PrepareResult,
-  type PreparedTransaction,
-} from "@zkp2p/cash";
+import { SELL_ATTRIBUTION_CODE as CASH_ATTRIBUTION_CODE, toSellReferralAttributionCode as toCashReferralAttributionCode, type PreparedTransaction } from "@zkp2p/sdk";
+import { errors, normalizeCashPayee, prepareCashDepositParams } from "@zkp2p/cash";
+import { isSellerError as isCashError, type PrepareResult } from "@/peer/sell/sdk";
 import {
   Zkp2pClient,
   appendAttributionToCalldata,
-  getPaymentMethodsCatalog,
-  resolvePaymentMethodHashFromCatalog,
   type OnchainCurrency,
 } from "@zkp2p/sdk";
 import { createWalletClient, encodeFunctionData, http, parseAbi, type Hex } from "viem";
 import { base } from "viem/chains";
 import { BASE_RPC_URL, CHAIN_ID, PEER_API_URL, PEER_REFERRAL_CODE, PEER_REFERRER } from "@/config";
 import type { ResolvedLeg } from "./machine";
+import { canListSellPlatform } from "./platformPolicy";
 import { isValidSpreadBps } from "./spreadRate";
 
 // ---------------------------------------------------------------------------
-// The SDK client (built as Peer Cash builds its read client)
+// Lower-level SDK for signed spreads and owner-authorized maker updates.
 // ---------------------------------------------------------------------------
 
 /** The parts of the SDK client the spread path and the spread-order reads use. */
@@ -62,9 +39,11 @@ export type SellSdkClient = Pick<
 let sdkClient: Zkp2pClient | null = null;
 
 /** Production, Curator at api.zkp2p.xyz, Base RPC, no account: reads and unsigned prepares only. */
-export function getSellSdkClient(): Zkp2pClient {
+export function getSellSdkClient(getAuthorizationToken?: () => Promise<string | null>): Zkp2pClient {
+  if (!getAuthorizationToken && sdkClient) return sdkClient;
   const transport = http(BASE_RPC_URL);
-  sdkClient ??= new Zkp2pClient({
+  const client = new Zkp2pClient({
+    getAuthorizationToken,
     walletClient: createWalletClient({ chain: base, transport }),
     chainId: CHAIN_ID,
     runtimeEnv: "production",
@@ -72,7 +51,8 @@ export function getSellSdkClient(): Zkp2pClient {
     rpcUrl: BASE_RPC_URL,
     baseApiUrl: PEER_API_URL,
   } as ConstructorParameters<typeof Zkp2pClient>[0]);
-  return sdkClient;
+  if (!getAuthorizationToken) sdkClient = client;
+  return client;
 }
 
 /** The ERC-8021 codes every sell transaction carries, in Peer Cash's order (peer-cash, peer-ref-TOFIAT, rampridge). */
@@ -80,15 +60,8 @@ export function sellAttributionCodes(): string[] {
   return [CASH_ATTRIBUTION_CODE, toCashReferralAttributionCode(PEER_REFERRAL_CODE), PEER_REFERRER];
 }
 
-/** Peer Cash's restricted (Peer Pay) platforms: their legs get an access policy after the deposit. */
-const ACCESS_POLICY_PLATFORMS: ReadonlySet<string> = new Set(["venmo", "paypal"]);
-/** Platforms whose new payees need an identity attestation (Peer Cash's list). */
-const IDENTITY_ATTESTATION_PLATFORMS: ReadonlySet<string> = new Set(["wise", "paypal", "alipay"]);
+const IDENTITY_ATTESTATION_PLATFORMS: ReadonlySet<string> = new Set(["alipay"]);
 const ERC20_APPROVE_ABI = parseAbi(["function approve(address spender, uint256 amount) returns (bool)"]);
-
-function paymentMethodHashOf(platform: string): Hex {
-  return resolvePaymentMethodHashFromCatalog(platform, getPaymentMethodsCatalog(CHAIN_ID, "production") as never) as Hex;
-}
 
 type DepositParams = Awaited<ReturnType<typeof prepareCashDepositParams>>;
 
@@ -103,20 +76,23 @@ export interface PrepareSpreadSellInput {
   /** USDC base units. */
   amount: bigint;
   legs: readonly Pick<ResolvedLeg, "platform" | "currencies" | "offchainId">[];
-  /** Non-zero, inside Peer's -500..+500 bps. */
+  /** Signed oracle offset, in basis points. The owner-update path also accepts zero. */
   spreadBps: number;
   /** Peer's single-order range (Alipay); Peer Cash's default otherwise. */
   intentAmountRange?: { min: bigint; max: bigint };
 }
 
-/**
- * Peer Cash's `prepare()` with the seller's spread on every oracle tuple:
- * the approve + createDeposit batch, the registered payee hashes and the Peer
- * Pay payment methods that need an access policy afterwards.
- */
-export async function prepareSpreadSell(sdk: Pick<SellSdkClient, "chainId" | "runtimeEnv" | "registerPayeeDetails" | "prepareCreateDeposit">, input: PrepareSpreadSellInput): Promise<PrepareResult> {
+type DepositBuilder = Pick<SellSdkClient, "chainId" | "runtimeEnv" | "registerPayeeDetails" | "prepareCreateDeposit">;
+
+export function prepareSpreadSell(sdk: DepositBuilder, input: PrepareSpreadSellInput): Promise<PrepareResult> {
+  if (!input.spreadBps) return Promise.reject(new Error("Invalid spread: 0 bps"));
+  return prepareOracleSell(sdk, input);
+}
+
+export async function prepareOracleSell(sdk: DepositBuilder, input: PrepareSpreadSellInput): Promise<PrepareResult> {
   const { amount, legs, spreadBps, intentAmountRange } = input;
-  if (!isValidSpreadBps(spreadBps) || spreadBps === 0) throw new Error(`Invalid spread: ${spreadBps} bps`);
+  if (!isValidSpreadBps(spreadBps)) throw new Error(`Invalid spread: ${spreadBps} bps`);
+  if (legs.some(leg => !canListSellPlatform(leg.platform))) throw new Error("Peer retired merchant-only enrollment for this payout platform.");
   if (legs.length === 0) throw errors.invalidPayoutPlatforms("at least one payout leg is required");
   const payouts = legs.map((leg) => {
     const [first, ...rest] = leg.currencies;
@@ -156,9 +132,6 @@ export async function prepareSpreadSell(sdk: Pick<SellSdkClient, "chainId" | "ru
     value: 0n,
     chainId: CHAIN_ID,
   };
-  const accessPolicyPaymentMethods = [
-    ...new Set(legs.filter((leg) => ACCESS_POLICY_PLATFORMS.has(leg.platform.toLowerCase())).map((leg) => paymentMethodHashOf(leg.platform))),
-  ];
   return {
     txs: [approve, prepared as PreparedTransaction],
     steps: [
@@ -166,7 +139,7 @@ export async function prepareSpreadSell(sdk: Pick<SellSdkClient, "chainId" | "ru
       { kind: "createDeposit", description: "Create the protocol-held cash-out order." },
     ],
     register: { hashedOnchainIds: (params.paymentMethodDataOverride ?? []).map((d) => d.payeeDetails) },
-    accessPolicyRequired: accessPolicyPaymentMethods.length > 0,
-    accessPolicyPaymentMethods,
+    accessPolicyRequired: false,
+    accessPolicyPaymentMethods: [],
   } as PrepareResult;
 }

@@ -11,7 +11,7 @@
  *   GET  /__e2e/revolut/transactions           the account's last 20 transactions (x-e2e-revolut-cookie)
  *
  * The page rewrites https://attestation-service.zkp2p.xyz (and the SDK's
- * Railway fallback proxy) to /__e2e/attest, so the real service is never called.
+ * fallback proxies) to /__e2e/attest, so the real service is never called.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { CashClient } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import { getCashClient, type SellExtensionDeps } from "@/peer/sell";
 import { useIsMobile } from "@/ui/kit";
 

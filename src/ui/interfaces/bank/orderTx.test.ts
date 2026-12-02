@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { withExplain, type CashClient, type CashFill, type CashOrder, type CashOrderState } from "@zkp2p/cash";
+
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
+import { type SellFill as CashFill, type SellOrder as CashOrder, type SellOrderState as CashOrderState } from "@zkp2p/sdk";
 import { encodeAbiParameters, encodeEventTopics, parseAbi, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
 import { entryPoint07Address } from "viem/account-abstraction";
 import { memoryStorage, type BalanceReader, type KeyValueStorage } from "@/peer/sell";
@@ -50,7 +52,8 @@ function world(initial: Partial<Spec> = {}) {
   const order = (): CashOrder => {
     const remaining = spec.total - spec.filled - spec.returned;
     const live = !spec.withdrawn && spec.state !== "delivered" && spec.state !== "returned";
-    return withExplain({
+    return {
+      explain: () => "Practice order",
       depositId: DEPOSIT,
       state: spec.state,
       fills: spec.fills,
@@ -62,7 +65,7 @@ function world(initial: Partial<Spec> = {}) {
       intentCount: spec.fills.length,
       isInFlight: live,
       withdrawn: spec.withdrawn,
-    });
+    };
   };
   const apply = (data: string) => {
     const [verb, amount] = data.split(":");

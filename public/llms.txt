@@ -17,9 +17,9 @@
   computer, and Peer's escrow contract releases the USDC to your wallet.
 - Selling: deposit USDC into Peer's escrow with a payout handle. Orders are
   priced at the live oracle rate with an optional spread of -5% to +5%.
-- Fees: Peer's fee and a 0.5% RampRidge buy fee come out of the USDC
-  received and are listed on every confirm screen. RampRidge waives its fee
-  when the seller's order already carries its Peer referral code.
+- Fees: the Exchange shows each offer’s fees and net USDC before the buyer
+  reserves it. Guest quotes are public. A signed-in buyer can see the
+  seller’s payment details once their reservation is active.
 - A practice trade walks the whole buy flow on a simulated seller, wallet and
   extension, with no login and no money.
 - Logins: email, Google, an existing Peer account or any wallet, through

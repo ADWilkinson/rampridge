@@ -56,6 +56,20 @@ database change in this runbook (world settings, moderation, cleanup with
 8. Run `bun run ops:matrix` once more just before announcing. It should end
    "No errors." (see [Peer matrix](#peer-matrix-what-can-be-bought-and-sold-right-now)).
 
+### Checking Peer integration health
+
+A healthy game server can still show an empty bank. Compare `/api/market`
+with `bun run ops:matrix` against the same currencies and trade sizes.
+Curator's current public orderbook reports `disputeProtectionRequiresStake`;
+the health probe checks the access-policy fields even on restricted offers.
+The market flags an upstream error if Peer lists offers but the SDK decodes
+an empty first page.
+
+Guest quotes are public. Reserving an offer uses the buyer’s authenticated
+wallet and, where required, a verified payment account. Seller payment
+details are revealed to the owner of an active intent. Never use a sample
+payee or a fee from another offer while investigating an order.
+
 ## Deploy
 
 ```bash
@@ -117,7 +131,7 @@ vercel logs --environment production --no-branch --since 15m --query client-erro
 4. The title downloads none of the Peer SDK, Privy, WalletConnect or Firebase.
    The title needs only the shell, the engine and the game assets; the realtime
    client, the world screen, the light interfaces and the merchants (Peer SDK)
-   load once the title is idle, and the trading interfaces, `@zkp2p/cash`, Privy
+   load once the title is idle, and the trading interfaces, the Peer SDK, Privy
    and WalletConnect once the world is idle or a player opens them.
    `src/app/titleGraph.test.ts` guards the source; this checks what is served:
 
@@ -255,11 +269,9 @@ without failing.
 - `none` in the BUY table means no fillable offer at that size, with
   Curator's nearby sizes in brackets. It's reported, never failed: the book
   moves by the minute, and many currencies are thin (on 2026-10-12, 20 of 71
-  pairs filled at $20 and 31 at $250). Venmo and PayPal are always `none`
-  while every deposit there is Peer Pay.
-- `pid:missing` on an Alipay quote means Curator has no Alipay PID for that
-  seller. The Exchange won't place an order with them, because the buyer
-  would have no QR to pay.
+  pairs filled at $20 and 31 at $250). Availability depends on the order size and the seller’s access policy.
+- `paused` on the Alipay row means the seller’s payment code is only
+  available to an active buyer. New Alipay reservations are paused.
 - `WARN` lines don't fail the run: an oracle reading over a day old, or a new
   verifier the app doesn't list.
 - It exits 0 on "No errors.", otherwise 1, with every failure on an `ERROR`
@@ -448,10 +460,12 @@ because they pay their own gas.
    Raise the global limit (and the per-user limit if one player hit it). Billing
    must cover it.
 2. "not in allowlist": a transaction targets a contract the policy does not list.
-   The allowlist is USDC, EscrowV2 `0x7777…00Ef`, OrchestratorV3
-   `0x014025fDE093f8701d86e9f38e2C3a9b779cb5c7`, WhitelistPolicy
-   `0x389Cd9bA91FfFcd83d267B241E975541892759Ce`. An SDK upgrade that moves a
-   contract needs the new address added.
+   Check the live CDP policy. The last recorded allowlist (October 2026)
+   included USDC, EscrowV2, OrchestratorV3 and the legacy WhitelistPolicy.
+   Current buys target OrchestratorV4 at
+   `0x74c55679268FAfB493864915aD16A320AB8c40Ba`. A working legacy policy
+   does not establish sponsorship for V4. Use the rejection and live policy
+   to identify the target before adjusting sponsorship.
 3. No deploy is needed. Players retry the same action.
 
 ### Curator (Peer API) down
@@ -468,11 +482,10 @@ stop. Deposits already listed keep working on-chain.
 ### Seller spreads
 
 A seller can price an order from -5% to +5% around the oracle rate; 0% is the
-default and lists through Peer Cash's own `prepare()` (`docs/design.md`,
-"Selling"). Peer Cash 0.7.2's order reads refuse a deposit with a non-zero
-spread, so the Bank's order list, withdraw and top-up reach those orders
-through `src/peer/sell/spreadOrders.ts`; zero-spread orders go through Peer
-Cash itself.
+default and lists through the SDK's `peer.sell.prepare()`. The Bank applies
+a custom spread through the advanced deposit API. Its order-management adapter
+(`src/peer/sell/spreadOrders.ts`) also reads and manages historical deposits
+that the standard seller API cannot open.
 
 **Turning spreads off (`SELL_SPREAD_ENABLED`).** It needs a deploy.
 
@@ -550,7 +563,8 @@ bun scripts/ops/intent.mjs <intent or tx hash>  # one order, open or closed
 |---|---|---|
 | OPEN, lock expires in N min | waiting for payment or proof | buyer pays the shown handle, then Verify payment in the Exchange (Peer extension) |
 | EXPIRED, not pruned | can still be fulfilled | if they paid, verify and fulfil now |
-| FULFILLED | USDC released (tx shown) | nothing stuck. Reload or reopen the Exchange |
+| FULFILLED | The transaction released USDC to the address shown | Check the release destination and transfer, then refresh the Exchange |
+| DEFERRED AT FULFILMENT | Peer proved the payment and sent USDC to the payout vault | Check the current payout status for that intent in the Exchange. The buyer has already paid |
 | CANCELLED / pruned | USDC back in the seller's deposit | if fiat was sent, the seller refunds off-platform, or escalate to Peer support with the intent hash and payment receipt |
 
 Search further back with `--days 14`. Basescan works too: OrchestratorV3

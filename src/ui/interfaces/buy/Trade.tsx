@@ -5,7 +5,7 @@ import type { Address } from "viem";
 import type { BuyFlowStore } from "@/peer/buy";
 import { formatFiat, formatUsdc, shortAddress } from "@/peer/format";
 import type { BuyQuote } from "@/peer/market";
-import { BUY_PLATFORMS, isBuyPlatformId, isFiatCode, type BuyPlatformId, type FiatCode } from "@/peer/platforms";
+import { ALIPAY_BUY_PAUSED, BUY_PLATFORMS, isBuyPlatformId, isFiatCode, type BuyPlatformId, type FiatCode } from "@/peer/platforms";
 import { AmountPad, ItemSlot, StoneButton, TextButton, Window, cx, useIsMobile } from "@/ui/kit";
 import { useGame, type InterfaceProps, type TradeTarget } from "../context";
 import { useBuy, useBuyDeps, useNeedsComputer } from "./deps";
@@ -27,7 +27,7 @@ import {
   stallPeerPayOnly,
   txInFlight,
 } from "./model";
-import { BuyErrorPanel, BuyNotice, ComputerAck, ComputerNotice, CurrencyIcon, DismissOfferPrompt, GasNote, LoginButton, Waiting, usdcItem } from "./parts";
+import { BuyErrorPanel, PendingPayout, BuyNotice, ComputerAck, ComputerNotice, CurrencyIcon, DismissOfferPrompt, GasNote, LoginButton, Waiting, usdcItem } from "./parts";
 import { PracticeNote, usePractice } from "./practiceContext";
 
 interface Market {
@@ -258,9 +258,12 @@ function TradeBody({ target, market, buy, onDecline }: { target: TradeTarget; ma
   // quote afresh, and quoting forgets an expired order the player may already have paid.
   const liveOrder = buy.order?.status === "active" ? buy.order : null;
   const cancellingOld = liveOrder === null && buy.pending === "cancel";
-  const offerScreen = liveOrder === null && !cancellingOld && screen === "offer" && buy.step !== "signaling";
+  const payoutPending = buy.order?.status === "payoutPending" || buy.step === "payoutPending";
+  const paused = platform === "alipay" && !deps.simulated;
+  const offerScreen = !paused && !payoutPending && liveOrder === null && !cancellingOld && screen === "offer" && buy.step !== "signaling";
   useEnterKey(offerScreen && game.sender && quote && !waiting && !matching && !tooLow && !tooHigh ? accept : null);
 
+  if (payoutPending && buy.order) return <PendingPayout buy={buy} order={buy.order} />;
   if (liveOrder) {
     const expired = deps.now() >= liveOrder.expiresAt;
     if (expired && confirmDismiss) {
@@ -292,6 +295,13 @@ function TradeBody({ target, market, buy, onDecline }: { target: TradeTarget; ma
         </div>
       </div>
     );
+  }
+
+  if (paused) {
+    return <div className="rb-trade__center">
+      <p className="rs-p12 rs-c-orange rs-shadow">{ALIPAY_BUY_PAUSED}</p>
+      <StoneButton onClick={() => game.open({ id: "exchange", side: "buy", currency })}>Choose another method</StoneButton>
+    </div>;
   }
 
   // Cancelling an older order this app can't show (from the error's "Cancel old order").

@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CashoutResult } from "@zkp2p/cash";
+import { type SellResult as CashoutResult } from "@zkp2p/sdk";
 import {
   encodeAbiParameters,
   encodeEventTopics,
-  encodeFunctionData,
   parseAbi,
   type Address,
   type Hex,
@@ -12,7 +11,7 @@ import {
 } from "viem";
 import { isSellFlowError, type SellFlowError } from "../errors";
 import type { ResolvedLeg, SubmitSteps } from "../machine";
-import { memoryStorage, readLastSellDeposit } from "../persistence";
+import { memoryStorage } from "../persistence";
 import {
   discardPendingSell,
   reconcileError,
@@ -34,7 +33,6 @@ import {
   mockSender,
   order,
   OWNER,
-  PAYPAL_METHOD,
   pendingStore,
   plan,
   receipt,
@@ -73,24 +71,9 @@ const DEPOSIT = "0x2222222222222222222222222222222222222222_7";
 const VENMO_LEG: ResolvedLeg = { platform: "venmo", currencies: ["USD"], offchainId: "zezima" };
 const REVOLUT_LEG: ResolvedLeg = { platform: "revolut", currencies: ["EUR", "GBP"], offchainId: "zezima1abc" };
 const T0 = 1_760_000_000_000;
-const POLICY = "0x389Cd9bA91FfFcd83d267B241E975541892759Ce" as Address;
 const PEER_PAY_GROUP = "0x174b8a29536721a3eae290bfd55651b85a53fc334b971d993fa93ed8dde15e48" as Hex;
-const CONFIGURE_DEPOSIT = parseAbi([
-  "function configureDeposit(address _escrow, uint256 _depositId, bytes32 _paymentMethod, bool _enabled, bytes32[] _groupIds, address[] _takers)",
-]);
-
 function finalized(txHash: Hex): CashoutResult {
   return { depositId: DEPOSIT, txHash } as unknown as CashoutResult;
-}
-
-/** The real calldata shape `prepareAccessPolicy` returns for the deposit. */
-function policyTx(method: Hex) {
-  return {
-    to: POLICY,
-    data: encodeFunctionData({ abi: CONFIGURE_DEPOSIT, args: [ESCROW, 7n, method, true, [PEER_PAY_GROUP], []] }),
-    value: 0n,
-    chainId: 8453,
-  };
 }
 
 interface ChainState {
@@ -155,36 +138,16 @@ beforeEach(() => {
 });
 
 describe("submitSell", () => {
-  it("batches approve + createDeposit, finalizes from the receipt, then attaches each policy", async () => {
-    client.prepare.mockResolvedValue(plan({ accessPolicyPaymentMethods: [VENMO_METHOD] }));
-    client.finalizePreparedCashout.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
-    sender.sendCalls.mockResolvedValueOnce(receipt(hash(1))).mockResolvedValueOnce(receipt(hash(2)));
-    const seen: SubmitSteps[] = [];
-
-    const listed = await submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }, (s) => seen.push(s));
-
-    expect(client.prepare).toHaveBeenCalledWith({
-      amount: AMOUNT,
-      receive: { platform: "venmo", currency: "USD", payee: "zezima" },
-    });
-    expect(sender.sendCalls).toHaveBeenCalledTimes(2);
-    expect(sender.sendCalls.mock.calls[0]?.[0]).toHaveLength(2);
-    expect(client.prepareAccessPolicy).toHaveBeenCalledWith(DEPOSIT, VENMO_METHOD);
-    expect(listed).toEqual({
-      depositId: DEPOSIT,
-      amount: AMOUNT,
-      legs: [{ platform: "venmo", currencies: ["USD"] }],
-      txHashes: { createDeposit: hash(1), accessPolicy: [hash(2)] },
-    });
-    expect(seen.at(-1)).toEqual({ approve: "done", createDeposit: "done", accessPolicy: "done" });
-    expect(seen.some((s) => s.approve === "active" && s.createDeposit === "active")).toBe(true);
+  it.each(["venmo", "paypal"])("refuses new %s listings before preparing or sending", async (platform) => {
+    await expect(submitSell(deps, { amount: AMOUNT, legs: [{ ...VENMO_LEG, platform }] })).rejects.toMatchObject({ code: "RETIRED_MERCHANT_PLATFORM" });
+    expect(client.prepare).not.toHaveBeenCalled();
+    expect(sender.sendCalls).not.toHaveBeenCalled();
     expect(deps.pending!.read(OWNER)).toBeNull();
-    expect(readLastSellDeposit(OWNER, storage)?.depositId).toBe(DEPOSIT);
   });
 
   it("sends a multi-currency, multi-platform receive and skips policy when none is required", async () => {
     client.prepare.mockResolvedValue(plan());
-    client.finalizePreparedCashout.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
+    client.finalizePrepared.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
     sender.sendCalls.mockResolvedValue(receipt(hash(1)));
     const seen: SubmitSteps[] = [];
 
@@ -241,7 +204,7 @@ describe("submitSell", () => {
   it("rejects concurrent submissions from the same wallet", async () => {
     let release: (r: TransactionReceipt) => void = () => undefined;
     client.prepare.mockResolvedValue(plan());
-    client.finalizePreparedCashout.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
+    client.finalizePrepared.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
     sender.sendCalls.mockReturnValue(new Promise<TransactionReceipt>((resolve) => (release = resolve)));
 
     const first = submitSell(deps, { amount: AMOUNT, legs: [REVOLUT_LEG] });
@@ -278,7 +241,7 @@ describe("submitSell", () => {
   it("never reconciles over a submission still running in this tab", async () => {
     let release: (r: TransactionReceipt) => void = () => undefined;
     client.prepare.mockResolvedValue(plan());
-    client.finalizePreparedCashout.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
+    client.finalizePrepared.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
     sender.sendCalls.mockReturnValue(new Promise<TransactionReceipt>((resolve) => (release = resolve)));
 
     const running = submitSell(deps, { amount: AMOUNT, legs: [REVOLUT_LEG] });
@@ -295,7 +258,7 @@ describe("submitSell", () => {
     client.prepare.mockResolvedValue(plan());
     const bundle = { ...receipt(hash(1)), logs: [userOperationLog(OWNER, false)] } as TransactionReceipt;
     sender.sendCalls.mockResolvedValue(bundle);
-    client.finalizePreparedCashout.mockImplementation(() => {
+    client.finalizePrepared.mockImplementation(() => {
       throw cashError("DEPOSIT_RESOLUTION_FAILED");
     });
 
@@ -311,7 +274,7 @@ describe("submitSell", () => {
   it("treats a reverted batch as nothing listed", async () => {
     client.prepare.mockResolvedValue(plan());
     sender.sendCalls.mockResolvedValue(receipt(hash(1), "reverted"));
-    client.finalizePreparedCashout.mockImplementation(() => {
+    client.finalizePrepared.mockImplementation(() => {
       throw cashError("TRANSACTION_FAILED");
     });
 
@@ -325,7 +288,7 @@ describe("submitSell", () => {
   it("keeps the tx hash when the deposit cannot be decoded and reconciles it from the receipt", async () => {
     client.prepare.mockResolvedValue(plan());
     sender.sendCalls.mockResolvedValue(receipt(hash(1)));
-    client.finalizePreparedCashout.mockImplementationOnce(() => {
+    client.finalizePrepared.mockImplementationOnce(() => {
       throw cashError("DEPOSIT_RESOLUTION_FAILED");
     });
 
@@ -333,7 +296,7 @@ describe("submitSell", () => {
     expect(err.recovery.action).toBe("reconcile");
     expect(deps.pending!.read(OWNER)?.createTxHash).toBe(hash(1));
 
-    client.finalizePreparedCashout.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
+    client.finalizePrepared.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
     const publicClient = { getTransactionReceipt: vi.fn().mockResolvedValue(receipt(hash(1))) } as unknown as SellPublicClient;
     const result = await reconcilePendingSell({ ...deps, publicClient });
     expect(result).toMatchObject({ status: "listed", listed: { depositId: DEPOSIT, txHashes: { createDeposit: hash(1) } } });
@@ -384,7 +347,7 @@ describe("submitSell", () => {
 
   it("maps payee problems found at prepare time without sending", async () => {
     client.prepare.mockRejectedValue(cashError("PAYEE_VERIFICATION_REQUIRED"));
-    const err = await failure(submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }));
+    const err = await failure(submitSell(deps, { amount: AMOUNT, legs: [REVOLUT_LEG] }));
     expect(err.code).toBe("PAYEE_VERIFICATION_REQUIRED");
     expect(err.recovery.action).toBe("editForm");
     expect(sender.sendCalls).not.toHaveBeenCalled();
@@ -406,170 +369,44 @@ describe("submitSell", () => {
   });
 });
 
-describe("access policy recovery", () => {
-  beforeEach(() => {
-    client.prepare.mockResolvedValue(plan({ accessPolicyPaymentMethods: [VENMO_METHOD, PAYPAL_METHOD] }));
-    client.finalizePreparedCashout.mockImplementation((r: { transactionHash: Hex }) => finalized(r.transactionHash));
-  });
-
-  it("reports ACCESS_POLICY_CONFIGURATION_FAILED with the deposit id and finishes only what remains", async () => {
-    sender.sendCalls
-      .mockResolvedValueOnce(receipt(hash(1)))
-      .mockResolvedValueOnce(receipt(hash(2)))
-      .mockRejectedValueOnce(userRejection());
-
-    const err = await failure(submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }));
-    expect(err.code).toBe("ACCESS_POLICY_CONFIGURATION_FAILED");
-    expect(err.recovery.action).toBe("retryAccessPolicy");
-    expect(err.depositId).toBe(DEPOSIT);
-    expect(err.paymentMethod).toBe(PAYPAL_METHOD);
-    expect(deps.pending!.read(OWNER)).toMatchObject({ stage: "deposited", depositId: DEPOSIT });
-
-    client.prepare.mockClear();
-    client.prepareAccessPolicy.mockClear();
-    sender.sendCalls.mockResolvedValueOnce(receipt(hash(3)));
-    const listed = await retryAccessPolicy(deps);
-
-    expect(client.prepare).not.toHaveBeenCalled();
-    expect(client.prepareAccessPolicy).toHaveBeenCalledTimes(1);
-    expect(client.prepareAccessPolicy).toHaveBeenCalledWith(DEPOSIT, PAYPAL_METHOD);
-    expect(listed.txHashes.accessPolicy).toEqual([hash(2), hash(3)]);
-    expect(deps.pending!.read(OWNER)).toBeNull();
-  });
-
-  it("treats a reverted policy transaction as a policy failure, not a new deposit", async () => {
-    sender.sendCalls.mockResolvedValueOnce(receipt(hash(1))).mockResolvedValueOnce(receipt(hash(2), "reverted"));
-    const err = await failure(submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }));
-    expect(err.code).toBe("ACCESS_POLICY_CONFIGURATION_FAILED");
-    expect(err.transactionHash).toBe(hash(2));
-    const pending = await reconcilePendingSell(deps);
-    expect(pending).toMatchObject({ status: "needsAccessPolicy", depositId: DEPOSIT, remaining: [VENMO_METHOD, PAYPAL_METHOD] });
-    expect(reconcileError(pending)?.recovery.action).toBe("retryAccessPolicy");
-  });
-
-  it("can finish policies from the error alone if the pending record was lost", async () => {
-    sender.sendCalls.mockResolvedValueOnce(receipt(hash(5)));
-    const listed = await retryAccessPolicy(deps, undefined, {
-      depositId: DEPOSIT,
-      paymentMethods: [PAYPAL_METHOD],
-      amount: AMOUNT,
-      legs: [{ platform: "paypal", currencies: ["USD"] }],
+describe("legacy merchant-policy recovery", () => {
+  function pendingPolicy(submitted?: Hex) {
+    deps.pending!.write({
+      v: 1, owner: OWNER.toLowerCase(), stage: "deposited", startedAt: T0,
+      amount: AMOUNT.toString(), depositId: DEPOSIT, createTxHash: hash(1),
+      legs: [{ platform: "venmo", currencies: ["USD"] }], knownDepositIds: [],
+      accessPolicyPaymentMethods: [VENMO_METHOD], policyTxHashes: {},
+      ...(submitted ? { pendingPolicyTxHashes: { [VENMO_METHOD]: submitted } } : {}),
     });
-    expect(client.prepareAccessPolicy).toHaveBeenCalledWith(DEPOSIT, PAYPAL_METHOD);
-    expect(listed.depositId).toBe(DEPOSIT);
-  });
-
-  /** Leaves a confirmed deposit whose Venmo policy was rejected in the wallet. */
-  async function leavePolicyUnattached() {
-    client.prepare.mockResolvedValue(plan({ accessPolicyPaymentMethods: [VENMO_METHOD] }));
-    sender.sendCalls.mockResolvedValueOnce(receipt(hash(1))).mockRejectedValueOnce(userRejection());
-    await failure(submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }));
-    expect(deps.pending!.read(OWNER)).toMatchObject({ stage: "deposited", depositId: DEPOSIT });
+    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000));
   }
-
-  it("clears the record and reports the order closed when it was withdrawn before the policy attached", async () => {
-    await leavePolicyUnattached();
-    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000 + 60, { withdrawn: AMOUNT }));
-
-    const result = await reconcilePendingSell(deps);
-
-    expect(result).toEqual({ status: "closed", depositId: DEPOSIT, state: "returned" });
-    expect(reconcileError(result)).toBeNull();
-    expect(deps.pending!.read(OWNER)).toBeNull();
-    sender.sendCalls.mockReset();
-    client.finalizePreparedCashout.mockImplementation(() => finalized(hash(9)));
-    client.prepare.mockResolvedValue(plan());
-    sender.sendCalls.mockResolvedValue(receipt(hash(9)));
-    await expect(submitSell(deps, { amount: AMOUNT, legs: [REVOLUT_LEG] })).resolves.toMatchObject({ depositId: DEPOSIT });
-  });
-
-  it("refuses to finish a policy on a closed order, clears the record and sends nothing", async () => {
-    await leavePolicyUnattached();
-    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000 + 60, { taken: AMOUNT }));
-    sender.sendCalls.mockClear();
-
-    const err = await failure(retryAccessPolicy(deps));
-
-    expect(err.code).toBe("ORDER_NOT_ACTIVE");
-    expect(err.recovery.action).toBe("none");
-    expect(err.depositId).toBe(DEPOSIT);
+  it("retains an unprotected deposit for withdrawal without signing a new policy", async () => {
+    pendingPolicy();
+    await expect(retryAccessPolicy(deps)).rejects.toMatchObject({code: "ACCESS_POLICY_CONFIGURATION_FAILED", depositId: DEPOSIT});
+    expect(deps.pending!.read(OWNER)?.depositId).toBe(DEPOSIT);
     expect(sender.sendCalls).not.toHaveBeenCalled();
-    expect(deps.pending!.read(OWNER)).toBeNull();
   });
-
-  it("keeps finishing the policy while the order is open or not indexed yet", async () => {
-    await leavePolicyUnattached();
-    client.order.mockRejectedValueOnce(cashError("ORDER_NOT_FOUND", undefined, true));
-    expect(await reconcilePendingSell(deps)).toMatchObject({ status: "needsAccessPolicy", depositId: DEPOSIT });
-
-    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000 + 60));
-    sender.sendCalls.mockResolvedValueOnce(receipt(hash(3)));
+  it("recognizes an already mined merchant-policy transaction", async () => {
+    pendingPolicy(hash(4));
+    deps.publicClient = chain({receipts: {[hash(4)]: receipt(hash(4))}}).client;
     const listed = await retryAccessPolicy(deps);
-    expect(listed.txHashes.accessPolicy).toEqual([hash(3)]);
-    expect(deps.pending!.read(OWNER)).toBeNull();
-  });
-
-  it("remembers a policy transaction that never confirmed and does not resend it once it has", async () => {
-    const { client: publicClient, state } = chain();
-    deps = { ...deps, publicClient };
-    client.prepare.mockResolvedValue(plan({ accessPolicyPaymentMethods: [VENMO_METHOD] }));
-    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000 + 60));
-    sender.sendCalls
-      .mockResolvedValueOnce(receipt(hash(1)))
-      .mockRejectedValueOnce(walletError("receipt_timeout", "Submitted but not confirmed.", { hash: hash(4) }));
-
-    const err = await failure(submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }));
-    expect(err).toMatchObject({ code: "ACCESS_POLICY_CONFIGURATION_FAILED", transactionHash: hash(4), depositId: DEPOSIT });
-    expect(err.message).toMatch(/hasn't confirmed yet/);
-    expect(err.recovery.action).toBe("retryAccessPolicy");
-    expect(deps.pending!.read(OWNER)?.pendingPolicyTxHashes).toEqual({ [VENMO_METHOD]: hash(4) });
-
-    // Still unconfirmed and not configured: reconcile reports it, without sending.
-    expect(await reconcilePendingSell(deps)).toMatchObject({ status: "needsAccessPolicy", remaining: [VENMO_METHOD] });
-
-    state.receipts[hash(4)] = receipt(hash(4));
-    const listed = await retryAccessPolicy(deps);
-    expect(sender.sendCalls).toHaveBeenCalledTimes(2);
     expect(listed.txHashes.accessPolicy).toEqual([hash(4)]);
-    expect(deps.pending!.read(OWNER)).toBeNull();
-  });
-
-  it("sends the policy again when the remembered transaction reverted", async () => {
-    const { client: publicClient, state } = chain();
-    deps = { ...deps, publicClient };
-    client.prepare.mockResolvedValue(plan({ accessPolicyPaymentMethods: [VENMO_METHOD] }));
-    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000 + 60));
-    sender.sendCalls
-      .mockResolvedValueOnce(receipt(hash(1)))
-      .mockRejectedValueOnce(walletError("receipt_timeout", "Submitted but not confirmed.", { hash: hash(4) }));
-    await failure(submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }));
-
-    state.receipts[hash(4)] = receipt(hash(4), "reverted");
-    sender.sendCalls.mockResolvedValueOnce(receipt(hash(5)));
-    const listed = await retryAccessPolicy(deps);
-
-    expect(sender.sendCalls).toHaveBeenCalledTimes(3);
-    expect(listed.txHashes.accessPolicy).toEqual([hash(5)]);
-    expect(deps.pending!.read(OWNER)).toBeNull();
-  });
-
-  it("does not send a policy the chain already shows configured", async () => {
-    const { client: publicClient, state } = chain();
-    deps = { ...deps, publicClient };
-    client.prepareAccessPolicy.mockImplementation((_id: string, method: Hex) => policyTx(method));
-    await leavePolicyUnattached();
-    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000 + 60));
-
-    // Enabled without the Peer Pay group is not configured.
-    state.policies[VENMO_METHOD] = { enabled: true, groups: [] };
-    expect(await reconcilePendingSell(deps)).toMatchObject({ status: "needsAccessPolicy" });
-
-    state.policies[VENMO_METHOD] = { enabled: true, groups: [PEER_PAY_GROUP] };
-    sender.sendCalls.mockClear();
-    const result = await reconcilePendingSell(deps);
-
-    expect(result).toMatchObject({ status: "listed", listed: { depositId: DEPOSIT, txHashes: { accessPolicy: [] } } });
     expect(sender.sendCalls).not.toHaveBeenCalled();
+  });
+  it("reads the historical policy and checks its exact merchant group", async () => {
+    pendingPolicy();
+    const { client: publicClient, state } = chain();
+    deps.publicClient = publicClient;
+    state.policies[VENMO_METHOD] = {enabled: true, groups: []};
+    expect(await reconcilePendingSell(deps)).toMatchObject({status: "needsAccessPolicy"});
+    state.policies[VENMO_METHOD]!.groups = [PEER_PAY_GROUP];
+    expect(await reconcilePendingSell(deps)).toMatchObject({status: "listed"});
+    expect(sender.sendCalls).not.toHaveBeenCalled();
+  });
+  it("clears the old restriction record after the order closes", async () => {
+    pendingPolicy();
+    client.order.mockResolvedValue(order(DEPOSIT, AMOUNT, T0 / 1000, {taken: AMOUNT}));
+    expect(await reconcilePendingSell(deps)).toMatchObject({status: "closed"});
     expect(deps.pending!.read(OWNER)).toBeNull();
   });
 });
@@ -577,24 +414,24 @@ describe("access policy recovery", () => {
 describe("reconcilePendingSell", () => {
   async function leaveUnknownAttempt(knownOrders: ReturnType<typeof order>[] = []) {
     client.orders.mockResolvedValueOnce(knownOrders);
-    client.prepare.mockResolvedValue(plan({ accessPolicyPaymentMethods: [VENMO_METHOD] }));
+    client.prepare.mockResolvedValue(plan());
     sender.sendCalls.mockRejectedValueOnce(new Error("connection lost"));
-    await failure(submitSell(deps, { amount: AMOUNT, legs: [VENMO_LEG] }));
+    await failure(submitSell(deps, { amount: AMOUNT, legs: [REVOLUT_LEG] }));
   }
 
   it("returns none when there is nothing pending", async () => {
     expect(await reconcilePendingSell(deps)).toEqual({ status: "none" });
   });
 
-  it("finds the new deposit among the wallet's orders and asks to finish its policy", async () => {
+  it("finds the new deposit among the wallet's orders and restores its deposit id", async () => {
     const old = order("0xold_1", AMOUNT, T0 / 1000 - 86_400);
     await leaveUnknownAttempt([old]);
     client.orders.mockResolvedValue([old, order(DEPOSIT, AMOUNT, T0 / 1000 + 30)]);
 
     const result = await reconcilePendingSell(deps);
 
-    expect(result).toMatchObject({ status: "needsAccessPolicy", depositId: DEPOSIT, remaining: [VENMO_METHOD] });
-    expect(deps.pending!.read(OWNER)).toMatchObject({ stage: "deposited", depositId: DEPOSIT });
+    expect(result).toMatchObject({ status: "listed", listed: {depositId: DEPOSIT} });
+    expect(deps.pending!.read(OWNER)).toBeNull();
   });
 
   it("does not mistake an existing deposit of the same size for the new one", async () => {
@@ -710,7 +547,7 @@ describe("reconcilePendingSell", () => {
       // The hash was the approval's: it confirmed, consuming a nonce, and created no deposit.
       evm.state.receipts[hash(9)] = receipt(hash(9));
       evm.state.nonce = 13;
-      client.finalizePreparedCashout.mockImplementation(() => {
+      client.finalizePrepared.mockImplementation(() => {
         throw cashError("DEPOSIT_RESOLUTION_FAILED");
       });
 

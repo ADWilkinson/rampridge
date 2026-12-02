@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
-import type { CashClient } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import { buyStore, type BuyFlowStore } from "@/peer/buy";
 import { getBestPricesByPlatform, getBuyQuotes, getDepositQuote } from "@/peer/market";
 import { getCashClient } from "@/peer/sell";
@@ -16,6 +16,7 @@ import { errorOrigin, watchErrorOrigin } from "./origin";
  */
 export interface BuyUiDeps {
   store: StoreApi<BuyFlowStore>;
+  simulated?: boolean;
   getBuyQuotes: typeof getBuyQuotes;
   getBestPricesByPlatform: typeof getBestPricesByPlatform;
   getDepositQuote: typeof getDepositQuote;

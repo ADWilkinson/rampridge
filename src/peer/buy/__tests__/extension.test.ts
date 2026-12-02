@@ -109,7 +109,7 @@ describe("capture", () => {
       platform: "zelle",
       attestationActionType: "transfer_zelle_bofa",
       attestationPlatform: "zelle",
-      attestationServiceUrl: "https://attestation-service.zkp2p.xyz",
+      attestationServiceUrl: "https://attestation-proxy.zkp2p.xyz",
       captureMode: "buyerTee",
     });
     expect(params).not.toHaveProperty("providerConfig");

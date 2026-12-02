@@ -91,6 +91,9 @@ export const BUY_PLATFORM_IDS = [
 
 export type BuyPlatformId = (typeof BUY_PLATFORM_IDS)[number];
 
+/** New Alipay orders cannot check the required private recipient code before committing. */
+export const ALIPAY_BUY_PAUSED = "New Alipay buy offers are paused. Choose another payment method.";
+
 export function isBuyPlatformId(value: string): value is BuyPlatformId {
   return (BUY_PLATFORM_IDS as readonly string[]).includes(value);
 }
@@ -252,7 +255,7 @@ const venmo: BuyPlatform = {
   methodChoice: "none",
   includeMetadataIndex: true,
   usesMemo: true,
-  noOffersNote: "Every Venmo seller on Peer only sells to Peer Pay members right now.",
+  noOffersNote: "No eligible Venmo offer is available for this amount.",
   live: false,
   formatPayee: (h) => withPrefix(h, "@"),
   sendLinks: (ctx) => {
@@ -423,7 +426,7 @@ const paypal: BuyPlatform = {
   methodChoice: "beforeVerify",
   includeMetadataIndex: false,
   usesMemo: false,
-  noOffersNote: "Every PayPal seller on Peer only sells to Peer Pay members right now.",
+  noOffersNote: "No eligible PayPal offer is available for this amount.",
   live: false,
   formatPayee: (h) => `paypal.me/${paypalUsername(h)}`,
   sendLinks: (ctx) => {

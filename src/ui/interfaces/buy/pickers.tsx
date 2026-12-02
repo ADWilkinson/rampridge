@@ -1,4 +1,6 @@
+import { canListSellPlatform } from "@/peer/sell/platformPolicy";
 import { useEffect, useRef } from "react";
+import { useBuyDeps } from "./deps";
 import { formatUsdc } from "@/peer/format";
 import type { PlatformPrice } from "@/peer/market";
 import { FIAT_CURRENCIES, buyableCurrencies, platformsForCurrency, type BuyPlatformId, type FiatCode } from "@/peer/platforms";
@@ -78,7 +80,9 @@ export function PlatformPicker({
   onSell?: (p: BuyPlatformId) => void;
   onCancel: () => void;
 }) {
-  const rows = rankPlatforms(peerOrder(platformsForCurrency(currency), currency), pricesLoading ? undefined : prices);
+  const { simulated } = useBuyDeps();
+  const platforms = platformsForCurrency(currency).filter((p) => simulated || p.id !== "alipay");
+  const rows = rankPlatforms(peerOrder(platforms, currency), pricesLoading ? undefined : prices);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus({ preventScroll: false }), []);
   return (
@@ -114,7 +118,7 @@ export function PlatformPicker({
                     {overCheapest && <span className="rb-pick__detail rs-c-stone-red rs-shadow">{overCheapest} over the cheapest method</span>}
                   </span>
                 </button>
-                {empty && onSell && (
+                {empty && onSell && canListSellPlatform(p.id) && (
                   <TextButton tone="yellow" font="p11" className="rb-pick__sell" onClick={() => onSell(p.id)}>
                     Sell USDC for {p.name} instead?
                   </TextButton>

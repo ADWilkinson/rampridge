@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { isCashError, type CashBuyerProfile, type CashClient } from "@zkp2p/cash";
+import { isSellerError as isCashError, type SellerClient as CashClient } from "@/peer/sell/sdk";
+import { type SellBuyerProfile as CashBuyerProfile } from "@zkp2p/sdk";
 import type { TxSender } from "@/wallet/types";
 import type { BalanceReader } from "./balance";
 import { getCashClient } from "./cash";

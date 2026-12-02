@@ -93,7 +93,7 @@ export interface InventoryState {
   /** Wallet USDC for the orb, or null when there is no wallet. */
   usdc: string | null;
   /** Reminders for the chatbox: an order waiting for payment, an unfinished sell, USDC left in the earlier wallet. */
-  buyOrder: { intentHash: string; expired: boolean; earlier: boolean } | null;
+  buyOrder: { intentHash: string; expired: boolean; earlier: boolean; payoutPending: boolean } | null;
   pendingSell: boolean;
   /** USDC in the earlier wallet ("12.34"), when there is at least a cent of it. */
   earlierUsdc: string | null;
@@ -165,10 +165,11 @@ export function useInventory(wallet: WalletContextValue, buy: BuyBinding, now: n
       });
     }
     let buyOrder: InventoryState["buyOrder"] = null;
-    if (order && order.status === "active" && buyModule) {
-      const expired = order.expiresAt <= now;
-      buyOrder = { intentHash: order.intentHash, expired, earlier: earlierWallet };
-      const examine = paymentScrollExamine(buyModule.getPaymentInstructions(order), buyStep, expired);
+    if (order && (order.status === "active" || order.status === "payoutPending") && buyModule) {
+      const payoutPending = order.status === "payoutPending";
+      const expired = !payoutPending && order.expiresAt <= now;
+      buyOrder = { intentHash: order.intentHash, expired, earlier: earlierWallet, payoutPending };
+      const examine = paymentScrollExamine(buyModule.getPaymentInstructions(order), payoutPending ? "payoutPending" : buyStep, expired);
       entries.push({
         item: { key: "order", name: "Payment scroll", icon: <Sprite name="itemClueScroll" />, examine, selected: true },
         actions: [

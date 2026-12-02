@@ -2,7 +2,7 @@
  * Starts (or reuses) the anvil Base fork the fork suites run against.
  *
  * - FORK_RPC_URL (default http://127.0.0.1:$FORK_PORT, port 8547): when a
- *   node there already answers chain id 8453 it is reused and left running,
+ *   local anvil node there already answers chain id 8453 it is reused and left running,
  *   re-forked at the latest block first (anvil_reset) unless FORK_KEEP_STATE=1.
  * - Otherwise anvil is spawned forking FORK_UPSTREAM_RPC_URL (an
  *   archive-capable Base mainnet RPC), with --auto-impersonate so any address
@@ -67,8 +67,20 @@ async function refork(url: string, upstream: string): Promise<void> {
 
 export async function setup(): Promise<void> {
   const url = forkRpcUrl();
+  const endpoint = new URL(url);
+  if (endpoint.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname)) {
+    throw new Error("FORK_RPC_URL must point to local anvil over loopback HTTP.");
+  }
   const existing = await chainId(url);
   if (existing === BASE_CHAIN_ID) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "web3_clientVersion", params: [] }),
+      signal: AbortSignal.timeout(2_000),
+    });
+    const version = (await response.json()) as { result?: string };
+    if (!version.result?.toLowerCase().startsWith("anvil/")) throw new Error("Only a local anvil fork can be reused.");
     // A reused fork drifts behind mainnet while Curator quotes live liquidity: start from the latest block
     // unless told to keep the node's state (FORK_KEEP_STATE=1, or no upstream to re-fork from).
     const upstream = upstreamUrl();

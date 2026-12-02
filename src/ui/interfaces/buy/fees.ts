@@ -11,10 +11,12 @@ import type { BuyQuoteFees } from "@/peer/market";
 export function feeBreakdown(fees: BuyQuoteFees): string {
   const ours = fees.referrer > 0n ? fees.referrer : 0n;
   const manager = fees.manager > 0n ? fees.manager : 0n;
-  const rest = fees.total - ours - manager;
+  const takerReferral = fees.takerReferral ?? 0n;
+  const rest = fees.total - ours - manager - takerReferral;
   const peer = rest > 0n ? rest : 0n;
   const parts = [`${formatUsdc(peer)} USDC Peer`];
   if (manager > 0n) parts.push(`${formatUsdc(manager)} USDC rate manager`);
+  if (takerReferral > 0n) parts.push(`${formatUsdc(takerReferral)} USDC referral`);
   if (ours > 0n) {
     const rate = fees.referrerBps !== null ? ` (${trimPercent(fees.referrerBps / 100)}%)` : "";
     parts.push(`${formatUsdc(ours)} USDC RampRidge${rate}`);

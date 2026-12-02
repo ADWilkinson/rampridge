@@ -8,17 +8,9 @@
  *    parseLockExpiry against the intent's real signal transaction, and
  *    readEscrowIntent / readIntentExpiry / fetchPayeeHandle against the real
  *    chain state and Curator.
- * 2. Fork Base at the fulfilment block minus one and drive RampRidge's OWN
- *    fulfil path (src/peer/buy/chain.ts fulfillBuyIntent with the client from
- *    src/peer/client.ts and an anvil-backed TxSender from src/wallet), with
- *    ONLY the attestation service's HTTP call mocked to return the response
- *    reconstructed from the historical calldata. Our calldata must equal the
- *    historical calldata apart from the ERC-8021 suffix, the fork transaction
- *    must succeed, emit IntentFulfilled and pay the intent's `to` exactly the
- *    released USDC, and parseFulfilledAmount must agree.
- * 3. The same fulfilment through the buy store (stored order -> extension
- *    capture -> choosePayment -> completed), whose completion must report the
- *    USDC the chain released.
+ * 2. Replay the original historical transaction on anvil and verify the recipient's release.
+ * 3. Verify the current SDK refuses a new V3 write before requesting proof or touching the wallet.
+ * V4 wallet and browser settlement use the same public-chain replay method in v4-fulfil and v4-receipt.
  *
  * Nothing is signed or sent to Base mainnet: the fork forks through a
  * read-only proxy (lib/fork.ts) and every transaction lands on anvil.
@@ -37,7 +29,7 @@ vi.mock("@/config", async (importOriginal) => ({
   BASE_RPC_URL: GOLDEN_FORK_URL,
 }));
 
-import type { BuyerTeePaymentProofInput, PeerExtensionSdk, PeerMetadataMessage, PeerMetadataMessageCallback, PeerMetadataRow } from "@zkp2p/sdk";
+import type { PeerMetadataMessage, PeerMetadataRow } from "@zkp2p/sdk";
 import {
   createPublicClient,
   erc20Abi,
@@ -49,25 +41,20 @@ import {
   type Hex,
   type Log,
   type PublicClient,
-  type TransactionReceipt,
 } from "viem";
 import { base } from "viem/chains";
-import { BASE_RPC_URL, PEER_ATTRIBUTION, USDC_ADDRESS } from "@/config";
+import { BASE_RPC_URL, USDC_ADDRESS } from "@/config";
 import { fiatToSend } from "@/peer/buy/amounts";
 import {
   decodeSignalCall,
   fetchPayeeHandle,
   fulfillBuyIntent,
-  parseFulfilledAmount,
   parseLockExpiry,
   parseSignaledIntent,
   readEscrowIntent,
   readIntentExpiry,
 } from "@/peer/buy/chain";
-import { toBuyError } from "@/peer/buy/errors";
 import { recoverBuyOrder } from "@/peer/buy/recovery";
-import type { OrderStorage } from "@/peer/buy/storage";
-import { createBuyStore } from "@/peer/buy/store";
 import type { BuyOrder } from "@/peer/buy/types";
 import { PEER_ABIS, clearPeerClients, createPeerClient, getReadOnlyPeerClient } from "@/peer/client";
 import { buildBuyerTeeProof } from "@/peer/extension";
@@ -85,19 +72,15 @@ import {
   decodePaymentProof,
   decodeSignalCalldata,
   locateCall,
-  reconstructAttestationResponse,
   type LocatedCall,
   type PaymentDetails,
 } from "./lib/decode";
 import { loadFixtures, type GoldenFulfilment } from "./lib/fixtures";
-import { coinbaseSmartSender } from "./lib/smart";
 import { GOLDEN_PROXY_URL, refusedMethods, startGoldenFork, type GoldenFork } from "./lib/fork";
-import { PEER_BUYER_TEE_ROUTES, attestedRelease, peerProofParams } from "./lib/peer-reference";
+import { attestedRelease } from "./lib/peer-reference";
 
 const ORCH_ABI = PEER_ABIS.orchestrator;
 const BASE_BUILDER_CODE = "bc_nbn6qkni";
-/** What every RampRidge transaction must carry (src/config PEER_ATTRIBUTION, then the SDK's Base builder code). */
-const RAMPRIDGE_SUFFIX_CODES = [...PEER_ATTRIBUTION, BASE_BUILDER_CODE];
 const ENCRYPTED_SESSION = "golden-replay-encrypted-session-material";
 
 const fixtures = loadFixtures();
@@ -272,48 +255,6 @@ function captureMessage(method: VerifyMethod, row: PeerMetadataRow, expiresAt: n
   } as PeerMetadataMessage;
 }
 
-/** Asserts the attestation request RampRidge made is the one Peer's web app makes for this intent. */
-function expectAttestationRequest(
-  c: GoldenFulfilment,
-  details: PaymentDetails,
-  method: VerifyMethod,
-  row: PeerMetadataRow,
-): void {
-  expect(attestation.requests).toHaveLength(1);
-  const req = attestation.requests[0] as (typeof attestation.requests)[number];
-  const peerRoutes = PEER_BUYER_TEE_ROUTES[c.platform] ?? [];
-  const route = peerRoutes.find((r) => r.platform === method.actionPlatform && r.actionType === method.actionType);
-  expect(route, `RampRidge route ${method.actionPlatform}/${method.actionType} is one Peer's web app uses`).toBeDefined();
-  expect(req.origin).toBe("https://attestation-service.zkp2p.xyz");
-  expect(req.method).toBe("POST");
-  expect(req.path).toBe(`/buyer/verify/${route?.platform}/${route?.actionType}`);
-  expect(req.body.chainId).toBe(8453);
-  expect(req.body.encryptedSessionMaterial).toBe(ENCRYPTED_SESSION);
-  expect(req.body.params).toEqual(
-    peerProofParams(row.params as Record<string, string>, row.originalIndex, route?.includeMetadataIndex ?? false),
-  );
-  // The intent context must be exactly what the real attestation service signed over (its snapshot tuple).
-  const intent = req.body.intent ?? {};
-  expect(String(intent.intentHash).toLowerCase()).toBe(c.intentHash.toLowerCase());
-  expect(intent.amount).toBe(details.snapshot.amount.toString());
-  expect(intent.amount).toBe(c.amount);
-  expect(String(intent.paymentMethod).toLowerCase()).toBe(details.snapshot.paymentMethod.toLowerCase());
-  expect(String(intent.fiatCurrency).toLowerCase()).toBe(details.snapshot.fiatCurrency.toLowerCase());
-  expect(intent.conversionRate).toBe(details.snapshot.conversionRate.toString());
-  expect(String(intent.payeeDetails).toLowerCase()).toBe(details.snapshot.payeeDetails.toLowerCase());
-  expect(intent.timestampMs).toBe((details.snapshot.signalTimestamp * 1000n).toString());
-}
-
-async function waitFor<T>(read: () => T, done: (value: T) => boolean, timeoutMs: number, label: string): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (done(value)) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}; last: ${JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-
 /**
  * The order as RampRidge stores it at signal time. usdcExpected is set to the
  * gross amount on purpose (never the real net), so any figure a test reads
@@ -348,45 +289,6 @@ function storedOrderFor(c: GoldenFulfilment, method: VerifyMethod): BuyOrder {
 }
 
 const noPayee = async () => "redacted";
-
-function memoryStorage(seed: BuyOrder[]): OrderStorage & { orders: Map<string, BuyOrder> } {
-  const orders = new Map<string, BuyOrder>(seed.map((o) => [o.owner.toLowerCase(), o]));
-  const dismissed = new Map<string, Set<string>>();
-  return {
-    orders,
-    load: (owner) => orders.get(owner.toLowerCase()) ?? null,
-    save: (order) => void orders.set(order.owner.toLowerCase(), order),
-    clear: (owner) => void orders.delete(owner.toLowerCase()),
-    dismiss: (owner, hash) => {
-      const set = dismissed.get(owner.toLowerCase()) ?? new Set<string>();
-      set.add(hash.toLowerCase());
-      dismissed.set(owner.toLowerCase(), set);
-    },
-    dismissed: (owner) => dismissed.get(owner.toLowerCase()) ?? new Set<string>(),
-  };
-}
-
-function fakeExtension(message: (platform: string) => PeerMetadataMessage) {
-  const listeners = new Set<PeerMetadataMessageCallback>();
-  const authenticated: unknown[] = [];
-  const sdk: PeerExtensionSdk = {
-    isAvailable: () => true,
-    getState: async () => "ready",
-    checkConnectionStatus: async () => "connected",
-    requestConnection: async () => true,
-    getVersion: async () => "golden",
-    authenticate: (params) => {
-      authenticated.push(params);
-      setTimeout(() => [...listeners].forEach((cb) => cb(message(params.platform))), 0);
-    },
-    onMetadataMessage: (cb) => {
-      listeners.add(cb);
-      return () => void listeners.delete(cb);
-    },
-    openInstallPage: () => undefined,
-  } as PeerExtensionSdk;
-  return { sdk, authenticated };
-}
 
 // ---------------------------------------------------------------------------
 // Fixture-level checks (no fork)
@@ -509,16 +411,8 @@ describe.each(CASES)("$id ($currency, fulfil $fulfil.txHash)", (c) => {
     expect(await readIntentExpiry(client, c.escrow, c.depositId, unknownHash)).toBeNull();
   });
 
-  it("fetchPayeeHandle returns the deposit's payee from Curator", async () => {
-    const handle = await fetchPayeeHandle(platform, c.payeeDetails);
-    if (!c.payeeLookup.found) {
-      expect(handle).toBeNull();
-      return;
-    }
-    expect(handle).toBeTruthy();
-    const hashed = keccak256(stringToHex(handle as string));
-    expect(hashed).toBe(c.payeeLookup.handleKeccak);
-    if (c.payeeLookup.handleHashesToPayee) expect(hashed.toLowerCase()).toBe(c.payeeDetails.toLowerCase());
+  it("a historical deposit hash alone cannot reveal a private payment handle", async () => {
+    expect(await fetchPayeeHandle(platform, c.payeeDetails)).toBeNull();
   });
 
   it("recoverBuyOrder confirms the stored order from the chain, and adopts the open intent without one", async () => {
@@ -591,264 +485,18 @@ describe.each(CASES)("$id ($currency, fulfil $fulfil.txHash)", (c) => {
     }
   });
 
-  it("fulfillBuyIntent reproduces the real fulfilment with only the attestation call mocked", async () => {
-    const snap = await gf.snapshot();
-    try {
-      const method = rampridgeMethod(platform);
-      const row = capturedRow(platform, method, 3);
-      const proof: BuyerTeePaymentProofInput = buildBuyerTeeProof(
-        captureMessage(method, row, Date.now() + 600_000),
-        platform,
-        row,
-        method,
-      );
-      const { sender, calls } = forkSender(hist.fulfilCall.from);
-      await setEth(sender.address);
-      attestation.requests.length = 0;
-      attestation.otherHosts.clear();
-      attestation.otherRequests.length = 0;
-      attestation.arm(
-        reconstructAttestationResponse(
-          hist.fulfilArgs.args,
-          { platform: method.actionPlatform, actionType: method.actionType },
-          `0x${"00".repeat(32)}`,
-        ),
-      );
-      const recipientBefore = await usdcBalance(c.to);
-      await atFulfilTime(c);
-
-      const result = await fulfillBuyIntent(createPeerClient({ sender }), sender, c.intentHash, c.orchestrator, proof);
-
-      // The attestation request is the one Peer's web app makes for this intent.
-      expectAttestationRequest(c, hist.details, method, row);
-      // Besides the fork and the (mocked) attestation service, only the Peer indexer is consulted
-      // (the SDK's ProtocolViewer intent read asks it for routing hints, exactly as in Peer's web app).
-      expect(
-        [...attestation.otherHosts].filter((host) => host !== "indexer.zkp2p.xyz"),
-        attestation.otherRequests.join("\n"),
-      ).toEqual([]);
-
-      // Same calldata as the real fulfilment, apart from the ERC-8021 attribution suffix.
-      expect(calls).toHaveLength(1);
-      const sent = calls[0] as WalletCall;
-      expect(getAddress(sent.to)).toBe(c.orchestrator);
-      expect(sent.value ?? 0n).toBe(0n);
-      const ours = decodeFulfillCalldata(ORCH_ABI, sent.data as Hex);
-      expect(ours.canonical).toBe(hist.fulfilArgs.canonical);
-      expect(ours.suffixCodes).toEqual(RAMPRIDGE_SUFFIX_CODES);
-      expect(sent.data).toBe(`${hist.fulfilArgs.canonical}${ours.suffix.slice(2)}`);
-
-      // The fork transaction succeeded, emitted IntentFulfilled and paid the recipient exactly the released USDC.
-      const receipt: TransactionReceipt = await forkClient.getTransactionReceipt({ hash: result.txHash });
-      expect(receipt.status).toBe("success");
-      const events = fulfilledEvents(receipt.logs, c.intentHash, c.orchestrator);
-      expect(events).toHaveLength(1);
-      expect(events[0]?.amount).toBe(BigInt(c.fulfil.netAmount));
-      expect(events[0]?.fundsTransferredTo).toBe(c.fulfil.fundsTransferredTo);
-      expect(events[0]?.isManualRelease).toBe(false);
-      const recipientAfter = await usdcBalance(c.to);
-      expect(recipientAfter - recipientBefore).toBe(BigInt(c.fulfil.netAmount));
-
-      // RampRidge's own reading of the receipt agrees.
-      expect(result.released).toBe(BigInt(c.fulfil.netAmount));
-      expect(parseFulfilledAmount(receipt.logs, c.intentHash)).toBe(BigInt(c.fulfil.netAmount));
-      expect(parseFulfilledAmount(receipt.logs, keccak256(stringToHex("other-intent")))).toBeNull();
-
-      // The lock is gone: the order can no longer be fulfilled.
-      expect(await readEscrowIntent(getReadOnlyPeerClient(), c.escrow, c.depositId, c.intentHash)).toEqual({ open: false });
-
-      // A second release (double click, or a retry after the first one landed) is refused before
-      // anything is attested or sent, as a closed order.
-      attestation.requests.length = 0;
-      const again = await fulfillBuyIntent(createPeerClient({ sender }), sender, c.intentHash, c.orchestrator, proof).then(
-        () => null,
-        (error: unknown) => error,
-      );
-      expect(again).not.toBeNull();
-      expect(toBuyError(again, { stage: "fulfill", platform }).code).toBe("intent_closed");
-      expect(attestation.requests).toHaveLength(0);
-      expect(calls).toHaveLength(1);
-    } finally {
-      attestation.disarm();
-      await gf.revert(snap);
-    }
-  });
-
-  it("fulfillBuyIntent through a Privy-style Coinbase Smart Wallet (one ERC-4337 user operation) releases the same USDC", async () => {
-    const snap = await gf.snapshot();
-    try {
-      const method = rampridgeMethod(platform);
-      const row = capturedRow(platform, method, 1);
-      const proof = buildBuyerTeeProof(captureMessage(method, row, Date.now() + 600_000), platform, row, method);
-      const smart = await coinbaseSmartSender(forkClient, gf.fork);
-      attestation.requests.length = 0;
-      attestation.arm(
-        reconstructAttestationResponse(
-          hist.fulfilArgs.args,
-          { platform: method.actionPlatform, actionType: method.actionType },
-          `0x${"00".repeat(32)}`,
-        ),
-      );
-      const recipientBefore = await usdcBalance(c.to);
-      await atFulfilTime(c);
-
-      // No orchestrator: what a recovered order carries when the indexer could not name it. The SDK must
-      // still route the fulfil to the intent's own orchestrator (V3), not the default one.
-      const result = await fulfillBuyIntent(createPeerClient({ sender: smart.sender }), smart.sender, c.intentHash, null, proof);
-
-      expectAttestationRequest(c, hist.details, method, row);
-      expect(smart.batches).toHaveLength(1);
-      expect(smart.batches[0]).toHaveLength(1);
-      const sent = (smart.batches[0] as { to: Address; data?: Hex }[])[0];
-      expect(getAddress(sent?.to as Address)).toBe(c.orchestrator);
-      const ours = decodeFulfillCalldata(ORCH_ABI, sent?.data as Hex);
-      expect(ours.canonical).toBe(hist.fulfilArgs.canonical);
-      expect(ours.suffixCodes).toEqual(RAMPRIDGE_SUFFIX_CODES);
-
-      expect(result.txHash).toBe(smart.bundleTxs[0]);
-      const receipt = await forkClient.getTransactionReceipt({ hash: result.txHash });
-      expect(receipt.status).toBe("success");
-      const events = fulfilledEvents(receipt.logs, c.intentHash, c.orchestrator);
-      expect(events).toHaveLength(1);
-      expect(events[0]?.amount).toBe(BigInt(c.fulfil.netAmount));
-      expect(result.released).toBe(BigInt(c.fulfil.netAmount));
-      expect((await usdcBalance(c.to)) - recipientBefore).toBe(BigInt(c.fulfil.netAmount));
-    } finally {
-      attestation.disarm();
-      await gf.revert(snap);
-    }
-  });
-
-  it("during a Peer indexer outage, fulfillBuyIntent with no known orchestrator still routes to OrchestratorV3 and releases the USDC", async () => {
-    const snap = await gf.snapshot();
-    try {
-      const method = rampridgeMethod(platform);
-      const row = capturedRow(platform, method, 2);
-      const proof = buildBuyerTeeProof(captureMessage(method, row, Date.now() + 600_000), platform, row, method);
-      const { sender, calls } = forkSender(hist.fulfilCall.from);
-      await setEth(sender.address);
-      clearPeerClients();
-      attestation.requests.length = 0;
-      attestation.otherRequests.length = 0;
-      attestation.outage(["indexer.zkp2p.xyz"]);
-      attestation.arm(
-        reconstructAttestationResponse(
-          hist.fulfilArgs.args,
-          { platform: method.actionPlatform, actionType: method.actionType },
-          `0x${"00".repeat(32)}`,
-        ),
-      );
-      await atFulfilTime(c);
-      const result = await fulfillBuyIntent(createPeerClient({ sender }), sender, c.intentHash, null, proof);
-      // The outage was real: the SDK asked the indexer and fell back to on-chain routing.
-      expect(attestation.otherRequests.some((r) => r.includes("indexer.zkp2p.xyz") && r.includes("outage"))).toBe(true);
-      expectAttestationRequest(c, hist.details, method, row);
-      expect(calls).toHaveLength(1);
-      expect(getAddress((calls[0] as WalletCall).to)).toBe(c.orchestrator);
-      expect(decodeFulfillCalldata(ORCH_ABI, (calls[0] as WalletCall).data as Hex).canonical).toBe(hist.fulfilArgs.canonical);
-      expect(result.released).toBe(BigInt(c.fulfil.netAmount));
-    } finally {
-      attestation.outage([]);
-      attestation.disarm();
-      clearPeerClients();
-      await gf.revert(snap);
-    }
-  });
-
-  it("the buy store completes the stored order with the USDC the chain released", async () => {
-    const snap = await gf.snapshot();
-    try {
-      clearPeerClients();
-      const method = rampridgeMethod(platform);
-      const row = capturedRow(platform, method, 0);
-      const owner = c.owner;
-      const nowMs = c.fulfil.blockTimestamp * 1000;
-      const { sender, calls } = forkSender(owner);
-      await setEth(owner);
-      const stored = storedOrderFor(c, method);
-      const storage = memoryStorage([stored]);
-      const ext = fakeExtension(() => captureMessage(method, row, nowMs + 600_000));
-      const warnings: string[] = [];
-      attestation.requests.length = 0;
-      attestation.otherHosts.clear();
-      attestation.otherRequests.length = 0;
-      attestation.arm(
-        reconstructAttestationResponse(
-          hist.fulfilArgs.args,
-          { platform: method.actionPlatform, actionType: method.actionType },
-          `0x${"00".repeat(32)}`,
-        ),
-      );
-      const store = createBuyStore({
-        getClient: (s) => createPeerClient({ sender: s }),
-        extension: ext.sdk,
-        storage,
-        quotes: async () => {
-          throw new Error("no quotes in a golden replay");
-        },
-        fetchPayeeHandle: async () => "redacted",
-        canInstallExtension: () => true,
-        now: () => nowMs,
-        sleep: async () => undefined,
-        random: () => 0,
-        indexerTimeoutMs: 1_000,
-        signalReconcileMs: 1_000,
-        pollIntervalMs: 60_000,
-        every: () => () => undefined,
-        onFocus: () => () => undefined,
-        warn: (message, detail) => void warnings.push(`${message} ${detail}`),
-      });
-
-      store.getState().bindSender(sender);
-      const recovered = await waitFor(
-        () => store.getState(),
-        (s) => !s.recovering && s.step === "awaitingPayment" && s.order?.intentHash === c.intentHash,
-        120_000,
-        "recovered order",
-      );
-      // Chain facts merged into the stored order.
-      expect(recovered.order?.usdcGross).toBe(BigInt(c.amount));
-      expect(recovered.order?.rate).toBe(BigInt(c.conversionRate));
-      expect(recovered.order?.payeeDetailsHash.toLowerCase()).toBe(c.payeeDetails.toLowerCase());
-      expect(recovered.order?.expiresAt).toBe(c.signal.lockExpiryAtFulfil * 1000);
-      expect(recovered.order?.platform).toBe(platform);
-      expect(recovered.order?.currency).toBe(c.currency);
-
-      await store.getState().markPaid();
-      const selecting = await waitFor(
-        () => store.getState(),
-        (s) => s.step === "selectPayment" || s.step === "error",
-        60_000,
-        "payment list",
-      );
-      expect(selecting.error, JSON.stringify(selecting.error)).toBeNull();
-      expect(ext.authenticated).toHaveLength(1);
-      expect(selecting.payments).toHaveLength(1);
-
-      await atFulfilTime(c);
-      await store.getState().choosePayment((selecting.payments[0] as { index: number }).index);
-      const done = await waitFor(
-        () => store.getState(),
-        (s) => s.step === "completed" || s.step === "error",
-        180_000,
-        "completion",
-      );
-      expect(done.error, `${JSON.stringify(done.error)} ${warnings.join(" | ")}`).toBeNull();
-      expect(done.step).toBe("completed");
-      expect(calls).toHaveLength(1);
-      expectAttestationRequest(c, hist.details, method, row);
-      const receipt = await forkClient.getTransactionReceipt({ hash: done.completion?.fulfillTxHash as Hex });
-      expect(receipt.status).toBe("success");
-      const released = parseFulfilledAmount(receipt.logs, c.intentHash);
-      expect(released).toBe(BigInt(c.fulfil.netAmount));
-      expect(done.completion?.usdcReceived).toBe(released);
-      expect(done.completion?.intentHash).toBe(c.intentHash);
-      expect(done.completion?.platform).toBe(platform);
-      expect(done.order?.status).toBe("fulfilled");
-      expect(storage.load(owner)).toBeNull();
-    } finally {
-      attestation.disarm();
-      await gf.revert(snap);
-    }
+  it("refuses a new V3 fulfilment before attestation or wallet submission", async () => {
+    const { sender, calls } = forkSender(hist.fulfilCall.from);
+    await setEth(sender.address);
+    const method = rampridgeMethod(platform);
+    const row = capturedRow(platform, method, 0);
+    const proof = buildBuyerTeeProof(captureMessage(method, row, Date.now() + 300_000), platform, row, method);
+    attestation.requests.length = 0;
+    const balance = await usdcBalance(c.to);
+    await expect(fulfillBuyIntent(createPeerClient({ sender }), sender, c.intentHash, c.orchestrator, proof))
+      .rejects.toThrow(/OrchestratorV3 was retired.*read-only/);
+    expect(calls).toHaveLength(0);
+    expect(attestation.requests).toHaveLength(0);
+    expect(await usdcBalance(c.to)).toBe(balance);
   });
 });

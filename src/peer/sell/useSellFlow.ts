@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { CashClient, CurrencyType } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
+import { type CurrencyType } from "@zkp2p/sdk";
 import { canInstallPeerExtension, getExtensionStatus, openExtensionInstallPage, type ExtensionStatus } from "@/peer/extension";
 import { track } from "@/lib/telemetry";
 import type { TxSender } from "@/wallet/types";
@@ -205,7 +206,7 @@ function allDoneSteps(listed: ListedSell): SubmitSteps {
  */
 export function useSellFlow(options: UseSellFlowOptions): SellFlow {
   const { sender, publicClient = null, debounceMs = DEFAULT_DEBOUNCE_MS } = options;
-  const client = options.client ?? getCashClient();
+  const client = useMemo(() => options.client ?? getCashClient(sender?.getAuthorizationToken), [options.client, sender?.getAuthorizationToken]);
   const queryClient = useQueryClient();
   const store = useSellStore();
   const capabilities = useMemo(() => sellCapabilities(client), [client]);
@@ -531,6 +532,7 @@ export function useSellFlow(options: UseSellFlowOptions): SellFlow {
           platform: leg.platform,
           offchainId: format.offchainId,
           callerAddress: sender.address,
+          getAuthorizationToken: sender.getAuthorizationToken,
           signal: controller.signal,
           onPhase: (phase) => update({ phase, error: null }),
         });

@@ -10,7 +10,7 @@
  */
 
 import { QueryClient } from "@tanstack/react-query";
-import type { CashClient } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import type { Address, Hex } from "viem";
 import type { StoreApi } from "zustand/vanilla";
 import type { MarketResponse } from "@shared/world";

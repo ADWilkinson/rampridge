@@ -44,7 +44,20 @@ export const PEER_ABIS = {
   escrow: requireAbi(contracts.abis.escrowV2 ?? contracts.abis.escrow, "EscrowV2"),
 } as const;
 
-const clients = new Map<string, Zkp2pClient>();
+/** Decode new O4 calldata and receipts alongside historical O3 records. Reads
+ * returning tuples must use the ABI of the deployment which owns the intent. */
+export const O4_ABI = requireAbi(contracts.abis.orchestratorV4, "OrchestratorV4");
+export const buyReceiptAbi = [
+  ...PEER_ABIS.orchestrator,
+  ...O4_ABI.filter(item => item.type === "event" || (item.type === "function" && item.name === "signalIntent")),
+];
+
+export function intentReadAbi(address: Address): Abi {
+  return address.toLowerCase() === contracts.addresses.orchestratorV4?.toLowerCase() ? O4_ABI : PEER_ABIS.orchestrator;
+}
+
+let signedClients = new WeakMap<TxSender, Zkp2pClient>();
+let publicClient: Zkp2pClient | undefined;
 
 function build(account: Address, sender: TxSender | null): Zkp2pClient {
   const walletClient =
@@ -56,12 +69,13 @@ function build(account: Address, sender: TxSender | null): Zkp2pClient {
     runtimeEnv: PEER_RUNTIME_ENV,
     baseApiUrl: PEER_API_URL,
     rpcUrl: BASE_RPC_URL,
+    getAuthorizationToken: sender?.getAuthorizationToken,
     timeouts: { api: PEER_API_TIMEOUT_MS },
   });
 }
 
 /**
- * The production Peer client for a sender (memoised per sender address), or
+ * The production Peer client for a sender (memoised per wallet session), or
  * a read-only client when there is no sender.
  */
 export function createPeerClient({ sender }: { sender?: TxSender | null } = {}): Zkp2pClient {
@@ -69,11 +83,11 @@ export function createPeerClient({ sender }: { sender?: TxSender | null } = {}):
   if (sender && sender.walletClient.account?.address.toLowerCase() !== account.toLowerCase()) {
     throw new Error("TxSender.walletClient account does not match TxSender.address");
   }
-  const key = sender ? account.toLowerCase() : "read-only";
-  let client = clients.get(key);
+  if (!sender) return (publicClient ??= build(account, null));
+  let client = signedClients.get(sender);
   if (!client) {
-    client = build(account, sender ?? null);
-    clients.set(key, client);
+    client = build(account, sender);
+    signedClients.set(sender, client);
   }
   return client;
 }
@@ -84,5 +98,6 @@ export function getReadOnlyPeerClient(): Zkp2pClient {
 
 /** Drops memoised clients (e.g. on logout). */
 export function clearPeerClients(): void {
-  clients.clear();
+  signedClients = new WeakMap();
+  publicClient = undefined;
 }

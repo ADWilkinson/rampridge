@@ -53,7 +53,6 @@ import {
   SignalSentError,
   asPayeeRecord,
   cancelBuyIntent,
-  fetchPayee,
   fulfillBuyIntent,
   reconcileSignal,
   signalBuyIntent,
@@ -66,6 +65,7 @@ import {
 } from "./chain";
 import { blockingIntentFromError, technicalDetail, toBuyError, type ErrorContext } from "./errors";
 import { pickMemo } from "./instructions";
+import { readIntentPayee } from "./intentPayee";
 import { recoverBuyOrder, type RecoveryResult } from "./recovery";
 import { localOrderStorage, serializeOrder, type OrderStorage } from "./storage";
 import type {
@@ -136,7 +136,7 @@ const defaultDeps: BuyDeps = {
   extension: peerExtension(),
   storage: localOrderStorage,
   quotes: getBuyQuotes,
-  fetchPayeeHandle: fetchPayee,
+  fetchPayeeHandle: async () => null,
   canInstallExtension: () => canInstallPeerExtension(),
   openInstallPage: () => openExtensionInstallPage(),
   extensionPollMs: EXTENSION_POLL_MS,
@@ -176,11 +176,12 @@ export const CAPTURE_SAFETY_MS = 30_000;
 const EXPIRED_ORDER_NOTICE = "Your last order expired. If you already paid, verify it now. Otherwise dismiss it.";
 
 const IDLE_STEPS: ReadonlySet<BuyStep> = new Set(["idle", "quoting", "quoted", "confirming", "completed", "cancelled"]);
-const ORDER_STEPS: ReadonlySet<BuyStep> = new Set(["awaitingPayment", "verifying", "selectPayment", "fulfilling"]);
+const ORDER_STEPS: ReadonlySet<BuyStep> = new Set(["payoutPending", "awaitingPayment", "verifying", "selectPayment", "fulfilling"]);
 
 /** Errors that mean the quote itself is stale: the fix is fresh prices, not a resend. */
 const REQUOTE_CODES: ReadonlySet<BuyErrorCode> = new Set([
   "quote_expired",
+  "identity_required",
   "liquidity",
   "rate_changed",
   "signature_expired",
@@ -250,6 +251,7 @@ function feesFor(fees: BuyQuoteFees, signalled: bigint, quoted: bigint): BuyQuot
     service: scale(fees.service),
     manager: scale(fees.manager),
     referrer: scale(fees.referrer),
+    ...(fees.takerReferral === undefined ? {} : { takerReferral: scale(fees.takerReferral) }),
     total: scale(fees.total),
   };
 }
@@ -281,6 +283,9 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
 
   // Live handles that must never be serialised or rendered.
   let sender: TxSender | null = null;
+  const lookupOrderPayee = (order: BuyOrder) => overrides.fetchPayeeHandle
+    ? overrides.fetchPayeeHandle(order.platform, order.payeeDetailsHash)
+    : readIntentPayee(order, sender);
   let runId = 0;
   let ownerEpoch = 0;
   let stopCapture: (() => void) | null = null;
@@ -442,13 +447,30 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
      * storage has moved on since (an order was signalled, fulfilled or
      * cancelled meanwhile) the result is stale and is dropped.
      */
+    const retainPayout = (order: BuyOrder, epoch: number) => {
+      const cached = deps.storage.load(order.owner);
+      if (cached && !sameHash(cached.intentHash, order.intentHash)) return;
+      if (cached?.payout?.state === "resolved" && order.payout?.state !== "resolved") return;
+      deps.storage.save(order);
+      if (epoch !== ownerEpoch) return;
+      endCapture();
+      retryAction = null;
+      set({ step: "payoutPending", order, pending: null, payments: [], captureExpiresAt: null, completion: null,
+        error: null, errorReturnStep: null, notice: null, blockingIntent: null });
+    };
+
     const applyRecovery = (result: RecoveryResult, owner: Address, evaluated: Hex | null) => {
       const state = get();
       if (state.step === "signaling" || (busy() && inFlight?.action === "signal")) return;
-      if (!sameHash(deps.storage.load(owner)?.intentHash ?? null, evaluated)) return;
+      const cached = deps.storage.load(owner);
+      if (!sameHash(cached?.intentHash ?? null, evaluated)) return;
+      if (cached?.status === "payoutPending" && result.kind !== "payoutPending" && result.kind !== "fulfilled") return;
       const current = state.order;
       const sameOrder = (o: BuyOrder | null) => Boolean(o && current && sameHash(o.intentHash, current.intentHash));
       switch (result.kind) {
+        case "payoutPending":
+          retainPayout(result.order, ownerEpoch);
+          return;
         case "active": {
           if (current && sameOrder(result.order)) {
             if (current.status !== "active") return;
@@ -459,7 +481,7 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
               ...result.order,
               // The same wallet; kept as shown (storage checksums it) so an unchanged order compares equal.
               owner: current.owner,
-              usdcExpected: current.usdcExpected,
+              usdcExpected: current.netUnknown ? result.order.usdcExpected : current.usdcExpected,
               verifyMethodId: current.verifyMethodId ?? result.order.verifyMethodId,
               memo: current.memo ?? result.order.memo,
               payeeHandle: current.payeeHandle ?? result.order.payeeHandle,
@@ -544,12 +566,12 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
       const shown = get().order;
       const evaluating =
         stored ??
-        (shown?.status === "active" && sameHash(shown.owner, owner) && !dismissedFor(owner).has(shown.intentHash.toLowerCase())
+        ((shown?.status === "active" || shown?.status === "payoutPending") && sameHash(shown.owner, owner) && !dismissedFor(owner).has(shown.intentHash.toLowerCase())
           ? shown
           : null);
-      if (visible && stored?.status === "active" && !get().order && IDLE_STEPS.has(get().step)) {
+      if (visible && (stored?.status === "payoutPending" || stored?.status === "active") && !get().order && IDLE_STEPS.has(get().step)) {
         if (get().step === "quoting") runId += 1;
-        set({ step: "awaitingPayment", order: stored, pending: null });
+        set({ step: stored.status === "payoutPending" ? "payoutPending" : "awaitingPayment", order: stored, pending: null });
       }
       if (visible) set({ recovering: true });
       try {
@@ -558,7 +580,7 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
           owner,
           stored: evaluating,
           now: deps.now(),
-          lookupPayee: deps.fetchPayeeHandle,
+          lookupOrderPayee,
           dismissed: dismissedFor(owner),
         });
         if (epoch !== ownerEpoch) return;
@@ -634,11 +656,15 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
           owner,
           stored,
           now: deps.now(),
-          lookupPayee: deps.fetchPayeeHandle,
+          lookupOrderPayee,
           dismissed: dismissedFor(owner),
         });
       } catch {
         return epoch !== ownerEpoch;
+      }
+      if (result.kind === "payoutPending") {
+        retainPayout(result.order, epoch);
+        return true;
       }
       if (result.kind === "active") {
         // An expired order still locked in escrow is shown too: the player may have paid it in
@@ -682,7 +708,8 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
         rate: signal.rate,
         fiatToSend: toSend,
         fiatToSendText: fiatToSendText(toSend, quote.currency),
-        payeeHandle: quote.payeeHandle,
+        // Only the authenticated intent reveal (or the injected practice adapter) can supply payment instructions.
+        payeeHandle: null,
         ...(recipientId ? { recipientId } : {}),
         payeeDetailsHash: quote.payeeDetailsHash,
         signalTxHash: signal.txHash,
@@ -732,7 +759,7 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
      * when the order has none yet. A lookup without one never erases it.
      */
     const refreshPayee = async (order: BuyOrder, epoch: number) => {
-      const verified = asPayeeRecord(await deps.fetchPayeeHandle(order.platform, order.payeeDetailsHash));
+      const verified = asPayeeRecord(await lookupOrderPayee(order));
       if (epoch !== ownerEpoch || !verified) return;
       const latest = get().order;
       if (latest?.status !== "active" || !sameHash(latest.intentHash, order.intentHash)) return;
@@ -891,7 +918,9 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
           const quotes = get().quotes.filter((q) => q.id !== quote.id);
           set({ quotes, selectedQuote: null });
           failWith(
-            own("payment_method_unavailable", `This ${name} seller's payment QR isn't available, so no order was placed. Pick another seller.`),
+            own("payment_method_unavailable", overrides.fetchPayeeHandle
+              ? `This ${name} seller's payment QR isn't available, so no order was placed. Pick another seller.`
+              : `New ${name} orders are unavailable: the seller’s payment QR cannot be checked before placing an order. Choose another method.`),
             quotes.length > 0 ? "quoted" : "idle",
             requote,
           );
@@ -1055,8 +1084,12 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
               owner: order.owner,
               stored: order,
               now: deps.now(),
-              lookupPayee: deps.fetchPayeeHandle,
+              lookupOrderPayee,
             });
+            if (settled.kind === "payoutPending") {
+              retainPayout(settled.order, epoch);
+              return;
+            }
             if (settled.kind === "fulfilled") {
               deps.track("fulfil_ok");
               forgetStored(order.owner, order.intentHash);
@@ -1125,6 +1158,10 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
         }
         return;
       }
+      if (result.payout) {
+        retainPayout({ ...order, status: "payoutPending", payout: result.payout }, epoch);
+        return;
+      }
       await complete(order, result.txHash, result.released, epoch, paidFiat);
     };
 
@@ -1183,6 +1220,13 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
         switchOwner(owner);
       },
 
+      async retryPaymentDetails() {
+        const order = get().order;
+        if (order?.status === "active" && sender && sameHash(order.owner, sender.address)) {
+          await refreshPayee(order, ownerEpoch);
+        }
+      },
+
       async recover() {
         const owner = get().owner;
         if (!owner) return;
@@ -1200,6 +1244,7 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
       async requestQuotes(input: QuoteInput) {
         if (txBlocked()) return;
         const { order } = get();
+        if (order?.status === "payoutPending") return;
         if (order?.status === "active") {
           // An expired order can still be fulfilled, so it is never dropped silently: the player
           // verifies it (they may have paid in time) or dismisses it with dismissOrder().
@@ -1463,7 +1508,7 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
       async choosePayment(index) {
         const state = get();
         const order = state.order;
-        if (state.step !== "selectPayment" || !order || !capture || busy()) return;
+        if (state.step !== "selectPayment" || order?.status !== "active" || !capture || busy()) return;
         const row = state.payments.find((p) => p.index === index);
         const toList = () => get().startVerification();
         if (!row) {
@@ -1498,6 +1543,7 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
       async cancelOrder() {
         const state = get();
         const order = state.order?.status === "active" ? state.order : null;
+        if (state.order?.status === "payoutPending") return;
         const target = order?.intentHash ?? state.blockingIntent;
         if (!target || txBlocked()) return;
         const current = sender;
@@ -1559,6 +1605,10 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
         const state = get();
         const order = state.order;
         if (!order || state.pending !== null || busy()) return;
+        if (order.status === "payoutPending") {
+          if (order.payout?.state !== "resolved") return;
+          forgetStored(order.owner, order.intentHash);
+        }
         if (order.status === "active" && !isExpired(order, deps.now())) return;
         if (order.status === "active") {
           // Recovery would otherwise adopt it again from the chain while its USDC stays locked.
@@ -1579,7 +1629,9 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
         runId += 1;
         retryAction = null;
         const base = { ...initialState(), owner: state.owner, blockingIntent: state.blockingIntent, recovering: state.recovering };
-        if (state.order?.status === "active") {
+        if (state.order?.status === "payoutPending") {
+          set({ ...base, step: "payoutPending", order: state.order });
+        } else if (state.order?.status === "active") {
           // Same order, same browser: what is known about the extension, and any install watch, still hold.
           set({ ...base, step: "awaitingPayment", order: state.order, extension: state.extension, awaitingInstall: state.awaitingInstall });
         } else {

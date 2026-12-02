@@ -134,14 +134,20 @@ dollars as the stack size and show exact cents on hover/examine).
   [Currencies and payment methods](#currencies-and-payment-methods)),
   enter the fiat amount with the original amount buttons (+10, +100, +1K,
   custom "..."), see "Guide price" = best live rate and "You will receive
-  ~X USDC". "Confirm" requests quotes; the best quote shows the seller (maker
+  ~X USDC". "Find offers" requests quotes; the best quote shows the seller (maker
   short address), rate, fees, and USDC received. Fees are itemised on
-  every buy confirm screen: Peer's fee and the RampRidge fee (0.5%), both
-  already taken from the USDC shown. "Confirm offer" signals the
+  every buy confirm screen using the selected quote’s actual amounts and
+  net USDC. Public SDK quotes currently ignore the requested 50 bps referral
+  allocation; the configured rate alone cannot establish a fee. "Confirm offer" signals the
   intent (wallet prompt or sponsored, invisible gas). A wallet that pays its
   own gas and has no ETH on Base is stopped before anything is sent: add a
   little and try again, or log in with email or Google, where the bank pays
   gas.
+- **Deferred payouts**: a successful V4 proof can send USDC to a payout vault.
+  The Exchange keeps the order across reloads, shows when the funds can be
+  claimed, and links to Peer. It only reports receipt when the payout went
+  to the buyer. If a dispute closed the lock, the buyer sees the settlement
+  status and can dismiss the order.
 - **Proving needs a computer**: on a browser that can't run the Peer
   extension (a phone, an iPad, Safari, Firefox) and doesn't already have it,
   the buy screen says in red, before any order exists: "To finish, you must
@@ -219,9 +225,9 @@ bright red on parchment), every text colour at least 4.5:1 on the paper.
 - "Deposit" (or using coins on the booth) opens the **Sell** dialogue:
   amount, payout method(s) and currency(ies), payout handle with live
   checks. "Handle found" appears only when Peer actually confirmed the
-  handle (Venmo, Cash App, Revolut and Monzo are checked live); other
+  handle (Cash App, Revolut, Wise and Monzo are checked live); other
   platforms show a yellow "We can't check this handle. Check every
-  character." Wise, PayPal and Alipay handles that Peer hasn't seen need a
+  character." New Alipay handles need a
   one-time verification through the Peer extension, which the leg offers to
   install if it is missing. A Zelle handle needs the seller to confirm it is
   enrolled with Zelle. Then the market (oracle) rate as the guide price, the
@@ -231,7 +237,7 @@ bright red on parchment), every text colour at least 4.5:1 on the paper.
 - "Deposit" opens a **review** of the amount, every payout handle in full,
   the spread, the effective rate and the estimated payout (Confirm stays
   disabled briefly so a double-click can't pass through). Confirm runs
-  approve + createDeposit (+ the buyer-access policy for Venmo and PayPal)
+  approve + createDeposit
   with step progress in the chatbox.
 - Bank items never act on a single click: left-click or tap opens the
   options menu, and Withdraw-All asks for confirmation.
@@ -268,8 +274,8 @@ through to Congratulations and the fireworks.
   no Peer API, chain, Privy, paymaster or world writes, no stored order.
 - It trades Revolut in the visitor's currency when Revolut sells it (else
   USD), at the live best Revolut rate from the merchants' book
-  (`GET /api/market`), with Peer's 0.95% and RampRidge's 0.5% fees, the same
-  structure live quotes carry.
+  (`GET /api/market`), with illustrative practice fees. Live confirmations use the amounts
+  returned by the selected quote.
 - The payee is `@practice-seller`. The scroll shows no QR code or pay link and
   says there is no seller to pay; the extension step is described, not run,
   and the "payments" it lists are made up. No help line, no Share, no world
@@ -360,7 +366,7 @@ head.
 
 ## Currencies and payment methods
 
-Selling offers 11 platforms and the 11 major currencies, all priced by the
+Selling offers nine platforms and the 11 major currencies, all priced by the
 live oracle (see [Selling](#selling)). The buy side's matrix is defined in
 `src/peer/platforms.ts` (see [Buying](#buying)). `bun run ops:matrix` checks
 the matrix live against Curator, the attestation service, the SDK catalogue
@@ -398,11 +404,11 @@ platform's payment. An older one is told to update before verifying.
 
 - **Alipay**: the QR is
   `alipays://platformapi/startapp?appId=20000116&actionType=toAccount&userId=<pid>&amount=<amt>`.
-  `<pid>` is the maker's 16-digit `metadata.alipayPid` from Curator
-  (`GET /v2/makers/alipay/{payeeDetailsHash}`, the SDK's
-  `apiGetPayeeDetails`, no auth). It is read before signalling. A seller
-  without one is never signalled, because the buyer would have nothing to
-  pay. Peer's capture reads only the buyer's latest Alipay payment, so the
+  The PID is the maker’s 16-digit payment identifier. Peer shares it with
+  the authenticated buyer of an active intent. The Exchange pauses new
+  Alipay reservations because it cannot check the QR code up front.
+  Existing buyers can reopen their order to retrieve their QR code.
+  Peer's capture reads only the buyer's latest Alipay payment, so the
   rules say not to pay anyone else before verifying.
 - **UPI**: Amazon Pay only (`upi/transfer_upi_amazonpay`). The smallest order
   is 1 INR. The QR is `upi://pay?pa=<vpa>&cu=INR&am=<amt>`. Before ordering,
@@ -412,14 +418,10 @@ platform's payment. An older one is told to update before verifying.
   capture keeps only `SUCCESS` `DEBIT` rows with an amazon.in
   `/pay/transaction-details` link and use case `p2p_outgoing_pay` or
   `p2p_outgoing_scan_pay` (Peer's filter).
-- **Venmo and PayPal**: on 2026-10-12 every Venmo deposit (139) and every
-  PayPal deposit (23) was Peer Pay. A Peer Pay deposit makes the buyer stake
-  at least the order's value in USDC, locked for the risk window. Someone
-  buying their first USDC can't do that, so RampRidge doesn't quote them.
-  Instead the picker says "Every Venmo seller on Peer only sells to Peer Pay
-  members right now." (PayPal likewise). An unrestricted deposit would still
-  fill normally. RampRidge's own Venmo and PayPal stalls carry the Peer Pay
-  policy too, so players can't fill each other's.
+- **Venmo and PayPal** are available to buyers only when Curator returns an
+  eligible offer within RampRidge’s funding and verification limits. RampRidge
+  pauses new sales on both rails because the current protocol retired the merchant
+  group restriction these sellers previously received.
 
 ### Selling
 
@@ -427,9 +429,8 @@ Selling offers only the major currencies: `MAJOR_CURRENCIES` in
 `shared/currencies.ts` (USD, EUR, GBP, CAD, AUD, NZD, CHF, SGD, MXN, CNY,
 INR), the most-traded currencies (BIS top 15) that Peer prices with a live
 on-chain oracle. `shared/currencies.test.ts` checks that every one has an
-oracle. `sellCapabilities()` (`src/peer/sell/cash.ts`) is `@zkp2p/cash`
-0.7.2's production capabilities narrowed to those currencies, and a platform
-left with none is not offered. That leaves 11 platforms and 11 currencies:
+oracle. `sellCapabilities()` filters the current Peer SDK’s `peer.sell.capabilities()`
+by currency and by the merchant enrollment policy. Nine platforms remain:
 
 | Platform | Currencies | Payout handle |
 |---|---|---|
@@ -437,10 +438,8 @@ left with none is not offered. That leaves 11 platforms and 11 currencies:
 | Cash App | USD | $Cashtag |
 | Chime | USD | $ChimeSign |
 | Monzo | GBP | Monzo.me username |
-| PayPal | AUD CAD EUR GBP NZD SGD USD | PayPal.Me username or email |
 | Revolut | AUD CAD CHF CNY EUR GBP MXN NZD SGD USD | Revtag |
 | UPI | INR | UPI ID |
-| Venmo | USD | Venmo username |
 | Wise | AUD CAD CHF CNY EUR GBP INR MXN NZD SGD USD | Wisetag or Wise email |
 | X Money | USD | X username |
 | Zelle | USD | Zelle email or US phone |
@@ -449,51 +448,19 @@ Peer Cash also sells Revolut and Wise TRY and ZAR, and Wise IDR and PHP;
 RampRidge leaves them out. Peer Cash prices only currencies with a live
 oracle, so nothing else can be sold.
 
-- **Rate**: only `@zkp2p/cash`'s market-rate (oracle) path, as Peer's own web
-  app does. Every currency of a deposit gets Peer Cash's spread-oracle tuple
-  (`buildMarketRateCurrencyOverride`): the SDK's Chainlink adapter config for
-  the currency, `spreadBps` 0, `minConversionRate` 1 wei (the oracle
-  sentinel, so no floor) and the oracle's `maxStaleness`. A spread order
-  changes only `spreadBps` (below). The deposit is priced at the oracle when
-  a buyer signals, so the order follows the market. The Sell dialogue's
-  guide price is the live oracle reading and its payout an estimate.
-- **Spread**: the seller sets one spread for the whole order, as Peer's web
-  app offers when a deposit is created. The default is 0% ("Market rate"),
-  Peer web's default too: `@zkp2p/cash` 0.7.2 hard-codes
-  `MARKET_SPREAD_BPS = 0` in `buildMarketRateCurrencyOverride`, and Peer web
-  (zkp2p-clients
-  `clients/web/src/components/Deposits/NewDeposit/useContractInputSync.ts`)
-  starts every oracle-supported currency of a new deposit at `spreadBps` 0,
-  with the same 1-wei floor (`helpers/depositRateConfig.ts`,
-  `toOracleBackedMinConversionRateUnits`). The seller may choose -5% to +5%
-  (Peer web's `CREATE_SPREAD_MIN_BPS` and `CREATE_SPREAD_MAX_BPS`, -500 and
-  +500 bps): 0.1% step buttons (the rate must be granular) or a
-  typed value to 0.01% (1 bps), refused with Peer web's
-  messages ("Enter a valid premium or discount.", "Premium or discount must
-  be between -5.00% and +5.00%."). A buyer pays oracle x (1 + spreadBps /
-  10000) fiat per USDC (Peer web's `computeEffectiveRate`), so a positive
-  spread pays the seller more and fills slower, and a negative one fills
-  faster for less.
-  - A 0% order is Peer Cash's own `prepare()`, unchanged.
-  - A non-zero spread is built in `src/peer/sell/spread.ts` with
-    `@zkp2p/cash`'s exported `prepareCashDepositParams` (the same Curator
-    `makers/create` registration and error mapping, payment-method hashes,
-    gating service, intent range including Alipay's single-order range, and
-    `retainOnEmpty`), then `oracleRateConfig.spreadBps` is set on every
-    currency tuple. Adapter, adapter config, `maxStaleness` and the 1-wei
-    `minConversionRate` stay as they are, as in Peer web's
-    `buildSpreadOracleRateConfig`. The approve + createDeposit batch, the
-    ERC-8021 codes (`peer-cash`, `peer-ref-TOFIAT`, `rampridge`) and the Peer
-    Pay access-policy step are the same.
-  - Peer Cash 0.7.2's order reads refuse a deposit with a non-zero spread
-    (`isCashPayoutSet` needs `marketRate` and `spreadBps` 0), so
-    `getCashClient()` wraps Peer Cash with `withSpreadOrders`
-    (`src/peer/sell/spreadOrders.ts`). Its `orders()`, `order()`, `watch()`,
-    `prepareWithdraw()` and `prepareTopUp()` also cover deposits whose
-    payouts are all oracle-priced with a spread: they read the same indexer
-    rows with Peer Cash's `derivePayouts` and `deriveCashOrder` and build the
-    same attributed calls. Zero-spread orders still go through Peer Cash
-    itself.
+- The market-rate option uses the public `peer.sell.prepare()` method in
+  `@zkp2p/sdk` 0.17.0. The wallet submits approve and createDeposit,
+  and `peer.sell.finalizePrepared()` resolves the existing deposit ID from
+  its receipt. The live oracle sets the price when a buyer signals.
+- Sellers may choose an oracle spread from -5% to +5%, in 0.1% increments.
+  RampRidge applies the signed basis points to each oracle tuple, preserving
+  the adapter, staleness limit, one-wei minimum and Alipay’s order range.
+  Both paths carry `peer-cash`, `peer-ref-TOFIAT` and `rampridge`.
+  The current SDK provides order reads, top-ups and withdrawals. For custom
+  spreads outside the native seller product, RampRidge uses public Cash 0.8.2
+  pure helpers to prepare tuples and derive historical order state, and the
+  current SDK to submit or prepare chain operations. Existing deposit IDs
+  and browser recovery records remain resumable.
   - The Sell form ("Price per USDC", Grand Exchange style) shows the
     seller's rate in the value box with -0.1% and +0.1% buttons and "..." for
     a typed spread, and under it the market (oracle) rate as the guide price
@@ -515,20 +482,19 @@ oracle, so nothing else can be sold.
 
 ### Registrations
 
-What has to exist with Peer before money moves. Buyers register nothing with
-Curator or the extension.
+Requirements depend on the payment rail and Curator’s checks for the current wallet.
 
 | Side | What | Platforms | When |
 |---|---|---|---|
-| Seller | Curator `makers/create`: the payee record the deposit's hashed payee id points at | every leg | At the payee check, then again at listing, inside Peer Cash's `prepare()` (or `prepareCashDepositParams` for a spread order), which maps errors to `PAYEE_VERIFICATION_REQUIRED` and `PAYEE_REGISTRATION_FAILED`. |
-| Seller | Live payee check | Venmo, Cash App, Revolut, Monzo: Curator looks the account up ("Handle found"). Zelle, Chime, UPI, X Money: any well-formed handle is accepted, so it is unconfirmed (yellow warning). | As the handle is typed. |
-| Seller | PeerAuth identity attestation (one time per handle, `register_<platform>`) | Wise and PayPal (PeerAuth 0.6.3+), Alipay (0.6.7+) | When Curator answers "identityAttestation is required" for a handle it hasn't seen. |
+| Seller | Curator `makers/create`: the payee record the deposit's hashed payee id points at | every leg | At the payee check, then again at listing, inside `peer.sell.prepare()` (or `prepareCashDepositParams` for a spread order), which maps errors to `PAYEE_VERIFICATION_REQUIRED` and `PAYEE_REGISTRATION_FAILED`. |
+| Seller | Live payee check | Cash App, Revolut, Wise and Monzo: Curator looks the account up ("Handle found"). Zelle, Chime, UPI, X Money: any well-formed handle is accepted, so it is unconfirmed (yellow warning). | As the handle is typed. |
+| Seller | PeerAuth identity attestation (one time per handle, `register_<platform>`) | Alipay (PeerAuth 0.6.7+) | When Curator answers "identityAttestation is required" for a handle it hasn't seen. |
 | Seller | PeerAuth seller credential (one time) | Cash App (PeerAuth 0.6.4+) | When Curator doesn't know the $Cashtag. |
 | Seller | Enrolment confirmation | Zelle | A checkbox with Peer web's `PayeeEnrollmentConfirmation` text adapted to email or phone ("I have enrolled this email address or phone number with Zelle and can receive payments at it"), bound to the exact normalised handle; editing the handle clears it. Never sent to Curator. |
-| Seller | Single-order rule (Peer's `calculateSingleOrderLimits`, `src/peer/sell/singleOrder.ts`) | Alipay | Deposit at least 10 USDC. The intent range is max = the amount, min = the amount minus 1 USDC, passed to Peer Cash's `prepare()` as `intentAmountRange`, so the deposit fills in one order. The seller is warned that Alipay risk control (风控) can block an account that several buyers pay in one day: create no more than 3 a day. |
-| Seller | Peer Pay access policy | Venmo and PayPal legs | One transaction after the deposit (`prepareAccessPolicy`). |
+| Seller | Single-order rule (Peer's `calculateSingleOrderLimits`, `src/peer/sell/singleOrder.ts`) | Alipay | Deposit at least 10 USDC. The intent range is max = the amount, min = the amount minus 1 USDC, passed to `peer.sell.prepare()` as `intentAmountRange`, so the deposit fills in one order. The seller is warned that Alipay risk control (风控) can block an account that several buyers pay in one day: create no more than 3 a day. |
+| Seller | Historical merchant access | Existing Venmo and PayPal deposits | Recovery reads the original policy and any saved transaction receipt. A seller can withdraw remaining USDC. New merchant enrollment is retired. |
 | Buyer | PeerAuth minimum version | per platform (Buying table) | Before verifying. |
-| Buyer | Alipay PID read (`GET /v2/makers/alipay/{hash}`, read-only) | Alipay | Before signalling; no PID, no order. |
+| Buyer | Private Alipay payment identifier | Alipay | Existing buyers retrieve payment details through their active intent. New reservations are paused. |
 | Buyer | UPI notice | UPI | Before ordering; doesn't block. |
 
 When a leg's handle needs one of the one-time PeerAuth registrations and the
@@ -558,7 +524,7 @@ Express doesn't require them.
   email proof (a Gmail OAuth client for this origin, or an `.eml` upload)
   with no PeerAuth capture. It also couldn't be tested end to end with a real
   Capital One email before launch, and a broken proof strands the buyer's
-  fiat. The SDK stays on 0.14.7, whose catalogue matches 0.14.8's.
+  fiat. The current SDK includes the catalogue entry. RampRidge still excludes this unverified proof route.
 - **Revolut business payees' no-QR policy.** It adds no currency.
 - **ARS (Mercado Pago).** There's no buyer verifier, and Peer web offers it
   on neither side.

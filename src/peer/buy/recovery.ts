@@ -22,7 +22,7 @@ import {
   type Zkp2pClient,
 } from "@zkp2p/sdk";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
-import { CHAIN_ID } from "@/config";
+import { CHAIN_ID, PEER_CONTRACTS } from "@/config";
 import { PEER_RUNTIME_ENV } from "../client";
 import { RATE_ONE } from "../format";
 import { isBuyPlatformId, isFiatCode, needsRecipientId, recipientIdFor, type BuyPlatformId, type FiatCode } from "../platforms";
@@ -30,7 +30,7 @@ import { fiatToSend, fiatToSendText, netAfterReferralFees } from "./amounts";
 import {
   DEFAULT_INTENT_TTL_MS,
   asPayeeRecord,
-  fetchPayee,
+  classifyV4Payout,
   readEscrowIntent,
   readIntentExpiry,
   readManagerFee,
@@ -38,7 +38,7 @@ import {
 } from "./chain";
 import { pickMemo } from "./instructions";
 import { localOrderStorage } from "./storage";
-import type { BuyOrder } from "./types";
+import type { BuyOrder, PendingPayout } from "./types";
 
 export type RecoveryResult =
   /**
@@ -48,6 +48,7 @@ export type RecoveryResult =
    * could not confirm it and only storage vouches for it.
    */
   | { kind: "active"; order: BuyOrder; verified: boolean }
+  | { kind: "payoutPending"; order: BuyOrder }
   /** The stored order was released to the buyer. */
   | { kind: "fulfilled"; order: BuyOrder; txHash: Hex | null; usdcReceived: bigint | null }
   /** The stored order is gone from the escrow and the indexer says it was cancelled or pruned. */
@@ -122,7 +123,7 @@ async function fromProtocolViewer(client: Zkp2pClient, owner: Address): Promise<
           payeeDetailsHash: (payee?.verificationData.payeeDetails as Hex | undefined) ?? null,
           referralFees: v.intent.referralFees,
           signaledAt: Number(v.intent.timestamp) * 1000,
-          orchestrator: null,
+          orchestrator: v.intent.payerCommitment !== undefined ? PEER_CONTRACTS.OrchestratorV4 : null,
           expiresAt: null,
           signalTxHash: null,
           netFromIndexer: null,
@@ -198,7 +199,7 @@ async function enrich(client: Zkp2pClient, facts: IntentFacts): Promise<IntentFa
  * indexer). A failed read leaves it unknown.
  */
 async function withManagerFee(client: Zkp2pClient, facts: IntentFacts): Promise<IntentFacts> {
-  if (facts.netFromIndexer !== null || facts.managerFee !== null) return facts;
+  if (facts.netFromIndexer !== null || facts.managerFee !== null || facts.orchestrator?.toLowerCase() === PEER_CONTRACTS.OrchestratorV4.toLowerCase()) return facts;
   return { ...facts, managerFee: await readManagerFee(client, facts.escrow, facts.depositId) };
 }
 
@@ -234,7 +235,11 @@ function toOrder(facts: IntentFacts, stored: BuyOrder | null): BuyOrder | null {
   const { platform, currency } = known;
   const same = stored && stored.intentHash.toLowerCase() === facts.intentHash.toLowerCase() ? stored : null;
   const toSend = fiatToSend(facts.amount, facts.rate, currency);
-  const expected = expectedNet(facts, same);
+  // O4 exposes the current protocol fee, but no per-intent protocol-fee snapshot. A later
+  // read of today's configuration cannot reconstruct the historical net.
+  const v4 = facts.orchestrator?.toLowerCase() === PEER_CONTRACTS.OrchestratorV4.toLowerCase();
+  const netUnknown = (same === null || same.netUnknown === true) && v4 && facts.netFromIndexer === null;
+  const expected = netUnknown ? 0n : expectedNet(facts, same?.netUnknown ? null : same);
   return {
     owner: facts.owner,
     intentHash: facts.intentHash,
@@ -245,6 +250,7 @@ function toOrder(facts: IntentFacts, stored: BuyOrder | null): BuyOrder | null {
     currency,
     usdcGross: facts.amount,
     usdcExpected: expected,
+    ...(netUnknown ? { netUnknown: true } : {}),
     rate: facts.rate,
     fiatToSend: toSend,
     fiatToSendText: fiatToSendText(toSend, currency),
@@ -261,6 +267,46 @@ function toOrder(facts: IntentFacts, stored: BuyOrder | null): BuyOrder | null {
     fees: same?.fees ?? null,
     paidClaimedAt: same?.paidClaimedAt ?? null,
   };
+}
+
+async function recoverPayout(client: Zkp2pClient, order: BuyOrder, txHash: Hex | null): Promise<RecoveryResult> {
+  let payout: PendingPayout = order.payout ?? { state: "checking", vault: null, amount: null, maturesAt: null, txHash };
+  const pending = (): RecoveryResult => ({ kind: "payoutPending", order: { ...order, status: "payoutPending", payout } });
+  if (payout.state === "resolved") return pending();
+  if (!payout.vault && txHash) {
+    try {
+      const receipt = await client.publicClient.getTransactionReceipt({ hash: txHash });
+      const result = classifyV4Payout(receipt.logs, txHash, order.intentHash, order.owner);
+      if (receipt.status === "success" && result.released !== null) {
+        return { kind: "fulfilled", order: { ...order, status: "fulfilled" }, txHash, usdcReceived: result.released };
+      }
+      if (receipt.status === "success" && result.payout?.vault) payout = result.payout;
+    } catch {
+      // Indexer evidence can corroborate a direct transfer when the RPC lacks the receipt.
+    }
+  }
+  try {
+    const status = await client.getPayoutStatus(order.intentHash);
+    if (status.state === "HELD" || status.state === "CLAIMABLE") {
+      if (status.recipient.toLowerCase() === order.owner.toLowerCase() &&
+          (!payout.vault || payout.vault.toLowerCase() === status.vault.toLowerCase())) {
+        payout = { state: status.state === "HELD" ? "held" : "claimable", vault: status.vault,
+          amount: status.amount.toString(), maturesAt: Number(status.maturesAt) * 1000, txHash };
+      }
+    } else if (status.state === "RELEASED") {
+      // The lock may have been awarded to the depositor in a dispute.
+      payout = { ...payout, state: "resolved" };
+    } else if (status.state === "PAID" && !payout.vault) {
+      const events = await client.indexer.getFulfilledIntentEvents([order.intentHash]);
+      const event = events.find(e => e.intentHash.toLowerCase() === order.intentHash.toLowerCase() &&
+        e.fundsTransferredTo?.toLowerCase() === order.owner.toLowerCase());
+      const amount = bigintOrNull(event?.amount);
+      if (amount !== null && txHash) return { kind: "fulfilled", order: { ...order, status: "fulfilled" }, txHash, usdcReceived: amount };
+    }
+  } catch {
+    // A lagging indexer or unavailable vault cannot make a fulfilled order payable again.
+  }
+  return pending();
 }
 
 /**
@@ -281,6 +327,11 @@ async function settleStored(client: Zkp2pClient, stored: BuyOrder, now: number):
     indexerFailed = true;
   }
   if (indexed?.status === "FULFILLED" || indexed?.status === "MANUALLY_RELEASED") {
+    const orchestrator = stored.orchestrator ?? toAddress(indexed.orchestratorAddress);
+    if (orchestrator?.toLowerCase() !== PEER_CONTRACTS.OrchestratorV3.toLowerCase() &&
+        orchestrator?.toLowerCase() !== PEER_CONTRACTS.OrchestratorV2.toLowerCase()) {
+      return recoverPayout(client, stored, (indexed.fulfillTxHash as Hex | undefined) ?? null);
+    }
     return {
       kind: "fulfilled",
       order: { ...stored, status: "fulfilled" },
@@ -304,10 +355,12 @@ async function settleStored(client: Zkp2pClient, stored: BuyOrder, now: number):
   return unconfirmed;
 }
 
-async function withPayee(order: BuyOrder, verified: boolean, lookupPayee: PayeeLookup): Promise<RecoveryResult> {
+type OrderPayeeLookup = (order: BuyOrder) => ReturnType<PayeeLookup>;
+
+async function withPayee(order: BuyOrder, verified: boolean, lookupPayee: OrderPayeeLookup): Promise<RecoveryResult> {
   // Alipay's QR also needs the seller's PID: an order without one looks the payee up again.
   if (order.payeeHandle && (!needsRecipientId(order.platform) || order.recipientId)) return { kind: "active", order, verified };
-  const payee = asPayeeRecord(await lookupPayee(order.platform, order.payeeDetailsHash));
+  const payee = asPayeeRecord(await lookupPayee(order));
   const recipientId = recipientIdFor(order.platform, payee?.recipientId);
   const withId = recipientId ? { recipientId } : {};
   if (order.payeeHandle) return { kind: "active", order: { ...order, ...withId }, verified };
@@ -365,13 +418,19 @@ export async function recoverBuyOrder(params: {
   owner: Address;
   stored: BuyOrder | null;
   now: number;
-  /** Payee lookup (defaults to Curator's maker endpoint). */
+  /** Offline adapters can supply their known payee by hash. */
   lookupPayee?: PayeeLookup;
+  lookupOrderPayee?: OrderPayeeLookup;
   /** Lowercase intent hashes the player dismissed (defaults to this device's record). */
   dismissed?: ReadonlySet<string>;
 }): Promise<RecoveryResult> {
-  const { client, owner, stored, now, lookupPayee = fetchPayee } = params;
+  const { client, owner, stored, now } = params;
+  const lookupPayee: OrderPayeeLookup = params.lookupOrderPayee ?? (async (order) => params.lookupPayee?.(order.platform, order.payeeDetailsHash) ?? null);
   const dismissed = params.dismissed ?? localOrderStorage.dismissed(owner);
+  if (stored?.status === "payoutPending" && stored.owner.toLowerCase() === owner.toLowerCase()) {
+    const hash = stored.payout?.txHash ?? (await client.indexer.getIntentByHash(stored.intentHash).catch(() => null))?.fulfillTxHash;
+    return recoverPayout(client, stored, (hash as Hex | undefined) ?? null);
+  }
   const storedActive = stored?.status === "active" ? stored : null;
   let facts: IntentFacts[];
   let verified = true;

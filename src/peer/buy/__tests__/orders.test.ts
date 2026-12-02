@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fiatToSend, fiatToSendText, netAfterReferralFees } from "../amounts";
 import { decodeSignalCall, parseFulfilledAmount, parseLockExpiry, parseSignaledIntent } from "../chain";
 import { getPaymentInstructions, pickMemo } from "../instructions";
-import { deserializeDismissed, deserializeOrder, memoryOrderStorage, serializeOrder, withDismissed } from "../storage";
+import { deserializeDismissed, deserializeOrder, localOrderStorage, memoryOrderStorage, storageKey, serializeOrder, withDismissed } from "../storage";
 import type { BuyOrder } from "../types";
 import {
   BUYER,
@@ -72,6 +72,23 @@ describe("fiat to send", () => {
     expect(netAfterReferralFees(50_000_000n, [{ fee: pointNineFive }])).toBe(49_525_000n);
     expect(netAfterReferralFees(50_000_000n, [])).toBe(50_000_000n);
     expect(netAfterReferralFees(10n, [{ fee: 10n ** 18n }])).toBe(0n);
+  });
+});
+
+describe("private payment details", () => {
+  it("erases a legacy saved recipient on read and never persists an authenticated reveal", () => {
+    const fees = { serviceBps: 10, referrerBps: null, service: 10n, manager: 0n, referrer: 0n, takerReferral: 5n, total: 15n };
+    const saved = order({ platform: "alipay", payeeHandle: "private-seller", payeeBusiness: true, recipientId: "2088123456789012", paidClaimedAt: 10, fees });
+    const data = new Map([[storageKey(BUYER), serializeOrder(saved)]]);
+    vi.stubGlobal("localStorage", { getItem: (key: string) => data.get(key), setItem: (key: string, value: string) => data.set(key, value) });
+    try {
+      expect(localOrderStorage.load(BUYER)).toMatchObject({ intentHash: INTENT_HASH, payeeHandle: null, paidClaimedAt: 10, fees });
+      expect(data.get(storageKey(BUYER))).not.toMatch(/private-seller|2088123456789012|payeeBusiness/);
+      localOrderStorage.save(saved);
+      expect(data.get(storageKey(BUYER))).not.toMatch(/private-seller|2088123456789012|payeeBusiness/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -1,17 +1,16 @@
+import { APIError, isPeerError } from "@zkp2p/sdk";
+import type { ResolvedLeg } from "./machine";
 /**
  * The Peer Cash client and the read-side helpers the sell flow is built on:
  * what can be offered (capabilities), the live market rate (estimate) and
  * how quickly each corridor historically fills (fill stats).
  */
 
-import {
-  createCashClient,
-  RECOMMENDED_MIN_CASHOUT_AMOUNT,
-  type CashCapabilities,
-  type CashClient,
-  type CashFillStats,
-  type CurrencyType,
-} from "@zkp2p/cash";
+import { createSellerClient } from "./sdk";
+import { getSellSdkClient, prepareOracleSell } from "./spread";
+import { canListSellPlatform } from "./platformPolicy";
+import { RECOMMENDED_MIN_SELL_AMOUNT as RECOMMENDED_MIN_CASHOUT_AMOUNT, type SellCapabilities as CashCapabilities, type SellFillStats as CashFillStats, type CurrencyType } from "@zkp2p/sdk";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import { isMajorCurrency } from "@shared/currencies";
 import { BASE_RPC_URL, PEER_REFERRAL_CODE, PEER_REFERRER } from "@/config";
 import { usdcToNumber } from "./amount";
@@ -27,9 +26,9 @@ let client: CashClient | null = null;
  * order reads, withdraw and top-up also cover seller-spread orders
  * (`spreadOrders.ts`), which Peer Cash itself does not treat as its own.
  */
-export function getCashClient(): CashClient {
+export function getCashClient(getAuthorizationToken?: () => Promise<string | null>): CashClient {
   client ??= withSpreadOrders(
-    createCashClient({
+    createSellerClient({
       environment: "production",
       rpcUrl: BASE_RPC_URL,
       // peer-ref-TOFIAT: Curator pays Galleon an integration share of Peer's fee on fills.
@@ -37,12 +36,35 @@ export function getCashClient(): CashClient {
       referrer: PEER_REFERRER,
     }),
   );
-  return client;
+  if (!getAuthorizationToken) return client;
+  const publicClient = client;
+  return {
+    ...publicClient,
+    async prepare(input) {
+      try {
+        return await publicClient.prepare(input);
+      } catch (err) {
+        // Native peer.sell intentionally uses anonymous registration. Existing maker
+        // changes may require the wallet owner's token. Never attach it to public reads.
+        if (!isPeerError(err) || err.code !== "PAYEE_REGISTRATION_FAILED" ||
+            !(err.cause instanceof APIError) || ![401, 403].includes(err.cause.status ?? 0)) throw err;
+        const receive = Array.isArray(input.receive) ? input.receive : [input.receive];
+        const legs: ResolvedLeg[] = receive.map(leg => {
+          // RampRidge only submits already-normalized string handles from its review.
+          if (typeof leg.payee !== "string" || input.premiumBps) throw err;
+          return { platform: leg.platform, currencies: leg.currencies ? [...leg.currencies] : [leg.currency], offchainId: leg.payee };
+        });
+        return prepareOracleSell(getSellSdkClient(getAuthorizationToken), {
+          amount: input.amount, legs, spreadBps: 0, intentAmountRange: input.intentAmountRange,
+        });
+      }
+    },
+  };
 }
 
 /** How a payee that the curator does not know yet gets registered. */
 export type PayeeRegistrationRoute =
-  /** Wise, PayPal, Alipay: a TEE identity attestation captured by the PeerAuth extension. */
+  /** Alipay: a TEE identity attestation captured by the PeerAuth extension. */
   | "peerExtensionIdentity"
   /** Cash App: a seller credential captured by the PeerAuth extension. */
   | "peerExtensionCredential";
@@ -57,7 +79,7 @@ export interface SellPlatform {
   payeeHint: string;
   payeeLabel: string;
   payeePlaceholder: string;
-  /** New payees need a signed identity attestation (Wise, PayPal, Alipay). */
+  /** New payees need a signed identity attestation (Alipay). */
   requiresIdentityAttestation: boolean;
   /** How a new or unknown payee can be registered, when there is a way. */
   registration: PayeeRegistrationRoute | null;
@@ -99,6 +121,7 @@ export function sellCapabilities(cash: { capabilities(): CashCapabilities } = ge
   const caps = cash.capabilities();
   const platforms: SellPlatform[] = [];
   for (const p of caps.platforms) {
+    if (!canListSellPlatform(p.platform)) continue;
     const currencies = p.currencies.filter(isMajorCurrency);
     if (!currencies.length) continue;
     const field = payeeField(p.platform);

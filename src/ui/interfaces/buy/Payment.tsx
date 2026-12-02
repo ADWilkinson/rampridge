@@ -12,6 +12,7 @@ import {
   EXPIRY_WARN_MS,
   addExtensionLabel,
   errorText,
+  expectedUsdcText,
   extensionHeadsUp,
   extensionsPage,
   feesTakenText,
@@ -24,7 +25,7 @@ import {
   txInFlight,
   type ChecklistItem,
 } from "./model";
-import { BuyErrorPanel, DismissOfferPrompt, FeeWaivedNote, HelpLine, LoginButton, VERIFY_ON_COMPUTER_TEXT } from "./parts";
+import { BuyErrorPanel, PendingPayout, DismissOfferPrompt, FeeWaivedNote, HelpLine, LoginButton, VERIFY_ON_COMPUTER_TEXT } from "./parts";
 import { PracticeNote, usePractice } from "./practiceContext";
 
 const ORDER_STEPS = new Set(["awaitingPayment", "verifying", "selectPayment", "fulfilling", "error"]);
@@ -86,6 +87,8 @@ export function PaymentInterface() {
         </div>
       </div>
     );
+  } else if (order.status === "payoutPending" || buy.step === "payoutPending") {
+    body = <PendingPayout buy={buy} order={order} parchment />;
   } else if (order.status === "fulfilled" || buy.step === "completed") {
     body = (
       <div className="rb-pay__center">
@@ -167,7 +170,7 @@ function OrderRecord({ order, info }: { order: BuyOrder; info: PaymentInstructio
   return (
     <p className="rb-pay__record rs-p12 rb-ink-muted">
       Your offer: <span className="rb-ink">{info.amountText}</span> {info.payeeDisplay ? <>to <span className="rb-ink rs-selectable">{info.payeeDisplay}</span> </> : ""}on {info.platformName}
-      {bank}, for <span className="rb-ink">{formatUsdc(order.usdcExpected)} USDC</span>.
+      {bank}, for <span className="rb-ink">{expectedUsdcText(order)}</span>.
     </p>
   );
 }
@@ -351,6 +354,7 @@ function Instructions({ buy, order, mobile, onCompact }: { buy: BuyFlowStore; or
   // A player who said they paid (persisted on the order, so it survives a reload) sees Verify first;
   // "I haven't paid yet" brings the instructions back.
   const [showSteps, setShowSteps] = useState(false);
+  const [checkingPayee, setCheckingPayee] = useState(false);
   const [copied, setCopied] = useState<"payee" | "amount" | null>(null);
   // Like Peer's SendPayment, the payee, QR and pay link stay hidden until the buyer ticks that they read
   // the rules, and the tick never carries over to another order.
@@ -492,7 +496,7 @@ function Instructions({ buy, order, mobile, onCompact }: { buy: BuyFlowStore; or
       {notice}
       <div className="rb-pay__hero">
         <p className="rb-pay__send">
-          <span className="rb-pay__verb rs-quill">Send</span> <span className="rb-pay__amount">{info.amountText}</span>
+          <span className="rb-pay__verb rs-quill">{info.payee ? "Send" : "Amount"}</span> <span className="rb-pay__amount">{info.amountText}</span>
         </p>
         <p className="rb-pay__to rs-p12 rb-ink">
           {revealed ? (
@@ -504,7 +508,7 @@ function Instructions({ buy, order, mobile, onCompact }: { buy: BuyFlowStore; or
           )}
         </p>
         <p className="rb-pay__get rs-p12 rb-ink">
-          You get <strong className="rb-strong">{formatUsdc(order.usdcExpected)} USDC</strong>
+          You get <strong className="rb-strong">{expectedUsdcText(order)}</strong>
         </p>
         <p className="rb-pay__expiry rs-p11 rb-ink-muted">
           Expires in <CountdownText until={order.expiresAt} now={deps.now} warnBelowMs={EXPIRY_WARN_MS} expiredText="Expired" />
@@ -543,10 +547,14 @@ function Instructions({ buy, order, mobile, onCompact }: { buy: BuyFlowStore; or
             </div>
           ) : !info.payee ? (
             <div className="rb-pay__methods">
-              <p className="rs-p12 rb-ink-red">The seller's payment details haven't loaded yet. Don't pay until they show here.</p>
+              <p className="rs-p12 rb-ink-red">Don’t pay yet. Peer releases the seller’s details only to the wallet that opened this order. Make sure you’re signed in with that wallet, then try again.</p>
               <div className="rb-buttons">
-                <StoneButton onClick={() => void buy.recover()} disabled={buy.recovering}>
-                  {buy.recovering ? "Checking..." : "Try again"}
+                <StoneButton onClick={async () => {
+                  setCheckingPayee(true);
+                  try { await buy.retryPaymentDetails(); }
+                  finally { setCheckingPayee(false); }
+                }} disabled={checkingPayee}>
+                  {checkingPayee ? "Checking..." : "Try again"}
                 </StoneButton>
               </div>
             </div>

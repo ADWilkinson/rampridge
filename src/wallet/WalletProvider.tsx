@@ -368,8 +368,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   );
   const sender = useMemo<TxSender | null>(() => {
     if (!readySource || !readyAddress) return null;
-    return buildSender(readySource, readyAddress, readySponsored, live, env);
-  }, [readySource, readyAddress, readySponsored, env]);
+    return { ...buildSender(readySource, readyAddress, readySponsored, live, env), getAuthorizationToken: privy.getAccessToken };
+  }, [readySource, readyAddress, readySponsored, env, privy.getAccessToken]);
 
   const fallbackEoa = useMemo(() => fallbackEoaAddress(user, selection), [user, selection]);
   const fallbackConnected = Boolean(

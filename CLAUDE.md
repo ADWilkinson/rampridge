@@ -75,8 +75,7 @@ archive-capable Base mainnet RPC URL, and the suites need foundry's `anvil`):
 ```bash
 bun run test:fork                                          # money paths on an anvil fork (tests/fork/README.md)
 bunx vitest run -c tests/send-fork/vitest.config.ts        # USDC send on a fork (tests/send-fork/README.md)
-bun run test:parity                                        # buy signals vs the Peer web app's code and real transactions
-bunx vitest run -c tests/buy-parity/golden/vitest.golden.config.ts   # replays real fulfilments
+bun run test:parity                                        # archived V4 and V3 money-path parity
 bunx vitest run --config dev/buy-e2e/vitest.e2e.config.ts  # full UI buy in headless Chrome on a fork
 bunx tsc -p tests/fork/tsconfig.json --noEmit              # the fork suites typecheck separately
 ```
@@ -148,7 +147,7 @@ docs/         design.md (product spec), runbook.md (operations)
 
 - Coverage: selling offers only the major currencies in
   `shared/currencies.ts` (USD, EUR, GBP, CAD, AUD, NZD, CHF, SGD, MXN, CNY,
-  INR; each has a live Peer oracle), on 11 platforms. The buy side's matrix is
+  INR; each has a live Peer oracle), on nine platforms. The buy side's matrix is
   defined in `src/peer/platforms.ts`. The matrix, registrations and deferrals
   are in `docs/design.md` ("Currencies and payment methods");
   `bun run ops:matrix` checks it live.
@@ -162,27 +161,25 @@ docs/         design.md (product spec), runbook.md (operations)
   (`GET /v2/makers/alipay/{payeeDetailsHash}`) and never signals without it.
   Venmo and PayPal only fill unrestricted deposits (nearly all are Peer Pay,
   and there is no stake gate).
-- Sell: `@zkp2p/cash` prepare -> batched approve + createDeposit ->
-  `finalizePreparedCashout` -> access-policy transaction for Venmo and PayPal
-  (Peer Pay: only Peer Pay merchants can fill those orders; Cash App stays
-  public). Every currency is priced by its oracle (Peer Cash's market-rate
-  path, as on Peer's web app; no rate floor). One spread per order: 0% by
-  default (Peer web's default, exactly Peer Cash's `prepare()`), and sellers
-  may choose -5% to +5% in 0.1% steps (`src/peer/sell/spread.ts`; switch
-  `SELL_SPREAD_ENABLED` in `spreadRate.ts`). Peer Cash's reads refuse
-  spread orders, so `src/peer/sell/spreadOrders.ts` lists and manages them.
-  Zelle sellers confirm enrolment; an Alipay deposit is at least 10 USDC and
-  fills in one order. A handle that needs the one-time PeerAuth
-  registration offers to install the extension when it is missing.
-- Revenue (production defaults in `src/config.ts`, overridable with `VITE_*`):
-  every deposit carries the Peer referral code `TOFIAT` (`peer-ref-TOFIAT`;
-  Curator pays the code's owner an integration share of Peer's fee, at no
-  extra cost to sellers), and every buy quote and intent carries a 50 bps
-  referrer fee to `BUY_REFERRER_FEE.recipient`, disclosed as "RampRidge fee"
-  on the confirm screens. When a deposit already carries the code, Curator
-  signs a second leg to the same wallet and the app waives its own fee
-  (`duplicatesReferrerLeg` in `src/peer/buy/chain.ts`). All transactions carry
-  ERC-8021 codes `rampridge` + `peer-ref-TOFIAT`.
+- Sell uses `createPeer().sell` from `@zkp2p/sdk` 0.17.0. Prepare the
+  unsigned approve and createDeposit calls, submit through the player's
+  wallet, then resolve the receipt with `finalizePrepared`. Preserve deposit
+  IDs and persisted submissions when recovering. New Venmo and PayPal sales
+  are unavailable because O4 retired merchant-group enrollment. Historical
+  records can still confirm their old policy receipt or group, or the seller
+  can withdraw. Never send another legacy enrollment.
+- Sellers choose a signed oracle spread between -5% and +5%, default 0%.
+  The standalone Cash 0.8.2 package provides pure tuple, payee, and order
+  helpers needed for custom spreads and historical orders. All production
+  clients and chain calls use the current SDK. Zelle requires enrollment
+  confirmation. An Alipay sale requires at least 10 USDC and fills in one
+  order. PeerAuth handles the one-time Alipay registration.
+- Attribution and fees are configured in `src/config.ts`. RampRidge stamps
+  seller deposits with `peer-cash`, `peer-ref-TOFIAT` and `rampridge`.
+  The buy client requests a 50 bps referral allocation, but the public SDK
+  quote path currently ignores that request. Show the actual fee amounts
+  returned by Curator and the net USDC in the selected quote. Preserve the
+  duplicate-referrer check before preparing a signal.
 - Practice trade (`{ id: "practice" }`, `src/ui/interfaces/buy/Practice.tsx`):
   the real buy store and interfaces on the simulated client, wallet and
   extension in `src/ui/interfaces/buy/simulated.ts`, so nothing reaches Peer,
@@ -200,7 +197,7 @@ docs/         design.md (product spec), runbook.md (operations)
 
 Title = shell + engine + game assets. Title idle = the realtime client and
 world screen, then the light interfaces and the merchants (Peer SDK). World
-idle or on demand = the trading interfaces, `@zkp2p/cash`, Privy and
+idle or on demand = the trading interfaces, the Peer SDKs, Privy and
 WalletConnect. `src/app/titleGraph.test.ts` keeps the Peer SDKs, the wallet
 stack, viem and Firebase out of the title's static graph; never import them
 statically from a title-path module.
@@ -228,9 +225,9 @@ statically from a title-path module.
 | Where | Runs with | What |
 |---|---|---|
 | `src/**/*.test.ts`, `shared/**`, `api/**`, `scripts/**` | `bun run test` (in `bun run check`, and CI on every push) | Unit tests (Vitest, node environment). Colocated with the code; `src/peer` uses `__tests__/`. API handlers run against `memoryDb`. Tests that read the baked assets skip when `public/game` is absent. |
-| `tests/fork` | `bun run test:fork` | Buy, sell and smart-wallet money paths against Peer's deployed contracts on an anvil fork; live Curator quotes and signatures; payee registration and the attestation service stood in |
+| `tests/fork` | `bun run test:fork` | Live public quotes and anonymous signing refusal, seller deposits, wallet flows and a replay of a V4 reservation and settlement on a local Base fork |
 | `tests/send-fork` | its own `vitest.config.ts` | The USDC send path on a fork, including lost outcomes |
-| `tests/buy-parity/signal`, `tests/buy-parity/golden` | `bun run test:parity`, `vitest.golden.config.ts` | Buy signals and fulfilments compared with the Peer web app's code and real Base transactions, through a read-only mainnet proxy |
+| `tests/buy-parity/golden` | `bun run test:parity` | Historical V4 signal, recovery, cancellation and settlement, V3 receipt and calldata replays, and the current SDK refusal of V3 writes |
 | `tests/buy-parity/fork-ui-e2e` | `dev/buy-e2e/vitest.e2e.config.ts` | The real interface in headless Chrome, buying on a fork with a simulated extension |
 | `scripts/load` | `node scripts/load/*.mjs` | Load and abuse against the emulator only (Node: `lib.mjs` needs `node:module` `registerHooks`, which Bun lacks) |
 

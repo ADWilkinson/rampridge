@@ -28,6 +28,7 @@ import {
   type Log,
 } from "viem";
 import { forkClient } from "./anvil";
+import { forkAttestationPath } from "./attestation-path";
 
 const contracts = getContracts(8453, "production");
 
@@ -179,13 +180,14 @@ export async function installOffchain(): Promise<void> {
       state.requests.push({ url, method, body, served: "fork", status: 201, response });
       return json(response, 201);
     }
-    if (/^attestation-service(-[a-z]+)?\.zkp2p\.xyz$/.test(host)) {
+    const attestationPath = forkAttestationPath(new URL(url));
+    if (attestationPath !== null) {
       const handler = state.attestation;
       if (!handler) {
         state.requests.push({ url, method, body, served: "fork", status: 503 });
         return json({ success: false, message: "fork: no attestation handler installed" }, 503);
       }
-      const response = await handler(new URL(url).pathname, body);
+      const response = await handler(attestationPath, body);
       state.requests.push({ url, method, body, served: "fork", status: 200, response });
       return json(response);
     }
@@ -517,7 +519,8 @@ async function answerGraphql(body: { query?: string; variables?: Record<string, 
         }),
       };
     }
-    case "PeerCashAttributedDeposits": {
+    case "PeerCashAttributedDeposits":
+    case "PeerSellAttributedDeposits": {
       const ids = ((vars.ids as string[] | undefined) ?? []).map(parseCompositeId).filter((id): id is bigint => id !== null);
       const attributed: Row[] = [];
       for (const id of ids) {

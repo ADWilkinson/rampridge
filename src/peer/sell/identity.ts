@@ -127,6 +127,7 @@ export interface PeerRegistrationInput {
   offchainId: string;
   /** The wallet that will create the deposit. Identity attestations are bound to it. */
   callerAddress: Address;
+  getAuthorizationToken?: () => Promise<string | null>;
   signal?: AbortSignal;
   onPhase?: (phase: PeerRegistrationPhase) => void;
   /** Defaults to the SDK's `window.peer` wrapper. */
@@ -306,7 +307,7 @@ export async function registerPayeeWithPeerExtension(input: PeerRegistrationInpu
     try {
       uploaded = await services.uploadSellerCredential(
         { platform: "cashapp", offchainId, bundle: capture.credentialBundle },
-        PEER_API_URL,
+        PEER_API_URL, undefined, (await input.getAuthorizationToken?.()) ?? undefined,
       );
     } catch (err) {
       throw new PeerRegistrationError("REGISTRATION_FAILED", messageOf(err), err);
@@ -344,7 +345,7 @@ export async function registerPayeeWithPeerExtension(input: PeerRegistrationInpu
   try {
     registered = await services.registerPayee(
       { processorName: platform, offchainId, metadata: { identityAttestation: attestation.responseObject } },
-      PEER_API_URL,
+      PEER_API_URL, undefined, (await input.getAuthorizationToken?.()) ?? undefined,
     );
   } catch (err) {
     throw new PeerRegistrationError("REGISTRATION_FAILED", messageOf(err), err);

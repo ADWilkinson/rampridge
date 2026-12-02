@@ -42,7 +42,7 @@ async function findEarlierOrder(owner: Address): Promise<{ intentHash: string } 
     stored: localOrderStorage.load(owner),
     now: Date.now(),
   });
-  return result.kind === "active" && result.order.status === "active" ? { intentHash: result.order.intentHash } : null;
+  return (result.kind === "active" && result.order.status === "active") || result.kind === "payoutPending" ? { intentHash: result.order.intentHash } : null;
 }
 
 /**

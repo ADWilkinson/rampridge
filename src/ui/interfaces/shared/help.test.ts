@@ -26,6 +26,7 @@ describe("orderDetailsText", () => {
   it("keeps cents and groups thousands in the USDC amount", () => {
     expect(orderDetailsText({ ...ORDER, usdcExpected: 1_250_000_000n })).toContain("USDC expected: 1,250.00");
     expect(orderDetailsText({ ...ORDER, usdcExpected: 99_500_000n })).toContain("USDC expected: 99.50");
+    expect(orderDetailsText({ ...ORDER, netUnknown: true, usdcExpected: 0n })).toContain("USDC expected: net amount pending");
     expect(orderDetailsText({ ...ORDER, usdcExpected: 0n })).toContain("USDC expected: 0.00");
   });
 

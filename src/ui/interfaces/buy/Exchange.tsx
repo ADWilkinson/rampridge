@@ -5,6 +5,7 @@ import { formatFiat, formatUsdc, shortAddress } from "@/peer/format";
 import type { BuyQuote } from "@/peer/market";
 import {
   BUY_PLATFORMS,
+  ALIPAY_BUY_PAUSED,
   FIAT_CURRENCIES,
   defaultCurrencyForLocale,
   isBuyPlatformId,
@@ -29,6 +30,7 @@ import {
   buySlotView,
   defaultAmount,
   effectiveRate,
+  expectedUsdcText,
   fiatAmountText,
   fiatUnits,
   overCheapest,
@@ -38,7 +40,7 @@ import {
   txInFlight,
   type BuySlotView,
 } from "./model";
-import { BetaTag, BuyErrorPanel, BuyNotice, ComputerAck, ComputerNotice, CurrencyIcon, DismissOfferPrompt, FeeWaivedNote, GasNote, HelpLine, LoginButton, Row, Waiting, usdcItem } from "./parts";
+import { BetaTag, BuyErrorPanel, PendingPayout, BuyNotice, ComputerAck, ComputerNotice, CurrencyIcon, DismissOfferPrompt, FeeWaivedNote, GasNote, HelpLine, LoginButton, Row, Waiting, usdcItem } from "./parts";
 import { CurrencyPicker, PlatformPicker } from "./pickers";
 
 const SETUP_STEPS: ReadonlySet<BuyStep> = new Set(["quoting", "quoted", "confirming", "signaling"]);
@@ -131,7 +133,7 @@ function SlotsView({ buy, onBuy, onCollect }: { buy: BuyFlowStore; onBuy: () => 
   const startBuy = () => {
     if (liveBuy && !expiredBuy) {
       game.playSound("error");
-      game.message("You can only have one buy offer at a time. Finish or cancel it first.");
+      game.message(buyView?.status === "payoutPending" ? "Open your existing offer to check its USDC payout." : "You can only have one buy offer at a time. Finish or cancel it first.");
       return;
     }
     game.playSound("click");
@@ -248,14 +250,15 @@ function EmptySlot({ index, onBuy, onSell }: { index: number; onBuy: () => void;
 function BuySlot({ view, buy, onOpen }: { view: BuySlotView; buy: BuyFlowStore; onOpen: () => void }) {
   const order = buy.order!;
   const usdc = buy.completion?.usdcReceived ?? order.usdcExpected;
+  const amountText = buy.completion ? `${formatUsdc(usdc)} USDC` : expectedUsdcText(order);
   const fiat = formatFiat(order.fiatToSend, order.currency);
   return (
     <FilledSlot
       side="Buy"
-      item={{ ...usdcItem(usdc), examine: `${formatUsdc(usdc)} USDC for ${fiat} on ${BUY_PLATFORMS[order.platform].name}.` }}
+      item={{ ...usdcItem(usdc), examine: `${amountText} for ${fiat} on ${BUY_PLATFORMS[order.platform].name}.` }}
       platform={order.platform}
       sub={fiat}
-      amount={`${formatUsdc(usdc)} USDC`}
+      amount={amountText}
       progress={view.progress}
       bar={view.bar}
       status={buy.pending === "cancel" ? "Cancelling..." : view.label}
@@ -393,7 +396,6 @@ function SetupView({
   // On a browser that can't prove payments, nothing is placed until the buyer says they will verify on a computer.
   const needsComputer = useNeedsComputer();
   const [computerAck, setComputerAck] = useState(false);
-  const ackMissing = needsComputer && !computerAck;
   const settled = useDebounced(amount);
   const fiatText = fiatAmountText(settled, currency);
 
@@ -433,8 +435,9 @@ function SetupView({
     game.playSound("click");
     void buy.requestQuotes({ fiatAmount: fiatAmountText(amount, currency), currency, platforms: [platform] });
   };
-  const formShown = picker === null && !liveOrder && (buy.step === "idle" || buy.step === "completed" || buy.step === "cancelled");
-  useEnterKey(formShown && game.sender && platform && !tooLow && !tooHigh && amount > 0 && !ackMissing ? requestQuotes : null);
+  const paused = platform === "alipay" && !deps.simulated;
+  const formShown = !paused && picker === null && !liveOrder && (buy.step === "idle" || buy.step === "completed" || buy.step === "cancelled");
+  useEnterKey(formShown && game.sender && platform && !tooLow && !tooHigh && amount > 0 ? requestQuotes : null);
 
   const title = (
     <div className="rb-setup__top">
@@ -444,6 +447,8 @@ function SetupView({
       <h3 className="rb-setup__title rs-b12 rs-c-orange rs-shadow">Buy offer</h3>
     </div>
   );
+
+  if (buy.order && (buy.order.status === "payoutPending" || buy.step === "payoutPending")) return <div className="rb-setup">{title}<PendingPayout buy={buy} order={buy.order} /></div>;
 
   // An open order (even one in an error) blocks a new one; an expired one is shown first so a paid order is never forgotten.
   if (liveOrder && !SETUP_STEPS.has(buy.step)) {
@@ -518,6 +523,12 @@ function SetupView({
     );
   }
 
+  if (!liveOrder && paused && picker === null) {
+    return <div className="rb-setup">{title}<div className="rb-gate">
+      <p className="rs-p12 rs-c-orange rs-shadow">{ALIPAY_BUY_PAUSED}</p>
+      <StoneButton onClick={() => setPicker("platform")}>Choose another method</StoneButton>
+    </div></div>;
+  }
   if (buy.step === "quoting") {
     return (
       <div className="rb-setup">
@@ -565,10 +576,10 @@ function SetupView({
   let guideLine: ReactNode;
   if (!platform) guideLine = <span className="rs-c-orange rs-shadow">Choose how you will pay to see the guide price.</span>;
   else if (prices.isPending || settled !== amount) guideLine = <Waiting text="Checking prices" className="rb-wait--inline" />;
-  else if (prices.isError) guideLine = <span className="rs-c-stone-red rs-shadow">Prices are unavailable right now. Try again in a moment.</span>;
+  else if (prices.isError) guideLine = <span className="rs-c-stone-red rs-shadow">Prices are unavailable right now. <TextButton tone="yellow" onClick={() => void prices.refetch()}>Retry prices</TextButton></span>;
   // Venmo and PayPal: the book is empty for a known reason, not because of this amount.
-  else if (!guide && platformInfo?.noOffersNote) guideLine = <span className="rs-c-stone-red rs-shadow">{platformInfo.noOffersNote} Try another method.</span>;
-  else if (!guide) guideLine = <span className="rs-c-stone-red rs-shadow">No sellers on {platformInfo?.name} can fill {fiatShown} right now. Try another amount or method.</span>;
+  else if (!guide && platformInfo?.noOffersNote) guideLine = <span className="rs-c-stone-red rs-shadow">{platformInfo.noOffersNote} <TextButton tone="yellow" onClick={() => setPicker("platform")}>Choose another method</TextButton></span>;
+  else if (!guide) guideLine = <span className="rs-c-stone-red rs-shadow">No sellers on {platformInfo?.name} can fill {fiatShown} right now. Try another amount or <TextButton tone="yellow" onClick={() => setPicker("platform")}>change method</TextButton>.</span>;
   else {
     // The guide's USDC is net of fees; its listed rate is not, so the rate fees included sits beside it.
     const afterFees = effectiveRate(guide.fiatAmount, guide.usdcAmount);
@@ -636,7 +647,6 @@ function SetupView({
       {needsComputer ? (
         <div className="rb-setup__desc rb-setup__desc--computer">
           <ComputerNotice />
-          <ComputerAck checked={computerAck} onChange={setComputerAck} />
         </div>
       ) : (
         <p className="rb-setup__desc rs-p12 rs-c-orange rs-shadow">
@@ -647,8 +657,8 @@ function SetupView({
       )}
       <div className="rb-setup__confirm">
         {game.sender ? (
-          <StoneButton size="big" wide onClick={requestQuotes} disabled={!platform || tooLow || tooHigh || amount <= 0 || ackMissing}>
-            Confirm
+          <StoneButton size="big" wide onClick={requestQuotes} disabled={!platform || tooLow || tooHigh || amount <= 0}>
+            Find offers
           </StoneButton>
         ) : (
           <LoginButton big />
@@ -842,7 +852,9 @@ function CollectView({ buy, onDone }: { buy: BuyFlowStore; onDone: () => void })
     game.playSound("collect");
     onDone();
   };
-  useEnterKey(collect);
+  const payoutPending = order?.status === "payoutPending" || buy.step === "payoutPending";
+  useEnterKey(payoutPending ? null : collect);
+  if (order && payoutPending) return <PendingPayout buy={buy} order={order} />;
   return (
     <div className="rb-setup">
       <div className="rb-setup__top">
@@ -867,7 +879,7 @@ function CollectView({ buy, onDone }: { buy: BuyFlowStore; onDone: () => void })
           <>
             <p className="rs-p12 rs-c-stone-red rs-shadow">{buy.notice ?? "This offer was cancelled."}</p>
             <p className="rs-p12 rs-c-orange rs-shadow">
-              {formatFiat(order.fiatToSend, order.currency)} on {BUY_PLATFORMS[order.platform].name} for {formatUsdc(order.usdcExpected)} USDC.
+              {formatFiat(order.fiatToSend, order.currency)} on {BUY_PLATFORMS[order.platform].name} for {expectedUsdcText(order)}.
             </p>
             {/* Collect forgets the order: a player who paid needs its details for support first. */}
             {paidClaimed(order) && <HelpLine order={order} lead="Already paid for it?" safety={false} />}

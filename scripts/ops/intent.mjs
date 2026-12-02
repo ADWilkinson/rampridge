@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Reads a buy order (a Peer intent on OrchestratorV3) straight from Base, for
+ * Reads a buy order (a Peer intent on OrchestratorV4 or the historical V3 deployment) straight from Base, for
  * "my purchase is stuck" reports. Read-only. Uses BASE_RPC_URL from the shell
  * or .env.local.
  *
@@ -31,12 +31,15 @@ const days = numberFlag(flags, "days", 3);
 const rpcUrl = serverEnv("BASE_RPC_URL") ?? "https://mainnet.base.org";
 
 const { addresses, abis } = getContracts(8453, "production");
-const orchestrator = { address: addresses.orchestratorV3, abi: abis.orchestratorV3 };
+const orchestrators = [
+  { address: addresses.orchestratorV4, abi: abis.orchestratorV4 },
+  { address: addresses.orchestratorV3, abi: abis.orchestratorV3 },
+];
 const escrow = { address: addresses.escrowV2 ?? addresses.escrow, abi: abis.escrowV2 ?? abis.escrow };
 const client = createPublicClient({ chain: base, transport: http(rpcUrl, { timeout: 20_000, retryCount: 2 }) });
 
-const LIFECYCLE = ["IntentSignaled", "IntentFulfilled", "IntentPruned"];
-const lifecycleTopics = orchestrator.abi
+const LIFECYCLE = ["IntentSignaled", "IntentFulfilled", "IntentPruned", "IntentPayoutDeferred"];
+const lifecycleTopics = orchestrators.flatMap(o => o.abi)
   .filter((item) => item.type === "event" && LIFECYCLE.includes(item.name))
   .map((item) => toEventSelector(item));
 
@@ -52,7 +55,7 @@ const tryName = (fn, hash) => {
 };
 
 /** Lifecycle logs for one intent, searched back `days`, in shrinking block ranges if the RPC refuses a wide one. */
-async function history(intentHash) {
+async function history(orchestrator, intentHash) {
   const latest = await client.getBlockNumber();
   const span = BigInt(Math.ceil(days)) * BLOCKS_PER_DAY;
   let cursor = latest > span ? latest - span : 0n;
@@ -82,32 +85,40 @@ async function history(intentHash) {
   return logs;
 }
 
-async function describeIntent(intentHash) {
-  console.log(`\nIntent ${intentHash}`);
+async function describeIntent(orchestrator, intentHash, quietMissing = false) {
+  const title = `\nIntent ${intentHash} on ${orchestrator.address}`;
   const intent = await client.readContract({ ...orchestrator, functionName: "getIntent", args: [intentHash] });
   if (intent.owner === zeroAddress) {
-    const logs = await history(intentHash);
+    const logs = await history(orchestrator, intentHash);
+    if (quietMissing && !logs.length) return false;
+    console.log(title);
     const signaled = logs.find((l) => l.eventName === "IntentSignaled");
     const fulfilled = logs.find((l) => l.eventName === "IntentFulfilled");
+    const deferred = logs.find((l) => l.eventName === "IntentPayoutDeferred");
     const pruned = logs.find((l) => l.eventName === "IntentPruned");
     if (signaled) {
       const a = signaled.args;
       console.log(`  signalled  ${usdc(a.amount)} from deposit #${a.depositId} in tx ${signaled.transactionHash} (block ${signaled.blockNumber})`);
     }
-    if (fulfilled) {
+    if (deferred) {
+      const { vault, amount, recipient } = deferred.args;
+      console.log(`  STATUS     DEFERRED AT FULFILMENT: ${usdc(amount)} went to vault ${vault} for ${recipient} in tx ${deferred.transactionHash}.`);
+      console.log("  next       The original payment was proved. Check the payout status in the Exchange before reporting when or to whom the vault paid.");
+    } else if (fulfilled) {
       const a = fulfilled.args;
-      console.log(`  STATUS     FULFILLED: ${usdc(a.amount)} released to ${a.fundsTransferredTo}${a.isManualRelease ? " (released manually by the seller)" : ""}`);
+      console.log(`  STATUS     FULFILLED: ${usdc(a.amount)} released to ${a.fundsTransferredTo}${(a.isManualRelease || (a.releasedBy && a.releasedBy !== zeroAddress)) ? " (manual release)" : ""}`);
       console.log(`             tx ${fulfilled.transactionHash} (block ${fulfilled.blockNumber})`);
-      console.log("  next       Nothing is stuck: the USDC is in that wallet. If the game still shows the order, the player should reopen the Exchange or reload.");
+      console.log("  next       Check the release destination above and the USDC transfers in the receipt. If the Exchange still shows the order as open, reopen it to refresh.");
     } else if (pruned) {
       console.log(`  STATUS     CANCELLED or EXPIRED and pruned in tx ${pruned.transactionHash} (block ${pruned.blockNumber}); the USDC went back to the seller's deposit.`);
       console.log("  next       If the buyer already paid fiat, they need the seller to refund it off-platform, or Peer support with this intent hash and the payment receipt.");
     } else {
-      console.log(`  STATUS     NOT OPEN, and no lifecycle event in the last ${days} day(s). Try --days 14, or check it is an OrchestratorV3 intent.`);
+      console.log(`  STATUS     NOT OPEN, and no lifecycle event in the last ${days} day(s). Try --days 14.`);
     }
-    return;
+    return true;
   }
 
+  console.log(title);
   const [lock, deposit] = await Promise.all([
     client.readContract({ ...escrow, functionName: "getDepositIntent", args: [intent.depositId, intentHash] }).catch(() => null),
     client.readContract({ ...escrow, functionName: "getDeposit", args: [intent.depositId] }).catch(() => null),
@@ -131,34 +142,40 @@ async function describeIntent(intentHash) {
     console.log(`  STATUS     EXPIRED ${-minutesFromNow(expiry)} min ago, not yet pruned: it CAN still be fulfilled until someone prunes it.`);
     console.log("  next       If the buyer paid, have them verify and fulfil now. Otherwise the seller (or anyone) can prune it to free the USDC.");
   }
+  return true;
 }
 
 try {
   if (input.length === 42) {
-    const hashes = await client.readContract({ ...orchestrator, functionName: "getAccountIntents", args: [input] });
-    console.log(`Open intents for ${input} on OrchestratorV3: ${hashes.length}`);
-    for (const hash of hashes) await describeIntent(hash);
-    if (!hashes.length) console.log("Closed orders do not show here: pass the order's signal transaction or intent hash instead.");
+    for (const orchestrator of orchestrators) {
+      const hashes = await client.readContract({ ...orchestrator, functionName: "getAccountIntents", args: [input] });
+      console.log(`Open intents for ${input} on ${orchestrator.address}: ${hashes.length}`);
+      for (const hash of hashes) await describeIntent(orchestrator, hash);
+    }
   } else {
-    const intent = await client.readContract({ ...orchestrator, functionName: "getIntent", args: [input] });
-    if (intent.owner !== zeroAddress) {
-      await describeIntent(input);
-    } else {
-      const receipt = await client.getTransactionReceipt({ hash: input }).catch(() => null);
-      if (receipt) {
-        const touched = [
-          ...new Set(
-            parseEventLogs({ abi: orchestrator.abi, logs: receipt.logs })
-              .filter((l) => LIFECYCLE.includes(l.eventName))
-              .map((l) => l.args.intentHash),
-          ),
-        ];
-        console.log(`Transaction ${input}: ${receipt.status}, block ${receipt.blockNumber}, ${touched.length} intent(s)`);
-        for (const hash of touched) await describeIntent(hash);
-        if (!touched.length) console.log("No OrchestratorV3 intent events in this transaction.");
-      } else {
-        await describeIntent(input);
+    const receipt = await client.getTransactionReceipt({ hash: input }).catch(error => {
+      if (error.name === "TransactionReceiptNotFoundError") return null;
+      throw error;
+    });
+    if (receipt) {
+      console.log(`Transaction ${input}: ${receipt.status}, block ${receipt.blockNumber}`);
+      let found = false;
+      for (const orchestrator of orchestrators) {
+        const logs = receipt.logs.filter(log => log.address.toLowerCase() === orchestrator.address.toLowerCase());
+        const events = parseEventLogs({ abi: orchestrator.abi, logs }).filter(event => LIFECYCLE.includes(event.eventName));
+        const hashes = new Set(events.map(event => event.args.intentHash));
+        for (const hash of hashes) {
+          found = true;
+          await describeIntent(orchestrator, hash);
+        }
       }
+      if (!found) console.log("No Peer intent events in this transaction.");
+    } else {
+      let found = false;
+      for (const orchestrator of orchestrators) {
+        if (await describeIntent(orchestrator, input, true)) found = true;
+      }
+      if (!found) console.log(`No open order or lifecycle event in the last ${days} day(s). Try --days 14.`);
     }
   }
 } catch (err) {
