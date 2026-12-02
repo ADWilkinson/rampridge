@@ -62,8 +62,8 @@ A healthy game server can still show an empty bank. Compare `/api/market`
 with `bun run ops:matrix` against the same currencies and trade sizes.
 Curator's current public orderbook reports `disputeProtectionRequiresStake`;
 the health probe checks the access-policy fields even on restricted offers.
-The market flags an upstream error if Peer lists offers but the SDK decodes
-an empty first page.
+Curator’s pagination includes historical escrow rows. The SDK filters those
+before returning offers the current contracts can reserve.
 
 Guest quotes are public. Reserving an offer uses the buyer’s authenticated
 wallet and, where required, a verified payment account. Seller payment
