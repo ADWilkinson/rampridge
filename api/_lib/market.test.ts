@@ -269,9 +269,9 @@ describe("GET /api/market", () => {
     });
   });
 
-  it("flags a populated first page if SDK decoding discarded every row", async () => {
+  it("accepts an empty page when Peer only returned offers from a retired escrow", async () => {
     const fetchTable = async () => ({ rows: [], pagination: { total: 3, offset: 0 } }) as never;
-    expect(await fetchAllCurrencies(fetchTable, ["USD"])).toEqual([{ currency: "USD", error: expect.any(Error) }]);
+    expect(await fetchAllCurrencies(fetchTable, ["SGD"])).toEqual([{ currency: "SGD", rows: [] }]);
   });
 
   it("fetches every currency even when some fail", async () => {
