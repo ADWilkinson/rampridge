@@ -1,3 +1,4 @@
+import { isFillLive } from "@/peer/sell/fill";
 /**
  * Pure presentation helpers for the bank, sell and collection interfaces:
  * stack sizing, examine text, leg validation summaries, step rows and money
@@ -8,7 +9,8 @@
  * invents a fee, rate or promise; every number comes from the SDK.
  */
 
-import { isFillLive, type CashFill, type CashOrderState, type CashPayoutInfo, type CashPayoutPricing } from "@zkp2p/cash";
+
+import { type SellFill as CashFill, type SellOrderState as CashOrderState, type SellPayoutInfo as CashPayoutInfo, type SellPayoutPricing as CashPayoutPricing } from "@zkp2p/sdk";
 import type { SellFlowError, SellIssue, SellLegView, SellOrderRow, SubmitStepId, SubmitStepStatus, SubmitSteps } from "@/peer/sell";
 import { formatUsdcAmount } from "@/peer/sell/amount";
 import { displayPayee, platformName } from "@/peer/sell/payees";

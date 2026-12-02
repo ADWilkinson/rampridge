@@ -5,7 +5,9 @@
  * finishing the existing deposit, never by creating another one.
  */
 
-import { isCashError, isUserRejectedError, type CashErrorCode } from "@zkp2p/cash";
+import { isSellerError as isCashError } from "@/peer/sell/sdk";
+import { isUserRejectedError } from "@zkp2p/sdk";
+import { type CashErrorCode } from "@zkp2p/cash";
 import type { Hex } from "viem";
 
 export type SellLocalErrorCode =
@@ -20,7 +22,7 @@ export type SellLocalErrorCode =
   | "WALLET_NOT_SENT"
   | "UNKNOWN";
 
-export type SellErrorCode = CashErrorCode | SellLocalErrorCode;
+export type SellErrorCode = CashErrorCode | import("@zkp2p/sdk").PeerErrorCode | SellLocalErrorCode | "ACCESS_POLICY_CONFIGURATION_FAILED" | "RETIRED_MERCHANT_PLATFORM";
 
 export type SellRecoveryAction =
   /** Nothing reached the chain; the same action can run again. */
@@ -90,7 +92,7 @@ const RECOVERY: Record<SellRecoveryAction, Omit<SellRecovery, "hint" | "action">
   retry: { label: "Try again" },
   editForm: { label: "Edit order" },
   reconcile: { label: "Check status" },
-  retryAccessPolicy: { label: "Finish setup" },
+  retryAccessPolicy: { label: "Check saved order" },
   fundWallet: { label: "Add USDC" },
   addGas: { label: "Add ETH" },
   reconnectWallet: { label: "Reconnect wallet" },
@@ -111,8 +113,12 @@ const NOTHING_SENT = "Nothing was sent, so you can try again.";
 const DONT_RESEND = "Don't deposit again until we've checked whether it went through.";
 
 /** Copy for each SDK code on the Base-USDC path. Source-route codes never occur here. */
-function cashCopy(code: CashErrorCode, stage: SellErrorStage | undefined): Copy {
+function cashCopy(code: SellErrorCode, stage: SellErrorStage | undefined): Copy {
   switch (code) {
+    case "RETIRED_MERCHANT_PLATFORM":
+      return { message: "Peer retired merchant-only access for new Venmo and PayPal listings.", recovery: recovery("none", "Choose a different payout platform.") };
+    case "PAYEE_NOT_FOUND":
+      return { message: "Peer could not find this payment account.", recovery: recovery("none", "Check the handle and enter the correct account.") };
     case "AMOUNT_BELOW_MINIMUM":
       return { message: "That amount is below the minimum.", recovery: recovery("editForm", "Raise the amount.") };
     case "INVALID_INTENT_AMOUNT_RANGE":
@@ -202,7 +208,7 @@ function policyCopy(): Copy {
     message: "Your order is live, but its buyer restriction wasn't attached.",
     recovery: recovery(
       "retryAccessPolicy",
-      "Finish setup so only Peer Pay merchants can take it. Don't create another order.",
+      "Check the saved order. If its old merchant restriction is missing, withdraw the remaining USDC.",
     ),
   };
 }
@@ -263,7 +269,7 @@ export interface SellErrorContext {
 
 /** Builds a SellFlowError for a code with its standard copy. */
 export function sellError(code: SellErrorCode, ctx: SellErrorContext & { cause?: unknown; message?: string } = {}): SellFlowError {
-  const copy = LOCAL_CODES.has(code) ? localCopy(code as SellLocalErrorCode) : cashCopy(code as CashErrorCode, ctx.stage);
+  const copy = LOCAL_CODES.has(code) ? localCopy(code as SellLocalErrorCode) : cashCopy(code, ctx.stage);
   return new SellFlowError({
     code,
     message: ctx.message ?? copy.message,
@@ -406,14 +412,10 @@ export function toSellFlowError(err: unknown, ctx: SellErrorContext = {}): SellF
   if (isSellFlowError(err)) return err;
   if (isCashError(err)) {
     const recoveryInfo = err.recovery;
-    let depositId = ctx.depositId;
+    const depositId = ctx.depositId;
     let transactionHash = ctx.transactionHash;
-    let paymentMethod = ctx.paymentMethod;
-    if (recoveryInfo?.kind === "configure-cashout-access-policy") {
-      depositId = recoveryInfo.depositId;
-      transactionHash = hexOrUndefined(recoveryInfo.transactionHash) ?? transactionHash;
-      paymentMethod = hexOrUndefined(recoveryInfo.paymentMethod) ?? paymentMethod;
-    } else if (recoveryInfo?.kind === "inspect-base-transaction") {
+    const paymentMethod = ctx.paymentMethod;
+    if (recoveryInfo?.kind === "inspect-base-transaction") {
       transactionHash = hexOrUndefined(recoveryInfo.transactionHash) ?? transactionHash;
     }
     return sellError(err.code, { ...ctx, depositId, transactionHash, paymentMethod, cause: err });

@@ -7,7 +7,8 @@
  * scenario; in the app, only the practice trade (practiceRuntime.ts) uses them.
  */
 
-import type { CashClient, CashOrder } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
+import { type SellOrder as CashOrder } from "@zkp2p/sdk";
 import {
   referrerFeeConfigToPreciseUnits,
   type GetQuoteSingleResponse,
@@ -167,7 +168,6 @@ export function fixtureQuote(opts: {
     sellerAutomatedReleaseAvailable: false,
     whitelistEnabled: false,
     allowedGroupIds: [],
-    disputeProtectionOptedOut: false,
     disputeProtectionRequiresStake: false,
     depositSuccessRateBps: opts.successBps ?? 9_840,
     intent: {
@@ -186,7 +186,10 @@ export function fixtureQuote(opts: {
   } as unknown as GetQuoteSingleResponse;
   const quote = normalizeQuote(raw, opts.currency, opts.expiresAt ?? Date.now() + 90_000);
   if (!quote) throw new Error(`fixture quote for ${opts.platform} ${opts.currency} did not normalise`);
-  return quote;
+  if (!withReferrer) return quote;
+  // This example actually assigns its referral leg to RampRidge.
+  const { takerReferral: _unattributed, ...fees } = quote.fees;
+  return { ...quote, fees: { ...fees, referrer, referrerBps: Number(REFERRER_BPS) } };
 }
 
 const never = <T>() => new Promise<T>(() => undefined);

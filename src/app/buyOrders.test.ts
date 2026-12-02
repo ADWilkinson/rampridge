@@ -68,15 +68,15 @@ function input(partial: Partial<LatchInput> = {}): LatchInput {
 const pay = { amountText: "£101.50", payeeDisplay: "@revtag", platformName: "Revolut" };
 
 describe("paymentScrollExamine", () => {
-  it("states the exact amount, payee and platform, and warns against paying twice", () => {
+  it("points to private instructions without putting the seller in inventory chat", () => {
     expect(paymentScrollExamine(pay, "awaitingPayment", false)).toBe(
-      "Pay £101.50 to @revtag on Revolut once, then verify it with Peer. If you have already paid, don't pay again.",
+      "Read this scroll for the recipient and the exact £101.50 Revolut payment instructions. If you have already paid, don't pay again.",
     );
   });
 
   it("leaves the payee out when it is unknown", () => {
     expect(paymentScrollExamine({ ...pay, payeeDisplay: null }, null, false)).toBe(
-      "Pay £101.50 on Revolut once, then verify it with Peer. If you have already paid, don't pay again.",
+      "Read the payment scroll to load the seller’s payment details. Wait to pay until the recipient is shown.",
     );
   });
 
@@ -85,6 +85,14 @@ describe("paymentScrollExamine", () => {
       expect(paymentScrollExamine(pay, step, false)).toBe("Your payment is being verified.");
       expect(paymentScrollExamine(pay, step, true)).toBe("Your payment is being verified.");
     }
+  });
+
+  it("keeps deferred payouts out of payment and expiry instructions", () => {
+    expect(paymentScrollExamine(pay, "payoutPending", true)).toMatch(/check its status.*Do not pay again/);
+    expect(buyOrderReminder(true, false, true)).toContain("payout is pending");
+    const pending = flow({ step: "error", order: order({ status: "payoutPending" }) });
+    expect(canAdoptEarlierOrder(pending, SMART)).toBe(false);
+    expect(canReleaseEarlierOrder(pending, false)).toBe(false);
   });
 
   it("tells an expired order's payer to verify and everyone else not to pay", () => {

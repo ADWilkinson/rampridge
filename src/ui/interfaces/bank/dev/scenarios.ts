@@ -5,7 +5,7 @@
  * (`/dev/bank.html?state=<id>`). Dev only.
  */
 
-import type { CurrencyType } from "@zkp2p/cash";
+import { type CurrencyType } from "@zkp2p/sdk";
 import type { Address } from "viem";
 import type { PendingSellRecord } from "@/peer/sell";
 import type { WalletKind } from "@/wallet/types";

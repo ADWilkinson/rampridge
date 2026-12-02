@@ -66,10 +66,12 @@ original interfaces rebuilt in React.
   addresses and contact details, because off-protocol trades are how people
   get robbed. Trades only settle through the bank's interfaces.
 - **Coverage.** Buying spans 11 payment methods (including beta Alipay, UPI
-  via Amazon Pay and X Money) and selling 11 platforms, both in the 11 major
+  via Amazon Pay and X Money) and selling nine platforms, both in the 11 major
   currencies Peer prices with a live oracle (USD, EUR, GBP, CAD, AUD, NZD,
   CHF, SGD, MXN, CNY, INR). The full matrix is in
-  [docs/design.md](docs/design.md#currencies-and-payment-methods).
+  [docs/design.md](docs/design.md#currencies-and-payment-methods). New Venmo and
+  PayPal sales are paused because Peer retired merchant-only enrollment.
+  Sellers can still manage existing deposits from My orders.
 
 ## How it works
 
@@ -122,6 +124,7 @@ sequenceDiagram
     App->>Curator: quote (eligible offers only)
     App->>Curator: sign the intent (/v3/sign)
     App->>Base: signalIntent: the seller's USDC is reserved for this order
+    Buyer->>Curator: reveal payment details for the active intent
     Buyer->>Seller: pay the fiat directly (Revolut, Wise, Zelle...)
     Buyer->>Ext: prove the payment privately
     Ext-->>App: attested payment
@@ -129,10 +132,15 @@ sequenceDiagram
     Base-->>Buyer: USDC released to the buyer's wallet
 ```
 
-The buyer has six hours to prove the payment. Peer's fee and RampRidge's 0.5%
-fee come out of the USDC received, and every confirm screen lists them.
-RampRidge waives its fee when the seller's order carries its Peer referral
-code, because Peer's referral share already pays it on those.
+Guests can browse quotes. Reserving requires a signed-in wallet and, on
+some payment methods, a verified account. The seller’s details are shown to
+the buyer after reservation. New Alipay orders require a verified payment
+identifier before reservation.
+
+The buyer has six hours to prove the payment. Review shows the fees Curator
+returned for that offer and the net USDC the buyer will receive. RampRidge
+requests a 50 bps referral allocation, which the public SDK quote path
+currently ignores. Seller deposits retain the `peer-ref-TOFIAT` attribution.
 
 ### Selling USDC
 
@@ -184,7 +192,7 @@ flowchart LR
 | `src/game` | three.js engine (no React): world, entities, OSRS model animation, camera, input and picking, pathfinding, overhead text, minimap |
 | `src/ui` | OSRS-styled interfaces drawn over the canvas: frame, side panels, bank, Exchange, trade, payment scroll, send, dialogue; `src/ui/kit` is the shared component kit |
 | `src/net` | Realtime client: session token, world subscription, actions, world switching |
-| `src/peer` | Peer protocol flows on `@zkp2p/sdk` and `@zkp2p/cash`: quotes, intents, payment proofs, deposits, refresh-safe recovery |
+| `src/peer` | Peer SDK 0.17.0 buyer and seller flows: quotes, intents, payment proofs, deposits, refresh-safe recovery |
 | `src/wallet` | Privy login, smart-wallet and external-wallet transaction senders, USDC send |
 | `api` | Vercel functions: `session`, `act` (every world write), `worlds`, `market`, `wallet`, `log`, `health`, `share`, `og`, and the prune cron |
 | `shared` | Wire protocol, movement replay, world rules, chat and name filters, shared by the API and the browser |
@@ -282,7 +290,7 @@ fixtures instead of live data:
 | `bun run check` | Typecheck, lint (oxlint), the unit tests (Vitest), production build. Every change must pass it, and CI runs it on every push and pull request. Tests that read the baked assets skip when `public/game` is absent. | `bun install` |
 | `bun run test:fork` | The buy and sell money paths against Peer's deployed contracts on a local anvil fork of Base: deposits, intents, proofs, releases, smart wallets | [Foundry](https://getfoundry.sh)'s `anvil`, `FORK_UPSTREAM_RPC_URL`, network access to Peer's API |
 | `bunx vitest run -c tests/send-fork/vitest.config.ts` | The USDC send path, including a send whose outcome was lost | `anvil`, `FORK_UPSTREAM_RPC_URL` |
-| `bun run test:parity` | The buy path's intent signals, field by field, against the Peer web app's code and its real transactions on Base (`tests/buy-parity/golden` replays real fulfilments with its own config) | `anvil`, an archive-capable `FORK_UPSTREAM_RPC_URL`, network access |
+| `bun run test:parity` | Replays a public V4 signal, recovery, cancellation and settlement and checks historical V3 receipts, calldata and refusal of new V3 writes | `anvil`, an archive-capable `FORK_UPSTREAM_RPC_URL`, network access |
 | `bunx vitest run --config dev/buy-e2e/vitest.e2e.config.ts` | A full buy through the real interface in headless Chrome, on a fork | Chrome, `anvil`, `FORK_UPSTREAM_RPC_URL` |
 | `scripts/load` | Load and abuse tests: crowded worlds, floods, forged tokens | The emulator; see [scripts/load/README.md](scripts/load/README.md) |
 

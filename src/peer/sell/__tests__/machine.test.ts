@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildCapabilities } from "@zkp2p/cash";
+import { createPeer } from "@zkp2p/sdk";
 import { sellCapabilities } from "../cash";
 import { sellError } from "../errors";
 import { createLeg, evaluateSell, initialSteps, legCheckKey, toReceive, type SellContext, type SellDraftState } from "../machine";
 import { payeeCheckKey, type PayeeCheck } from "../validatePayee";
 
-const caps = sellCapabilities({ capabilities: () => buildCapabilities("production") });
+const caps = sellCapabilities({ capabilities: () => createPeer({ environment: "production" }).sell.capabilities() });
 const BALANCE = 500_000_000n;
 
 function ctx(over: Partial<SellContext> = {}): SellContext {
@@ -103,8 +103,8 @@ describe("evaluateSell", () => {
   it("rejects duplicate platforms and unsupported currencies", () => {
     const a = revolutLeg();
     const b = revolutLeg("other1");
-    const venmoEur = { ...createLeg("venmo", ["EUR"]), payee: "zezima" };
-    const result = evaluateSell(draft({ amount: "100", legs: [a, b, venmoEur] }), ctx());
+    const zelleEur = { ...createLeg("zelle", ["EUR"]), payee: "zezima" };
+    const result = evaluateSell(draft({ amount: "100", legs: [a, b, zelleEur] }), ctx());
     const codes = result.issues.map((i) => i.code);
     expect(codes).toContain("PLATFORM_DUPLICATE");
     expect(codes).toContain("CURRENCY_UNSUPPORTED");

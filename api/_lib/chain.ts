@@ -47,7 +47,7 @@ export function peerContracts(): PeerContracts {
       addresses.orchestratorV3,
       ...(addresses.orchestratorAddresses ?? []),
     ]),
-    verifiers: lower([addresses.unifiedPaymentVerifier]),
+    verifiers: lower([addresses.unifiedPaymentVerifier, ...(addresses.unifiedPaymentVerifiers ?? []).map(v => v.address)]),
     usdc: (addresses.usdc ?? USDC_ADDRESS).toLowerCase(),
   };
 }

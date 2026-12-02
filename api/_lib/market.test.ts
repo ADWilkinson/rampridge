@@ -46,7 +46,6 @@ function row(overrides: Partial<OrderbookTableRow> & { id: number; currency: str
     sellerAutomatedReleaseEnabled: false,
     whitelistEnabled: false,
     allowedGroupIds: [],
-    disputeProtectionOptedOut: false,
     disputeProtectionRequiresStake: false,
     isPrivate: false,
     updatedAt: "0",
@@ -72,6 +71,7 @@ describe("openOffer", () => {
 
   it("drops rows that need stake, a whitelist, a private group, or cannot fill the minimum", () => {
     const base = { id: 1, currency: "USD", rate: String(E18) };
+    expect(openOffer(row({ ...base, paymentPlatform: "alipay" }))).toBeNull();
     expect(openOffer(row({ ...base, disputeProtectionRequiresStake: true }))).toBeNull();
     expect(openOffer(row({ ...base, whitelistEnabled: true }))).toBeNull();
     expect(openOffer(row({ ...base, allowedGroupIds: ["0xabc"] }))).toBeNull();
@@ -137,7 +137,7 @@ describe("GET /api/market", () => {
         sortDirection: "asc",
         sellerAutomatedRelease: "include",
         generatedAt: "",
-        pagination: { limit: 100, offset: 0, total: 1, hasMore: false },
+        pagination: { limit: 100, offset: 0, total: currency === "USD" ? 1 : 0, hasMore: false },
         rows: currency === "USD" ? [row({ id: 1, currency: "USD", rate: String(E18) })] : [],
       }),
     });
@@ -175,7 +175,7 @@ describe("GET /api/market", () => {
         sortDirection: "asc",
         sellerAutomatedRelease: "include",
         generatedAt: "",
-        pagination: { limit: 100, offset: 0, total: 1, hasMore: false },
+        pagination: { limit: 100, offset: 0, total: currency === "USD" ? 1 : 0, hasMore: false },
         rows: currency === "USD" ? [row({ id: 1, currency: "USD", rate: String(E18) })] : [],
       };
     };
@@ -269,10 +269,15 @@ describe("GET /api/market", () => {
     });
   });
 
+  it("flags a populated first page if SDK decoding discarded every row", async () => {
+    const fetchTable = async () => ({ rows: [], pagination: { total: 3, offset: 0 } }) as never;
+    expect(await fetchAllCurrencies(fetchTable, ["USD"])).toEqual([{ currency: "USD", error: expect.any(Error) }]);
+  });
+
   it("fetches every currency even when some fail", async () => {
     const results = await fetchAllCurrencies(async (c) => {
       if (c === "EUR") throw new Error("down");
-      return { rows: [] } as never;
+      return { rows: [], pagination: { total: 0, offset: 0 } } as never;
     }, ["USD", "EUR"]);
     expect(results).toEqual([{ currency: "USD", rows: [] }, { currency: "EUR", error: expect.any(Error) }]);
   });

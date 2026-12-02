@@ -7,6 +7,7 @@
 
 import {
   apiGetPayeeDetails,
+  parseDeferredPayoutFromLogs,
   referrerFeeConfigToPreciseUnits,
   type BuyerTeePaymentProofInput,
   type IndexerIntent,
@@ -25,11 +26,12 @@ import {
   type Log,
   type TransactionReceipt,
 } from "viem";
-import { BUY_REFERRER_FEE, PEER_API_URL, PEER_ATTESTATION_URL, PEER_ATTRIBUTION } from "@/config";
+import { BUY_REFERRER_FEE, PEER_CONTRACTS, PEER_API_URL, PEER_ATTESTATION_URL, PEER_ATTRIBUTION } from "@/config";
 import type { TxSender } from "@/wallet/types";
-import { PEER_ABIS, PEER_API_TIMEOUT_MS } from "../client";
+import { buyReceiptAbi, intentReadAbi, O4_ABI, PEER_ABIS, PEER_API_TIMEOUT_MS } from "../client";
 import type { BuyQuote } from "../market";
 import { alipayPid, needsRecipientId, type BuyPlatformId } from "../platforms";
+import type { PendingPayout } from "./types";
 import { netAfterReferralFees } from "./amounts";
 import { BuyFlowError, decodeRevertName, toBuyError } from "./errors";
 
@@ -125,7 +127,7 @@ export interface SignalCallParams {
 export function decodeSignalCall(data: Hex): SignalCallParams | null {
   let decoded;
   try {
-    decoded = decodeFunctionData({ abi: PEER_ABIS.orchestrator, data });
+    decoded = decodeFunctionData({ abi: buyReceiptAbi, data });
   } catch {
     return null;
   }
@@ -186,6 +188,24 @@ export function assertReferrerLeg(quote: BuyQuote, call: SignalCallParams | null
   const ours = legsTo(call, BUY_REFERRER_FEE.recipient);
   if (call && ours.length === 1 && ours[0]?.fee === BUY_REFERRER_FEE_PRECISE) return;
   throw new BuyFlowError("rate_changed", "Peer changed the fees on this offer. Get a fresh quote.", true);
+}
+
+/** Check the amount the buyer accepted against O4's actual release fee schedule. */
+async function checkV4Payout(client: Zkp2pClient, quote: BuyQuote, call: SignalCallParams | null): Promise<void> {
+  if (!call) throw new BuyFlowError("rate_changed", "Peer returned an unreadable quote. Get a fresh quote.", true);
+  const contract = { address: PEER_CONTRACTS.OrchestratorV4, abi: O4_ABI };
+  const [fee, recipient, manager] = await Promise.all([
+    client.publicClient.readContract({ ...contract, functionName: "protocolFee" }),
+    client.publicClient.readContract({ ...contract, functionName: "protocolFeeRecipient" }),
+    readManagerFee(client, quote.escrow, quote.depositId),
+  ]);
+  if (typeof fee !== "bigint" || typeof recipient !== "string" || manager === null) {
+    throw new BuyFlowError("rate_changed", "Couldn’t confirm the fees on this offer. Get a fresh quote.", true);
+  }
+  const fees = [...call.referralFees, { fee: sameAddress(recipient, zeroAddress) ? 0n : fee }, { fee: manager }];
+  if (netAfterReferralFees(quote.signalAmount, fees) < quote.usdcAmount) {
+    throw new BuyFlowError("rate_changed", "This offer now pays less USDC. Get a fresh quote.", true);
+  }
 }
 
 /**
@@ -262,7 +282,7 @@ export function parseSignaledIntent(
   owner: Address,
   expected?: { depositId?: bigint; orchestrator?: Address },
 ): SignaledIntent | null {
-  const events = parseEventLogs({ abi: PEER_ABIS.orchestrator, logs: [...logs], eventName: "IntentSignaled" });
+  const events = parseEventLogs({ abi: buyReceiptAbi, logs: [...logs], eventName: "IntentSignaled" });
   for (const event of events) {
     const args = asRecord(event.args);
     if (!sameAddress(args.owner, owner)) continue;
@@ -302,10 +322,12 @@ export function parseLockExpiry(logs: readonly Log[], intentHash: Hex): number |
 }
 
 /** USDC released to the buyer by IntentFulfilled, if the receipt has it. */
-export function parseFulfilledAmount(logs: readonly Log[], intentHash: Hex): bigint | null {
-  const events = parseEventLogs({ abi: PEER_ABIS.orchestrator, logs: [...logs], eventName: "IntentFulfilled" });
+export function parseFulfilledAmount(logs: readonly Log[], intentHash: Hex, destination?: { orchestrator: Address; buyer: Address }): bigint | null {
+  const events = parseEventLogs({ abi: buyReceiptAbi, logs: [...logs], eventName: "IntentFulfilled" });
   for (const event of events) {
     const args = asRecord(event.args);
+    if (destination && (event.address.toLowerCase() !== destination.orchestrator.toLowerCase() ||
+        typeof args.fundsTransferredTo !== "string" || args.fundsTransferredTo.toLowerCase() !== destination.buyer.toLowerCase())) continue;
     if (typeof args.intentHash === "string" && args.intentHash.toLowerCase() === intentHash.toLowerCase()) {
       return typeof args.amount === "bigint" ? args.amount : null;
     }
@@ -534,7 +556,10 @@ export async function signalBuyIntent(client: Zkp2pClient, sender: TxSender, quo
   assertReferrerLeg(quote, call, { waived: referrerFeeWaived });
   const signatureExpiresAt = call?.signatureExpiresAt ?? null;
 
-  const available = await availableLiquidity(client, quote.escrow, quote.depositId);
+  const [available] = await Promise.all([
+    availableLiquidity(client, quote.escrow, quote.depositId),
+    sameAddress(prepared.to, PEER_CONTRACTS.OrchestratorV4) ? checkV4Payout(client, quote, call) : undefined,
+  ]);
   if (available !== null && available < quote.signalAmount) {
     throw new BuyFlowError("liquidity", "This seller doesn't have that much USDC left. Pick another offer.", true);
   }
@@ -588,7 +613,7 @@ async function findSignaledIntent(
 ): Promise<SignalResult | null> {
   const hashes = await client.publicClient.readContract({
     address: orchestrator,
-    abi: PEER_ABIS.orchestrator,
+    abi: intentReadAbi(orchestrator),
     functionName: "getAccountIntents",
     args: [owner],
   });
@@ -598,7 +623,7 @@ async function findSignaledIntent(
     const intent = asRecord(
       await client.publicClient.readContract({
         address: orchestrator,
-        abi: PEER_ABIS.orchestrator,
+        abi: intentReadAbi(orchestrator),
         functionName: "getIntent",
         args: [intentHash],
       }),
@@ -711,7 +736,21 @@ export async function cancelBuyIntent(
   return receipt.transactionHash;
 }
 
+/** O4 can fulfill the fiat proof and move the USDC to a dispute vault in the same transaction. */
+export function classifyV4Payout(logs: readonly Log[], txHash: Hex, intentHash: Hex, buyer: Address): FulfillResult {
+  const orchestrator = PEER_CONTRACTS.OrchestratorV4;
+  const deferred = parseDeferredPayoutFromLogs(logs, intentHash, orchestrator);
+  const released = parseFulfilledAmount(logs, intentHash, { orchestrator, buyer });
+  if (!deferred && released !== null) return { txHash, released };
+  const mine = deferred?.recipient.toLowerCase() === buyer.toLowerCase() ? deferred : null;
+  return { txHash, released: null, payout: {
+    state: mine ? "held" : "checking", vault: mine?.vault ?? null,
+    amount: mine?.amount.toString() ?? null, maturesAt: null, txHash,
+  } };
+}
+
 export interface FulfillResult {
+  payout?: PendingPayout;
   txHash: Hex;
   /** From IntentFulfilled; null if the event was not found in the receipt. */
   released: bigint | null;
@@ -739,6 +778,9 @@ export async function fulfillBuyIntent(
   });
   await preflight(client, sender.address, prepared);
   const receipt = await send(sender, prepared, "Release USDC");
+  if (prepared.to.toLowerCase() === PEER_CONTRACTS.OrchestratorV4.toLowerCase()) {
+    return classifyV4Payout(receipt.logs, receipt.transactionHash, intentHash, sender.address);
+  }
   return { txHash: receipt.transactionHash, released: parseFulfilledAmount(receipt.logs, intentHash) };
 }
 

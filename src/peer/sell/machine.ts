@@ -5,7 +5,7 @@
  * listed, error) are stored, because they describe on-chain facts.
  */
 
-import type { CashReceiveLeg, CashoutInput, CurrencyType } from "@zkp2p/cash";
+import { type SellReceiveLeg as CashReceiveLeg, type SellInput as CashoutInput, type CurrencyType } from "@zkp2p/sdk";
 import type { Hex } from "viem";
 import { formatUsdcAmount, parseUsdcAmount } from "./amount";
 import { findPlatform, type SellCapabilities, type SellPlatform } from "./cash";

@@ -4,15 +4,8 @@
  * mutation goes through the unsigned prepare path and the wallet's sendCalls.
  */
 
-import {
-  isCashError,
-  type CashClient,
-  type CashFill,
-  type CashOrder,
-  type CashOrderState,
-  type CashPayoutInfo,
-  type CashPreparedStep,
-} from "@zkp2p/cash";
+import { isSellerError as isCashError, type SellerClient as CashClient } from "@/peer/sell/sdk";
+import { type SellFill as CashFill, type SellOrder as CashOrder, type SellOrderState as CashOrderState, type SellPayoutInfo as CashPayoutInfo, type SellPreparedStep as CashPreparedStep } from "@zkp2p/sdk";
 import type { Hex } from "viem";
 import type { TxSender } from "@/wallet/types";
 import { readUsdcBalance, type BalanceReader } from "./balance";

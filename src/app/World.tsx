@@ -394,10 +394,10 @@ export function World({ runtime, session, merchants, buy, onLogout }: WorldProps
   const buyOrder = inventory.buyOrder;
   useEffect(() => {
     if (!buyOrder) return;
-    const key = `${buyOrder.intentHash.toLowerCase()}:${buyOrder.expired ? "expired" : "active"}`;
+    const key = `${buyOrder.intentHash.toLowerCase()}:${buyOrder.payoutPending ? "payoutPending" : buyOrder.expired ? "expired" : "active"}`;
     if (reminded.current.has(key)) return;
     reminded.current.add(key);
-    gameMessage(buyOrderReminder(buyOrder.expired, buyOrder.earlier));
+    gameMessage(buyOrderReminder(buyOrder.expired, buyOrder.earlier, buyOrder.payoutPending));
   }, [buyOrder]);
   useEffect(() => {
     if (!buy.waitingEarlierOrder) return;

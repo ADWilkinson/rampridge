@@ -98,6 +98,12 @@ describe("buySlotView", () => {
     expect(buySlotView("fulfilling", order(), 20_000)?.status).toBe("releasing");
   });
 
+  it("routes a deferred payout to status even when the original payment deadline passed", () => {
+    const pending = buySlotView("idle", order({ status: "payoutPending" }), 20_000);
+    expect(pending).toMatchObject({ status: "payoutPending", bar: "progress" });
+    expect(buySlotTarget(pending!.status)).toBe("verify");
+  });
+
   it("is green once fulfilled and red once cancelled", () => {
     expect(buySlotView("completed", order({ status: "fulfilled" }), 0)).toMatchObject({ status: "completed", bar: "complete", progress: 1 });
     expect(buySlotView("cancelled", order({ status: "cancelled" }), 0)).toMatchObject({ status: "cancelled", bar: "aborted" });

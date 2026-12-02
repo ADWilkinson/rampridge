@@ -7,7 +7,7 @@
 
 import { APIError, NetworkError, ValidationError } from "@zkp2p/sdk";
 import { decodeErrorResult, type Hex } from "viem";
-import { PEER_ABIS } from "../client";
+import { O4_ABI, PEER_ABIS } from "../client";
 import { MarketError } from "../market";
 import { ProofError } from "../extension";
 import { BUY_PLATFORMS, type BuyPlatformId } from "../platforms";
@@ -78,6 +78,7 @@ function collect(error: unknown): { texts: string[]; hexes: Hex[]; statuses: num
       record.reason,
       record.data,
       record.errorData,
+      record.code,
       record.revertData,
       record.metaMessages,
       record.error,
@@ -88,7 +89,7 @@ function collect(error: unknown): { texts: string[]; hexes: Hex[]; statuses: num
   return { texts, hexes, statuses, names };
 }
 
-const ABIS = [PEER_ABIS.orchestrator, PEER_ABIS.escrow];
+const ABIS = [O4_ABI, PEER_ABIS.orchestrator, PEER_ABIS.escrow];
 
 /**
  * The require() reasons (Solidity `Error(string)`) in an error's revert data.
@@ -289,12 +290,17 @@ function mapAttestation(all: string, ctx: ErrorContext): Mapped | null {
 
 function mapApi(error: APIError, all: string, ctx: ErrorContext): Mapped | null {
   const status = error.status;
+  if (ctx.stage === "signal" && status === 401) {
+    return ["not_connected", "Sign in again with the wallet linked to your Peer account, then request a new offer. Do not pay yet.", true];
+  }
   if (
     all.includes("wallet is blocked") ||
-    all.includes("sanction") ||
-    (status === 403 && ctx.stage === "signal")
+    all.includes("sanction")
   ) {
     return ["wallet_blocked", "This wallet can't trade on Peer.", false];
+  }
+  if (status === 403 && ctx.stage === "signal") {
+    return ["not_connected", "Peer could not authorize this wallet to open the order. Sign in with its linked account and retry, or choose another payment method. Do not pay yet.", true];
   }
   if (status === 503 && (all.includes("screening") || ctx.stage === "signal")) {
     return ["screening_unavailable", "Wallet checks are down for a moment. Try again in a minute.", true];
@@ -432,6 +438,10 @@ export function toBuyError(error: unknown, ctx: ErrorContext): BuyError {
     if (all.includes("no longer fulfillable") || all.includes("not found")) {
       return make("intent_closed", "This order is no longer open.", false, detail);
     }
+  }
+
+  if (ctx.stage === "signal" && /identity.{0,32}(?:required|missing|not[ _-](?:found|verified|enrolled))|no[ _-](?:verified[ _-]|enrolled[ _-])?identity|payment[ _-]account[ _-]verification[ _-]required|not[ _-]enrolled|enrollment[ _-]required/.test(all)) {
+    return make("identity_required", "Verify your payment account on Peer, then return with the same wallet and request a new offer. Do not pay yet.", true, detail);
   }
 
   if (error instanceof APIError) {

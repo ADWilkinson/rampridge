@@ -13,7 +13,7 @@
  */
 
 import { getContracts } from "@zkp2p/sdk";
-import { decodeEventLog, erc20Abi } from "viem";
+import { decodeEventLog, erc20Abi, zeroAddress } from "viem";
 import type { Abi, AbiEvent, Hex } from "viem";
 import type { PeerContracts, ReceiptLog, ReceiptRead } from "./chain.js";
 import { CHAIN_ID } from "./chain.js";
@@ -39,7 +39,10 @@ function pickEvents(abi: Abi | undefined, names: readonly string[]): AbiEvent[] 
 }
 
 const { abis } = getContracts(CHAIN_ID, "production");
-const ORCHESTRATOR_EVENTS = pickEvents(abis.orchestratorV3 ?? abis.orchestrator, ["IntentFulfilled"]);
+const ORCHESTRATOR_EVENTS = [
+  ...pickEvents(abis.orchestratorV3 ?? abis.orchestrator, ["IntentFulfilled"]),
+  ...pickEvents(abis.orchestratorV4, ["IntentFulfilled"]),
+];
 const ESCROW_EVENTS = pickEvents(abis.escrowV2 ?? abis.escrow, [
   "DepositReceived",
   "DepositPaymentMethodAdded",
@@ -159,7 +162,10 @@ export function verifyBought(
     }
     const intentHash = lower(match.args.intentHash);
     const payment = payments.find((d) => lower(d.args.intentHash) === intentHash);
-    if (match.args.isManualRelease !== false || !payment) {
+    // V4 records the releasing address for a manual or arbitrated payout;
+    // an attested fulfillment records zero. V3 carried the boolean explicitly.
+    const attested = match.args.isManualRelease === false || lower(match.args.releasedBy) === zeroAddress;
+    if (!attested || !payment) {
       rejection ??= forbidden(UNVERIFIED_PURCHASE);
       continue;
     }

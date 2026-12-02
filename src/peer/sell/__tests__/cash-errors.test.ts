@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { buildCapabilities, CashError } from "@zkp2p/cash";
+import { describe, expect, it, vi } from "vitest";
+import { APIError, createPeer, PeerError } from "@zkp2p/sdk";
 import {
+  getCashClient,
   estimateReceive,
   etaFromFillStats,
   fetchSellRate,
@@ -9,12 +10,13 @@ import {
   preferredCurrency,
   sellCapabilities,
 } from "../cash";
+import * as spread from "../spread";
 import { classifySendFailure, provenNotBroadcast, toSellFlowError } from "../errors";
 import { createPendingSellStore, memoryStorage, readLastSellDeposit, rememberLastSellDeposit } from "../persistence";
-import { cashError, mockCashClient, OWNER, PAYPAL_METHOD, userRejection } from "./helpers";
+import { cashError, mockCashClient, OWNER, plan, PAYPAL_METHOD, userRejection } from "./helpers";
 
 describe("sellCapabilities", () => {
-  const caps = sellCapabilities({ capabilities: () => buildCapabilities("production") });
+  const caps = sellCapabilities({ capabilities: () => createPeer({ environment: "production" }).sell.capabilities() });
 
   it("enforces the 1 USDC recommended minimum over the dust floor", () => {
     expect(caps.minAmount).toBe(1_000_000n);
@@ -24,11 +26,11 @@ describe("sellCapabilities", () => {
 
   it("flags identity-attestation and credential registration routes", () => {
     const byId = Object.fromEntries(caps.platforms.map((p) => [p.platform, p]));
-    expect(byId.wise).toMatchObject({ requiresIdentityAttestation: true, registration: "peerExtensionIdentity", name: "Wise" });
-    expect(byId.paypal?.registration).toBe("peerExtensionIdentity");
+    expect(byId.wise).toMatchObject({ requiresIdentityAttestation: false, registration: null, name: "Wise" });
+    expect(byId.paypal).toBeUndefined();
     expect(byId.cashapp).toMatchObject({ requiresIdentityAttestation: false, registration: "peerExtensionCredential" });
     expect(byId.revolut).toMatchObject({ registration: null, payeeLabel: "Revtag" });
-    expect(byId.venmo?.currencies).toEqual(["USD"]);
+    expect(byId.venmo).toBeUndefined();
   });
 });
 
@@ -61,18 +63,38 @@ describe("estimates and ETA", () => {
   });
 });
 
+describe("wallet-scoped seller registration", () => {
+  it("keeps public reads anonymous and retries only an owner-authorized maker update", async () => {
+    const ownerToken = vi.fn(async () => "fixture-token");
+    const publicClient = getCashClient();
+    const ownerClient = getCashClient(ownerToken);
+    const prepare = vi.spyOn(publicClient, "prepare");
+    const ownerPrepare = vi.spyOn(spread, "prepareOracleSell").mockResolvedValue(plan());
+    const scopedClient = vi.spyOn(spread, "getSellSdkClient");
+    try {
+      const input = { amount: 2_000_000n, receive: { platform: "revolut", currency: "USD", payee: "rampridge" } } as const;
+      const denied = new PeerError({ code: "PAYEE_REGISTRATION_FAILED", message: "owner required", retryable: false, remediation: "" }, { cause: new APIError("forbidden", 403) });
+      prepare.mockRejectedValue(denied);
+      await expect(publicClient.prepare(input)).rejects.toBe(denied);
+      expect(scopedClient).not.toHaveBeenCalled();
+      expect(ownerClient.orders).toBe(publicClient.orders);
+      await ownerClient.prepare(input);
+      expect(scopedClient).toHaveBeenCalledWith(ownerToken);
+      expect(ownerPrepare).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ amount: input.amount, spreadBps: 0 }));
+      prepare.mockRejectedValue(new Error("unavailable"));
+      await expect(ownerClient.prepare(input)).rejects.toThrow("unavailable");
+      expect(ownerPrepare).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe("toSellFlowError", () => {
-  it("carries the deposit and policy from an SDK access-policy recovery", () => {
-    const sdk = new CashError({
-      code: "ACCESS_POLICY_CONFIGURATION_FAILED",
-      message: "x",
-      retryable: false,
-      remediation: "",
-      recovery: { kind: "configure-cashout-access-policy", depositId: "0xe_1", groupIds: [], paymentMethod: PAYPAL_METHOD },
-    });
-    const err = toSellFlowError(sdk);
-    expect(err).toMatchObject({ code: "ACCESS_POLICY_CONFIGURATION_FAILED", depositId: "0xe_1", paymentMethod: PAYPAL_METHOD });
-    expect(err.recovery.action).toBe("retryAccessPolicy");
+  it("asks for a corrected handle when the SDK rejects an unknown payee", () => {
+    const err = toSellFlowError(new PeerError({ code: "PAYEE_NOT_FOUND", message: "not found", retryable: false, remediation: "correct handle" }));
+    expect(err.message).toContain("payment account");
+    expect(err.recovery.action).toBe("none");
   });
 
   it("is stage-aware for wallet failures", () => {

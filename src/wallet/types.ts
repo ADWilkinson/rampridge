@@ -29,6 +29,8 @@ export interface TxSender {
   /** The address that will be `msg.sender` for every call. */
   address: Address;
   kind: WalletKind;
+  /** Fresh login token for authenticated Peer API calls, obtained only on demand. */
+  getAuthorizationToken?: () => Promise<string | null>;
   /** True when the app pays gas for this wallet. */
   sponsored: boolean;
   /**

@@ -93,6 +93,16 @@ describe("wallet failures", () => {
 });
 
 describe("Curator and attestation", () => {
+  it("directs identity enrollment and an expired login to their own recovery steps", () => {
+    expect(toBuyError(new APIError("PAYMENT_ACCOUNT_VERIFICATION_REQUIRED", 403), { stage: "signal" }))
+      .toMatchObject({ code: "identity_required", recoverable: true });
+    expect(toBuyError(new Error("Could not sign intent", { cause: { code: "IDENTITY_NOT_ENROLLED" } }), { stage: "signal" }))
+      .toMatchObject({ code: "identity_required", recoverable: true });
+    expect(toBuyError(new APIError("Unauthorized", 401), { stage: "signal" }))
+      .toMatchObject({ code: "not_connected", recoverable: true });
+    expect(toBuyError(new APIError("Forbidden", 403), { stage: "signal" }).code).not.toBe("wallet_blocked");
+  });
+
   it("maps wallet screening", () => {
     expect(toBuyError(new APIError("Wallet is blocked", 403), { stage: "signal" })).toMatchObject({
       code: "wallet_blocked",

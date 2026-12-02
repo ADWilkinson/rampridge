@@ -8,15 +8,14 @@
  *   (b) the SDK catalogue (getPaymentMethodsCatalog(8453, "production")): every
  *       live buy platform and every sell platform x currency resolves and every
  *       sell currency has an SDK oracle; the app's own buy platforms and Sell form
- *       (sellCapabilities: @zkp2p/cash's capabilities narrowed to the major
+ *       (sellCapabilities: peer.sell's capabilities narrowed to the major
  *       currencies in shared/currencies.ts) match the documented matrix below,
- *       and @zkp2p/cash still offers every documented sell pair;
+ *       and peer.sell still offers every documented sell pair;
  *   (c) Curator: quotes at about 20 and 250 USD for every buy platform x currency,
  *       through src/peer/market.ts's own getBuyQuotes (mode eligible,
- *       PREFER_BUYER_TEE, the 50 bps referrer fee, the SDK's EscrowV2 filter), at
+ *       PREFER_BUYER_TEE, the requested referrer allocation, the SDK's EscrowV2 filter), at
  *       most 2 in flight, backing off on 429/5xx, sized and graded against the
- *       Peer Cash oracle rate; Alipay quotes also check that Curator holds the
- *       maker's Alipay PID (present/missing, never printed);
+ *       Peer Cash oracle rate; Alipay listings are marked as unavailable for new reservations;
  *   (d) Peer Cash: every currency the app trades prices from its oracle now (the
  *       sell rate: market, 0% spread unless the seller sets one).
  *
@@ -55,7 +54,7 @@ const DOC_BUY_LIVE = [
 const DOC_BUY_NEVER_LIVE = ["n26", "luxon", "mercadopago", "monobank"] as const;
 
 /**
- * What the Sell form offers: @zkp2p/cash's capabilities narrowed to the major
+ * What the Sell form offers: peer.sell's capabilities narrowed to the major
  * currencies (shared/currencies.ts), every pair at Peer Cash's oracle market
  * rate. Peer Cash also lists non-major currencies (Revolut TRY, ZAR; Wise IDR,
  * PHP, ...): those are left out on purpose and only reported.
@@ -65,16 +64,13 @@ const DOC_SELL: Record<string, readonly string[]> = {
   cashapp: ["USD"],
   chime: ["USD"],
   monzo: ["GBP"],
-  paypal: ["AUD", "CAD", "EUR", "GBP", "NZD", "SGD", "USD"],
   revolut: ["AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "MXN", "NZD", "SGD", "USD"],
   upi: ["INR"],
-  venmo: ["USD"],
   wise: ["AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "INR", "MXN", "NZD", "SGD", "USD"],
   xmoney: ["USD"],
   zelle: ["USD"],
 };
 
-const ATTESTATION_SUPPORTED_URL = "https://attestation-service.zkp2p.xyz/buyer/supported";
 const MAX_IN_FLIGHT = 2;
 const PAUSE_MS = 150;
 
@@ -132,8 +128,9 @@ function aliasSourceImports(): void {
 aliasSourceImports();
 
 const sdk = await import("@zkp2p/sdk");
-const cashSdk = await import("@zkp2p/cash");
+const { canListSellPlatform } = await import("../../src/peer/sell/platformPolicy");
 const config: typeof import("../../src/config") = await import("../../src/config");
+const ATTESTATION_SUPPORTED_URL = `${config.PEER_ATTESTATION_URL}/buyer/supported`;
 const majors: typeof import("../../shared/currencies") = await import("../../shared/currencies");
 const platforms: typeof import("../../src/peer/platforms") = await import("../../src/peer/platforms");
 const market: typeof import("../../src/peer/market") = await import("../../src/peer/market");
@@ -266,7 +263,7 @@ async function appSell(): Promise<AppSell> {
     const sell: typeof import("../../src/peer/sell/cash") = await import("../../src/peer/sell/cash");
     const matrix: Record<string, string[]> = {};
     for (const p of sell.sellCapabilities().platforms) matrix[p.platform] = [...p.currencies].sort();
-    return { matrix, note: "sellCapabilities(): @zkp2p/cash x major currencies, oracle market rate" };
+    return { matrix, note: "sellCapabilities(): peer.sell x major currencies, oracle market rate" };
   } catch (error) {
     return { matrix: null, note: `src/peer/sell/cash.ts failed to load (${messageOf(error)})` };
   }
@@ -283,9 +280,9 @@ function diffMatrix(label: string, app: Record<string, readonly string[]>, doc: 
 interface CatalogueResult {
   rows: CatalogueRow[];
   app: AppSell;
-  /** @zkp2p/cash's own sell capabilities, per platform. */
+  /** peer.sell's own sell capabilities, per platform. */
   cashCaps: Record<string, string[]>;
-  /** Currencies @zkp2p/cash sells that the app leaves out (not major), per platform. */
+  /** Currencies peer.sell sells that the app leaves out (not major), per platform. */
   leftOut: Record<string, string[]>;
 }
 
@@ -307,11 +304,12 @@ async function probeCatalogue(): Promise<CatalogueResult> {
     }
   }
 
-  // Sell: @zkp2p/cash still offers every documented pair; what it sells beyond the majors is left out on purpose.
-  const caps = cashSdk.createCashClient({ environment: "production" }).capabilities();
+  // Sell: peer.sell still offers every documented pair; what it sells beyond the majors is left out on purpose.
+  const caps = sdk.createPeer({ environment: "production" }).sell.capabilities();
   const cashCaps: Record<string, string[]> = {};
   const leftOut: Record<string, string[]> = {};
   for (const p of caps.platforms) {
+    if (!canListSellPlatform(p.platform)) continue;
     cashCaps[p.platform] = [...p.currencies].sort();
     const minor = p.currencies.filter((c) => !majors.isMajorCurrency(c)).sort();
     if (minor.length) leftOut[p.platform] = minor;
@@ -319,8 +317,8 @@ async function probeCatalogue(): Promise<CatalogueResult> {
   for (const [platform, currencies] of Object.entries(DOC_SELL)) {
     const got = cashCaps[platform];
     const gone = currencies.filter((c) => !got?.includes(c));
-    if (!got) fail(`drift: @zkp2p/cash no longer offers ${platform} for selling`);
-    else if (gone.length) fail(`drift: @zkp2p/cash no longer sells ${platform} ${gone.join(" ")}`);
+    if (!got) fail(`drift: peer.sell no longer offers ${platform} for selling`);
+    else if (gone.length) fail(`drift: peer.sell no longer sells ${platform} ${gone.join(" ")}`);
   }
 
   // What the Sell form offers is the documented matrix: majors only, every one at the oracle rate.
@@ -331,7 +329,7 @@ async function probeCatalogue(): Promise<CatalogueResult> {
   for (const [platform, currencies] of Object.entries(DOC_SELL)) {
     for (const currency of currencies) {
       const inCatalogue = catalogueHas(platform, currency);
-      const oracle = cashSdk.isMarketRateSupported(currency as never);
+      const oracle = Boolean(sdk.getSpreadOracleConfig(currency as never));
       if (!inCatalogue) fail(`catalogue: sell ${platform} ${currency} is not in the SDK catalogue`);
       if (!oracle) fail(`oracle: sell ${platform} ${currency} has no SDK oracle`);
       if (!majors.isMajorCurrency(currency)) fail(`docs: sell ${platform} ${currency} is not a major currency`);
@@ -356,7 +354,7 @@ interface OracleRow {
 
 /** Every sell currency and every live buy currency (all majors): the sell rate, and what sizes and grades buy quotes. */
 async function probeOracle(): Promise<OracleRow[]> {
-  const cash = cashSdk.createCashClient({ environment: "production", rpcUrl: config.BASE_RPC_URL });
+  const cash = sdk.createPeer({ environment: "production", rpcUrl: config.BASE_RPC_URL }).sell;
   const buyCurrencies = Object.values(platforms.BUY_PLATFORMS).filter((p) => p.live).flatMap((p) => [...p.currencies]);
   const currencies = [...new Set([...Object.values(DOC_SELL).flat(), ...buyCurrencies])].sort();
   const rows: OracleRow[] = [];
@@ -387,7 +385,7 @@ function oracleRates(rows: readonly OracleRow[]): Record<string, number> {
 // ---------------------------------------------------------------------------
 // (c) Curator quotes per buy platform x currency
 
-type QuoteStatus = "quote" | "none" | "error" | "skipped";
+type QuoteStatus = "quote" | "none" | "error" | "skipped" | "paused";
 
 interface QuoteCell {
   usd: number;
@@ -404,8 +402,6 @@ interface QuoteCell {
   premium?: number | null;
   /** Nearby fillable amounts Curator suggested when nothing fills exactly. */
   nearby?: string[];
-  /** Alipay: Curator holds the best maker's PID (needed for the pay link). */
-  alipayPid?: "present" | "missing" | "error";
   /** The platform is not live in the app, so the quote went through the raw client. */
   raw?: boolean;
   error?: string;
@@ -438,23 +434,11 @@ const toDecimal = (value: bigint, decimals: number) => {
   return `${negative ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
 };
 
-async function alipayPidStatus(payeeDetailsHash: string): Promise<"present" | "missing" | "error"> {
-  try {
-    const response = await withBackoff(() =>
-      sdk.apiGetPayeeDetails({ hashedOnchainId: payeeDetailsHash, processorName: "alipay" }, config.PEER_API_URL, peerClient.PEER_API_TIMEOUT_MS),
-    );
-    const pid = (response.responseObject?.metadata as Record<string, unknown> | null | undefined)?.alipayPid;
-    return typeof pid === "string" && /^\d{16}$/.test(pid.trim()) ? "present" : "missing";
-  } catch (error) {
-    return statusOf(error) === 404 ? "missing" : "error";
-  }
-}
-
 /**
  * A documented platform the app doesn't have live yet: the same request market.ts
  * sends (getBuyQuotes), through the same read-only client, filtered by policy only.
  */
-async function rawQuote(platform: string, currency: string, fiat: string): Promise<{ quotes: { usdc: bigint; rate: bigint; payeeDetailsHash: string }[]; nearby: string[] }> {
+async function rawQuote(platform: string, currency: string, fiat: string): Promise<{ quotes: { usdc: bigint; rate: bigint }[]; nearby: string[] }> {
   const client = peerClient.getReadOnlyPeerClient();
   let response;
   try {
@@ -484,7 +468,6 @@ async function rawQuote(platform: string, currency: string, fiat: string): Promi
     .map((q) => ({
       usdc: BigInt(q.tokenAmount ?? "0"),
       rate: market.preferredRate(q) ?? 0n,
-      payeeDetailsHash: q.intent.payeeDetails,
     }))
     .filter((q) => q.usdc > 0n)
     .sort((a, b) => (a.usdc === b.usdc ? 0 : a.usdc > b.usdc ? -1 : 1));
@@ -506,6 +489,7 @@ async function quoteCell(
     fail(`quote: no oracle rate to size ${usd} USD in ${currency}`);
     return { usd, fiat: "", status: "error", error: "no oracle rate" };
   }
+  if (platform === "alipay") return { usd, fiat, status: "paused" };
   const mid = rates[currency];
   const premiumOf = (rate: number) => (mid ? (rate / mid - 1) * 100 : null);
   try {
@@ -520,7 +504,6 @@ async function quoteCell(
       const cell: QuoteCell = {
         usd, fiat, status: "quote", count: result.quotes.length, usdc: toDecimal(best.usdcAmount, 6), rate, premium: premiumOf(rate),
       };
-      if (platform === "alipay") cell.alipayPid = await alipayPidStatus(best.payeeDetailsHash);
       return cell;
     }
     const result = await withBackoff(() => rawQuote(platform, currency, fiat));
@@ -530,7 +513,6 @@ async function quoteCell(
     const cell: QuoteCell = {
       usd, fiat, status: "quote", count: result.quotes.length, usdc: toDecimal(best.usdc, 6), rate, premium: premiumOf(rate), raw: true,
     };
-    if (platform === "alipay") cell.alipayPid = await alipayPidStatus(best.payeeDetailsHash);
     return cell;
   } catch (error) {
     fail(`quote: ${platform} ${currency} ${fiat} failed (${statusOf(error) ?? "no status"}: ${messageOf(error)})`);
@@ -583,10 +565,10 @@ async function probeQuotes(rates: Readonly<Record<string, number>>): Promise<Buy
 
 function cellText(cell: QuoteCell): string {
   switch (cell.status) {
+    case "paused": return "paused";
     case "quote": {
       const premium = cell.premium === null || cell.premium === undefined ? "" : ` ${cell.premium >= 0 ? "+" : ""}${cell.premium.toFixed(1)}%`;
-      const pid = cell.alipayPid ? ` pid:${cell.alipayPid}` : "";
-      return `${Number(cell.usdc).toFixed(2)} USDC${premium} x${cell.count}${pid}`;
+      return `${Number(cell.usdc).toFixed(2)} USDC${premium} x${cell.count}`;
     }
     case "none":
       return cell.nearby?.length ? `none (nearby ${cell.nearby.slice(0, 2).map((n) => Number(n).toFixed(0)).join("/")})` : "none";
@@ -619,7 +601,7 @@ function printReport(report: {
   out(`(b) SDK catalogue: ${cat.rows.filter((r) => r.side === "buy").length} buy and ${cat.rows.filter((r) => r.side === "sell").length} sell pairs checked, ${missing.length} missing`);
   out(`    app sell matrix: ${cat.app.note}`);
   const leftOut = Object.entries(cat.leftOut).map(([platform, currencies]) => `${platform} ${currencies.join(" ")}`);
-  if (leftOut.length) out(`    @zkp2p/cash also sells, left out (not major): ${leftOut.join("; ")}`);
+  if (leftOut.length) out(`    peer.sell also sells, left out (not major): ${leftOut.join("; ")}`);
 
   const oracleOk = oracle.filter((o) => o.ok).length;
   out(`(d) Peer Cash oracle: ${oracleOk}/${oracle.length} currencies priced (fiat per USDC)`);
@@ -627,7 +609,7 @@ function printReport(report: {
   out();
 
   const amounts = AMOUNTS_USD.map((usd) => `~${usd} USD`);
-  out(`(c) BUY: Curator quotes, mode eligible, 50 bps referrer fee (USDC out, premium over the Peer Cash oracle, quotes)`);
+  out(`(c) BUY: Curator quotes, mode eligible, public SDK ignores the requested referral rate (quoted USDC out, premium over the Peer Cash oracle, quotes)`);
   out(`${pad("platform", 10)}${pad("cur", 5)}${pad("ext", 7)}${amounts.map((a) => pad(a, 40)).join("")}`);
   for (const row of buy) {
     const cells = row.cells.map((cell) => pad(`${cell.fiat ? `${cell.fiat} ` : ""}${cellText(cell)}`, 40)).join("");
@@ -652,7 +634,7 @@ function printReport(report: {
   const cells = buy.flatMap((row) => row.cells.map((cell) => ({ row, cell })));
   const byAmount = QUOTES
     ? AMOUNTS_USD.map((usd) => {
-        const at = cells.filter((c) => c.cell.usd === usd);
+        const at = cells.filter((c) => c.cell.usd === usd && c.cell.status !== "paused");
         return `~${usd} USD: ${at.filter((c) => c.cell.status === "quote").length}/${at.length} quoted`;
       })
     : ["quotes skipped"];
@@ -696,7 +678,7 @@ writeFileSync(
       sources: {
         attestation: ATTESTATION_SUPPORTED_URL,
         curator: config.PEER_API_URL,
-        oracle: "@zkp2p/cash estimate() (on-chain oracle via BASE_RPC_URL)",
+        oracle: "peer.sell estimate() (on-chain oracle via BASE_RPC_URL)",
         catalogue: "getPaymentMethodsCatalog(8453, 'production')",
       },
       amountsUsd: AMOUNTS_USD,

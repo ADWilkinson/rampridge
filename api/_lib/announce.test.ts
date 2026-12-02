@@ -1,5 +1,5 @@
 import { getContracts, resolveFiatCurrencyBytes32, resolvePaymentMethodHash } from "@zkp2p/sdk";
-import { erc20Abi, getAddress } from "viem";
+import { erc20Abi, getAddress, zeroAddress } from "viem";
 import type { Abi, Hex } from "viem";
 import { describe, expect, it } from "vitest";
 import { ANNOUNCE_MAX_AGE_MS, verifyBought, verifyListed } from "./announce";
@@ -94,6 +94,18 @@ describe("verifyBought", () => {
       currency: "GBP",
       platform: "revolut",
     });
+  });
+
+  it("recognises V4 attestation payouts and rejects manually released funds", () => {
+    const deployment = getContracts(8453, "production");
+    const orchestrator = deployment.addresses.orchestratorV4!;
+    const fulfillment = (releasedBy: string) => encodeLog(
+      abis.orchestratorV4 as Abi, "IntentFulfilled",
+      { intentHash, fundsTransferredTo: wallet, amount, releasedBy }, orchestrator, 4,
+    );
+    const payout = transfer(wallet, 3, { from: orchestrator });
+    expect(verifyBought(purchase({ payout, fulfil: fulfillment(zeroAddress) }), wallet, contracts, now).usdc).toBe("125.4");
+    expect(() => verifyBought(purchase({ payout, fulfil: fulfillment(other) }), wallet, contracts, now)).toThrow();
   });
 
   it("accepts a payout whose checksummed addresses differ only in case", () => {

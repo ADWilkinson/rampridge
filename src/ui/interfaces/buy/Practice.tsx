@@ -49,6 +49,7 @@ function PracticeScope({ runtime, children }: { runtime: PracticeRuntime; childr
       getBuyQuotes: runtime.quotes,
       getBestPricesByPlatform: runtime.bestPrices,
       getDepositQuote: () => Promise.resolve(null),
+      simulated: true,
       cashClient: () => runtime.cash,
       verifyNeedsComputer: () => false,
     }),

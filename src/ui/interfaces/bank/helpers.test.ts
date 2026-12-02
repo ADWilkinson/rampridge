@@ -1,8 +1,5 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CashFill, CashPayoutInfo } from "@zkp2p/cash";
+import { type SellFill as CashFill, type SellPayoutInfo as CashPayoutInfo } from "@zkp2p/sdk";
 import type { SellIssue } from "@/peer/sell";
 import {
   buyerHold,
@@ -545,17 +542,8 @@ describe("Peer Pay only payouts", () => {
     expect(PEER_PAY_ONLY_TEXT).toBe("Venmo and PayPal sell orders are filled by Peer Pay merchants, not by players in the bank.");
   });
 
-  it("matches the platforms @zkp2p/cash puts behind Peer Pay's whitelist", () => {
-    // 0.7.2 keeps CASH_RESTRICTED_PLATFORMS out of its public exports, so read it from the installed build.
-    const dist = dirname(createRequire(import.meta.url).resolve("@zkp2p/cash"));
-    const source = readdirSync(dist)
-      .filter((f) => f.endsWith(".js"))
-      .map((f) => readFileSync(join(dist, f), "utf8"))
-      .join("\n");
-    const match = /CASH_RESTRICTED_PLATFORMS = (?:\/\* @__PURE__ \*\/ )?new Set\(\[([^\]]*)\]\)/.exec(source);
-    expect(match, "CASH_RESTRICTED_PLATFORMS not found in @zkp2p/cash").not.toBeNull();
-    const library = [...match![1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!.toLowerCase()).sort();
-    expect([...PEER_PAY_ONLY_PLATFORMS].sort()).toEqual(library);
+  it("identifies the two historical merchant-only platforms", () => {
+    expect([...PEER_PAY_ONLY_PLATFORMS].sort()).toEqual(["paypal", "venmo"]);
   });
 });
 

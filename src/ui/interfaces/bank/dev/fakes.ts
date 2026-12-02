@@ -1,3 +1,4 @@
+import { isFillLive } from "@/peer/sell/fill";
 /**
  * Dev-harness fakes (never imported by the app): a tiny in-memory "chain"
  * behind a fake Peer Cash client, a fake TxSender that resolves canned
@@ -6,29 +7,15 @@
  * every state the harness shows is one the sell module itself produced.
  */
 
-import {
-  CashError,
-  RECOMMENDED_MIN_CASHOUT_AMOUNT,
-  buildCapabilities,
-  isFillLive,
-  withExplain,
-  type CashClient,
-  type CashFill,
-  type CashOrder,
-  type CashOrderState,
-  type CashPayoutInfo,
-  type CashReceiveLeg,
-  type CashoutInput,
-  type CurrencyType,
-  type PrepareResult,
-} from "@zkp2p/cash";
+import { createPeer, PeerError as CashError } from "@zkp2p/sdk";
+import { RECOMMENDED_MIN_SELL_AMOUNT as RECOMMENDED_MIN_CASHOUT_AMOUNT, type SellFill as CashFill, type SellOrder as CashOrder, type SellOrderState as CashOrderState, type SellPayoutInfo as CashPayoutInfo, type SellReceiveLeg as CashReceiveLeg, type SellInput as CashoutInput, type CurrencyType } from "@zkp2p/sdk";
+import { type SellerClient as CashClient, type PrepareResult } from "@/peer/sell/sdk";
 import { bytesToHex, hexToString, keccak256, stringToHex, type Address, type Hex, type PublicClient, type TransactionReceipt, type WalletClient } from "viem";
 import { USDC_ADDRESS } from "@/config";
 import { InsufficientGasError, TransactionPendingError, UserRejectedError, WalletBusyError } from "@/wallet/errors";
 import type { TxSender, WalletCall, WalletKind } from "@/wallet/types";
 
 export const FAKE_ESCROW = "0x2f121cddca6d652f35e8b3e560f9760898888888" as Address;
-const FAKE_POLICY = "0x7e57000000000000000000000000000000000001" as Address;
 const CHAIN_ID = 8453;
 
 /** Oracle-ish rates for the harness (fiat per USDC). */
@@ -171,7 +158,6 @@ function legsOf(receive: CashoutInput["receive"]): { platform: string; currencie
   }));
 }
 
-const RESTRICTED = new Set(["venmo", "paypal"]);
 const IDENTITY = new Set(["wise", "paypal", "alipay"]);
 
 /** A curator 404, as the payee check sees it for an unknown handle. */
@@ -275,7 +261,8 @@ export class FakeWorld {
         },
       })),
     );
-    return withExplain({
+    return {
+      explain: () => "Practice order",
       depositId: depositIdOf(spec.id),
       state: spec.state,
       fills: withFills ? (spec.fills ?? []) : [],
@@ -290,7 +277,7 @@ export class FakeWorld {
       successRateBps: 10_000,
       isInFlight: live,
       withdrawn: spec.withdrawn ?? false,
-    });
+    };
   }
 
   prepare(input: CashoutInput): PrepareResult {
@@ -307,8 +294,8 @@ export class FakeWorld {
         { kind: "createDeposit", description: "Create the cash-out deposit" },
       ],
       register: { hashedOnchainIds: legs.map((l) => keccak256(stringToHex(`${l.platform}:${l.payee}`))) },
-      accessPolicyRequired: legs.some((l) => RESTRICTED.has(l.platform)),
-      accessPolicyPaymentMethods: legs.filter((l) => RESTRICTED.has(l.platform)).map((l) => methodHash(l.platform)),
+      accessPolicyRequired: false,
+      accessPolicyPaymentMethods: [],
     };
   }
 
@@ -420,7 +407,7 @@ export class FakeWorld {
 
 /** A Peer Cash client over the fake world: the methods the sell module uses. */
 export function createFakeCashClient(world: FakeWorld): CashClient {
-  const caps = buildCapabilities("production");
+  const caps = createPeer({environment: "production"}).sell.capabilities();
   const client = {
     capabilities: () => caps,
     fillStats: async () => {
@@ -445,11 +432,10 @@ export function createFakeCashClient(world: FakeWorld): CashClient {
       await world.checkPayees(input);
       return world.prepare(input);
     },
-    finalizePreparedCashout: (receipt: { transactionHash: Hex }) => {
+    finalizePrepared: (receipt: { transactionHash: Hex }) => {
       const { depositId, onchainId } = world.finalize(receipt);
       return { depositId, txHash: receipt.transactionHash, escrowAddress: FAKE_ESCROW, onchainDepositId: BigInt(onchainId), order: world.order(depositId, false)! };
     },
-    prepareAccessPolicy: (depositId: string) => ({ to: FAKE_POLICY, data: tag(`policy:${depositId}`), value: 0n, chainId: CHAIN_ID }),
     orders: async () => {
       if (world.ordersMode === "loading") return never<CashOrder[]>();
       await sleep(400);

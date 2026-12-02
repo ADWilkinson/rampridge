@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CurrencyType } from "@zkp2p/cash";
+import { type CurrencyType } from "@zkp2p/sdk";
 import {
   createLeg,
   type LegCheckState,

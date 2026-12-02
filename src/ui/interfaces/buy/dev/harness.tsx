@@ -92,6 +92,8 @@ interface Scenario {
   clicks?: string[];
   /** Curator's Alipay maker has no 16-digit PID, so there is no QR to pay with. */
   pidMissing?: boolean;
+  privatePayeeDelayed?: boolean;
+  useLiveNewBuyRules?: boolean;
 }
 
 const GBP_REVOLUT = { fiat: "100", currency: "GBP" as FiatCode, platform: "revolut" as BuyPlatformId };
@@ -358,6 +360,7 @@ const SCENARIOS: Scenario[] = [
     setup: bind,
     clicks: ["Choose a payment method"],
   },
+  { id: "ex-alipay-paused", group: "Exchange", label: "Alipay: new buys paused", open: { id: "exchange", side: "buy", currency: "CNY", platform: "alipay" }, useLiveNewBuyRules: true, market: CNY_INR, setup: bind },
   { id: "ex-setup-alipay", group: "Exchange", label: "Buy offer: Alipay chosen (beta)", open: { id: "exchange", side: "buy", currency: "CNY", platform: "alipay" }, market: CNY_INR, setup: bind },
   { id: "ex-setup-venmo-empty", group: "Exchange", label: "Buy offer: Venmo with no offers (Peer Pay note)", open: { id: "exchange", side: "buy", currency: "USD", platform: "venmo" }, market: US_LAUNCH, setup: bind },
   {
@@ -581,6 +584,16 @@ const SCENARIOS: Scenario[] = [
   },
 
   // Payment
+  ...(["held", "claimable", "resolved"] as const).map((state): Scenario => ({
+    id: `ver-payout-${state}`, group: "Verify", label: `Deferred payout: ${state}`, open: { id: "verify" },
+    setup: async (env) => {
+      await bind(env);
+      const order = storedOrder({ status: "payoutPending", payout: { state, amount: "99000000", maturesAt: env.clock.now() + 60_000, vault: null, txHash: null } });
+      env.storage.save(order);
+      env.store.setState({ order, step: "payoutPending", completion: null });
+    },
+  })),
+  { id: "pay-private", group: "Payment", label: "Private payee: retry to reveal", open: { id: "payment" }, privatePayeeDelayed: true, setup: (e) => place(e) },
   { id: "pay-active", group: "Payment", label: "Revolut order", open: { id: "payment" }, setup: (e) => place(e) },
   {
     id: "pay-ext-missing",
@@ -918,16 +931,22 @@ function buildEnv(s: Scenario, _generation: number) {
     const method = order ? resolveVerifyMethod(order.platform, order.verifyMethodId) : null;
     return { platform: method?.actionPlatform ?? "revolut", rows: env.emptyCapture || !order ? [] : capturedRows(order.platform, order.fiatToSendText, order.currency) };
   });
+  let delayPayee = Boolean(s.privatePayeeDelayed);
   env.store = createBuyStore({
     getClient: () => chain.client,
     extension,
     storage,
     quotes: market.quotes,
     // Curator's maker for the payee: the platform's fixture handle, with the Alipay PID unless the scenario drops it.
-    fetchPayeeHandle: async (platform) =>
-      platform === "alipay"
+    fetchPayeeHandle: async (platform) => {
+      if (delayPayee) {
+        delayPayee = false;
+        return null;
+      }
+      return platform === "alipay"
         ? { handle: PAYEES.alipay ?? "seller@example.com", business: false, ...(s.pidMissing ? {} : { recipientId: ALIPAY_PID }) }
-        : (PAYEES[platform] ?? "revtag"),
+        : (PAYEES[platform] ?? "revtag");
+    },
     canInstallExtension: () => s.canInstall ?? true,
     openInstallPage: fakeInstallPage(extOptions),
     // Faster than Peer's 5 s so the "appears after install" scenario moves on quickly.
@@ -939,6 +958,7 @@ function buildEnv(s: Scenario, _generation: number) {
     signalReconcileMs: 90_000,
   });
   const deps: Partial<BuyUiDeps> = {
+    simulated: !s.useLiveNewBuyRules,
     store: env.store,
     getBuyQuotes: market.quotes,
     getBestPricesByPlatform: market.getBestPricesByPlatform as BuyUiDeps["getBestPricesByPlatform"],

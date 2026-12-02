@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { CashError, buildCapabilities, buildMarketRateCurrencyOverride, prepareCashDepositParams, type CashClient } from "@zkp2p/cash";
+import { CashError, buildCapabilities, buildMarketRateCurrencyOverride, prepareCashDepositParams } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import { getAttributionDataSuffix, getPaymentMethodsCatalog, resolvePaymentMethodHashFromCatalog } from "@zkp2p/sdk";
 import { keccak256, stringToHex, type Hex } from "viem";
 import { evaluateSell, type ResolvedLeg } from "../machine";
@@ -73,7 +74,7 @@ describe("spread maths (Peer web's range and effective rate)", () => {
 describe("prepareSpreadSell", () => {
   it("builds Peer Cash's own deposit with only the oracle spread changed", async () => {
     const sdk = fakeSdk();
-    const legs = [leg("revolut", ["GBP", "EUR"]), leg("venmo", ["USD"])];
+    const legs = [leg("revolut", ["GBP", "EUR"]), leg("zelle", ["USD"])];
     const result = await prepareSpreadSell(sdk as never, { amount: 25_000_000n, legs, spreadBps: 100 });
 
     // What Peer Cash itself would build for the same order (same registration, hashes, gating, range).
@@ -82,7 +83,7 @@ describe("prepareSpreadSell", () => {
       amount: 25_000_000n,
       payouts: [
         { processorName: "revolut", currencies: ["GBP", "EUR"], payeeData: { offchainId: "zezima" } as never },
-        { processorName: "venmo", currency: "USD", payeeData: { offchainId: "zezima" } as never },
+        { processorName: "zelle", currency: "USD", payeeData: { offchainId: "zezima" } as never },
       ],
     } as never);
     const sent = sdk.prepareCreateDeposit.mock.calls[0]![0] as typeof own & { txOverrides: { referrer: string[] } };
@@ -100,7 +101,7 @@ describe("prepareSpreadSell", () => {
     expect(result.txs).toHaveLength(2);
     expect(result.txs[0]!.data.endsWith(getAttributionDataSuffix(sellAttributionCodes()).slice(2))).toBe(true);
     expect(result.txs[1]).toEqual({ to: ESCROW_V2, data: "0xc0ffee", value: 0n, chainId: 8453 });
-    expect(result.accessPolicyPaymentMethods).toEqual([methodHash("venmo")]);
+    expect(result.accessPolicyPaymentMethods).toEqual([]);
     expect(result.register.hashedOnchainIds).toHaveLength(2);
   });
 

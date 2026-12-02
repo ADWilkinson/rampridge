@@ -50,6 +50,8 @@ function toBigInt(value: string | null | undefined): bigint | null {
 
 /** Normalises a fillable row, or returns null for one no ordinary buyer can take. */
 export function openOffer(row: OrderbookTableRow): Candidate | null {
+  // Alipay’s private QR identifier is available only after reservation.
+  if (row.paymentPlatform.toLowerCase() === "alipay") return null;
   if (row.disputeProtectionRequiresStake || row.whitelistEnabled || row.isPrivate) return null;
   if (row.allowedGroupIds.length > 0) return null;
   const rate = toBigInt(row.takerConversionRate) ?? toBigInt(row.conversionRate);
@@ -169,9 +171,17 @@ export async function fetchAllCurrencies(
   fetchTable: TableFetcher,
   currencies: readonly string[] = MARKET_CURRENCIES,
 ): Promise<CurrencyResult[]> {
-  const settled = await Promise.allSettled(currencies.map((currency) => fetchTable(currency)));
-  return settled.map((result, i) => {
-    const currency = currencies[i]!;
-    return result.status === "fulfilled" ? { currency, rows: result.value.rows } : { currency, error: result.reason };
-  });
+  return Promise.all(currencies.map(async (currency): Promise<CurrencyResult> => {
+    try {
+      const { rows, pagination } = await fetchTable(currency);
+      // The SDK can silently drop unrecognised rows while retaining Curator's
+      // count. An incompatible first page must not masquerade as an empty book.
+      if (rows.length === 0 && pagination.total > pagination.offset) {
+        throw new Error("Peer returned offers the SDK could not read");
+      }
+      return { currency, rows };
+    } catch (error) {
+      return { currency, error };
+    }
+  }));
 }

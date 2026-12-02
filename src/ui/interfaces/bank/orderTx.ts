@@ -24,7 +24,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
-import type { CashClient } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import type { Address, Hex, PublicClient, TransactionReceipt } from "viem";
 import {
   ABANDON_AFTER_MS,

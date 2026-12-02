@@ -31,7 +31,7 @@ export function useBuyOrderEvents(store?: StoreApi<BuyFlowStore>): void {
     // Mounted by the shell for the whole session, so every error's origin is seen (origin.ts).
     watchErrorOrigin(api);
     const onCompleted = (state: BuyFlowState) => {
-      if (state.step === "completed" && state.completion) celebrateOnce(state.completion, gameRef.current, practice);
+      if (state.step === "completed" && state.order?.status === "fulfilled" && state.completion) celebrateOnce(state.completion, gameRef.current, practice);
     };
     onCompleted(api.getState());
     return api.subscribe((state, prev) => {

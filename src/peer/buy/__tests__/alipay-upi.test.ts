@@ -135,8 +135,8 @@ describe("catalogue", () => {
     expect(BUY_PLATFORMS.upi.buyNotice).toMatch(/standard UPI in the Amazon Pay app, not UPI Lite and not a merchant payment/);
     expect(BUY_PLATFORMS.upi.buyNotice).toMatch(/same amazon\.in account/);
     expect(BUY_PLATFORMS.alipay.buyNotice).toMatch(/Alipay app/);
-    expect(BUY_PLATFORMS.venmo.noOffersNote).toBe("Every Venmo seller on Peer only sells to Peer Pay members right now.");
-    expect(BUY_PLATFORMS.paypal.noOffersNote).toBe("Every PayPal seller on Peer only sells to Peer Pay members right now.");
+    expect(BUY_PLATFORMS.venmo.noOffersNote).toBe("No eligible Venmo offer is available for this amount.");
+    expect(BUY_PLATFORMS.paypal.noOffersNote).toBe("No eligible PayPal offer is available for this amount.");
     const noted = BUY_PLATFORM_IDS.filter((id) => BUY_PLATFORMS[id].noOffersNote);
     expect(noted).toEqual(["venmo", "paypal"]);
   });

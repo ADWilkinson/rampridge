@@ -9,8 +9,8 @@ import { ShareButton } from "../shared/ShareButton";
 import { useBuy, useBuyDeps } from "./deps";
 import { useBuyOrderEvents } from "./events";
 import { useEnterKey, useWindowFocus } from "./hooks";
-import { addExtensionLabel, extensionsPage, paidClaimed, paymentRowAmount, paymentRowDate, peerAuthVersionText, rowMatchesOrder, verifySite } from "./model";
-import { BuyErrorPanel, FeeWaivedNote, HelpLine, LoginButton, VERIFY_ON_COMPUTER_TEXT, Waiting, usdcItem } from "./parts";
+import { addExtensionLabel, expectedUsdcText, extensionsPage, paidClaimed, paymentRowAmount, paymentRowDate, peerAuthVersionText, rowMatchesOrder, verifySite } from "./model";
+import { BuyErrorPanel, PendingPayout, FeeWaivedNote, HelpLine, LoginButton, VERIFY_ON_COMPUTER_TEXT, Waiting, usdcItem } from "./parts";
 import { PracticeNote, usePractice } from "./practiceContext";
 
 /**
@@ -26,7 +26,7 @@ export function VerifyInterface() {
   const practice = usePractice();
   // Peer web titles its prove step by what it needs first: "Install PeerAuth Extension", "Update Extension".
   const prompt = buy.step === "verifying" && buy.order?.status === "active" ? buy.verifying : null;
-  const title = prompt === "needsInstall" ? "Install the Peer extension" : prompt === "needsUpdate" ? "Update the Peer extension" : "Verify payment";
+  const title = buy.order?.status === "payoutPending" || buy.step === "payoutPending" ? "Payout status" : prompt === "needsInstall" ? "Install the Peer extension" : prompt === "needsUpdate" ? "Update the Peer extension" : "Verify payment";
   const tall = prompt === "needsInstall" || prompt === "needsUpdate";
   return (
     <Window
@@ -85,6 +85,7 @@ function VerifyBody({ buy }: { buy: BuyFlowStore }) {
       </Panel>
     );
   }
+  if (order.status === "payoutPending" || buy.step === "payoutPending") return <PendingPayout buy={buy} order={order} />;
   if (buy.step === "completed" || order.status === "fulfilled") return <Completed buy={buy} order={order} />;
   if (buy.step === "cancelled" || order.status === "cancelled") {
     return (
@@ -293,7 +294,7 @@ function OrderLine({ order }: { order: BuyOrder }) {
       <span className="rs-c-orange">Offer: </span>
       <span className="rs-c-white">
         {formatFiat(order.fiatToSend, order.currency)}
-        {order.payeeHandle ? ` to ${platform.formatPayee(order.payeeHandle)}` : ""} on {platform.name}, for {formatUsdc(order.usdcExpected)} USDC
+        {order.payeeHandle ? ` to ${platform.formatPayee(order.payeeHandle)}` : ""} on {platform.name}, for {expectedUsdcText(order)}
       </span>
       {expired ? <span className="rs-c-stone-red"> (expired)</span> : null}
     </p>

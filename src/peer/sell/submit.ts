@@ -2,8 +2,8 @@
  * Creates a sell order (a Peer Cash deposit) through the unsigned path so it
  * works with smart wallets: prepare() (with Peer's single-order intent range
  * for Alipay) -> sendCalls([approve, createDeposit])
- * as one batched user operation where supported -> finalizePreparedCashout()
- * -> one Peer Pay access-policy call per restricted payment method.
+ * as one batched user operation where supported -> finalizePrepared().
+ * Historical merchant policies are read only during recovery.
  *
  * Duplicate protection: a pending record is persisted before the deposit batch
  * is sent and kept until the order is fully listed (or has closed). While it
@@ -13,16 +13,10 @@
  * still land (see `safeToAbandon`).
  */
 
+import { isSellerError as isCashError, type SellerClient as CashClient, type PrepareResult } from "@/peer/sell/sdk";
+import { type SellOrder as CashOrder, type SellOrderState as CashOrderState, type PreparedTransaction } from "@zkp2p/sdk";
 import {
-  isCashError,
-  type CashClient,
-  type CashOrder,
-  type CashOrderState,
-  type PrepareResult,
-  type PreparedTransaction,
-} from "@zkp2p/cash";
-import {
-  decodeFunctionData,
+
   parseAbi,
   parseEventLogs,
   type Address,
@@ -31,6 +25,7 @@ import {
   type PublicClient,
   type TransactionReceipt,
 } from "viem";
+import { canListSellPlatform } from "./platformPolicy";
 import { CHAIN_ID } from "@/config";
 import type { TxSender, WalletCall } from "@/wallet/types";
 import { readGasBalance, readUsdcBalance } from "./balance";
@@ -49,7 +44,7 @@ import { getSellSdkClient, prepareSpreadSell, type SellSdkClient } from "./sprea
 
 export type SellCashClient = Pick<
   CashClient,
-  "prepare" | "finalizePreparedCashout" | "prepareAccessPolicy" | "orders" | "order"
+  "prepare" | "finalizePrepared" | "orders" | "order"
 >;
 
 export type SellPublicClient = Pick<
@@ -108,14 +103,8 @@ const USER_OPERATION_EVENT = parseAbi([
   "event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)",
 ]);
 
-/**
- * The Peer Pay policy call `prepareAccessPolicy` encodes, and the reads that
- * show whether it already took effect. `configureDeposit` is idempotent for a
- * group that is already allowed, so a re-send is safe on-chain but costs a
- * wallet prompt and gas; reading first avoids it.
- */
+/** Read-only O3 policy interface for merchant restrictions on saved historical orders. */
 const WHITELIST_POLICY_ABI = parseAbi([
-  "function configureDeposit(address _escrow, uint256 _depositId, bytes32 _paymentMethod, bool _enabled, bytes32[] _groupIds, address[] _takers)",
   "function enabled(address, uint256, bytes32) view returns (bool)",
   "function getAllowedGroups(address _escrow, uint256 _depositId, bytes32 _paymentMethod) view returns (bytes32[])",
 ]);
@@ -216,27 +205,29 @@ async function readOrder(client: SellCashClient, depositId: string): Promise<Cas
 }
 
 /** True when the chain already shows the policy `tx` would configure; null when it cannot tell. */
-async function policyConfigured(publicClient: SellPublicClient, tx: PreparedTransaction): Promise<boolean | null> {
+async function policyConfigured(publicClient: SellPublicClient, composite: string, paymentMethod: Hex): Promise<boolean | null> {
   try {
-    const call = decodeFunctionData({ abi: WHITELIST_POLICY_ABI, data: tx.data });
-    if (call.functionName !== "configureDeposit") return null;
-    const [escrow, depositId, paymentMethod, , groupIds] = call.args;
+    const [rawEscrow, rawId, extra] = composite.split("_");
+    if (!rawEscrow || !/^0x[0-9a-f]{40}$/i.test(rawEscrow) || !rawId || !/^\d+$/.test(rawId) || extra !== undefined) return null;
+    const escrow = rawEscrow as Address, depositId = BigInt(rawId);
+    const group = "0x174b8a29536721a3eae290bfd55651b85a53fc334b971d993fa93ed8dde15e48";
+    const address = "0x389Cd9bA91FfFcd83d267B241E975541892759Ce";
     const [enabled, allowed] = await Promise.all([
       publicClient.readContract({
-        address: tx.to,
+        address,
         abi: WHITELIST_POLICY_ABI,
         functionName: "enabled",
         args: [escrow, depositId, paymentMethod],
       }),
       publicClient.readContract({
-        address: tx.to,
+        address,
         abi: WHITELIST_POLICY_ABI,
         functionName: "getAllowedGroups",
         args: [escrow, depositId, paymentMethod],
       }),
     ]);
     const have = new Set(allowed.map((group) => group.toLowerCase()));
-    return enabled === true && groupIds.every((group) => have.has(group.toLowerCase()));
+    return enabled === true && have.has(group);
   } catch {
     return null;
   }
@@ -250,8 +241,8 @@ function withoutKey(map: Record<string, Hex> | undefined, key: string): Record<s
 /**
  * Marks remaining policies that already took effect so they are never sent
  * again: a submitted policy transaction that has since confirmed, or a policy
- * the chain shows configured. A submitted one that reverted is forgotten so
- * it is sent again; one still unconfirmed is kept and re-checked next time.
+ * the chain shows configured. Reverted receipts are cleared. A transaction
+ * still unconfirmed is kept and rechecked without sending a replacement.
  */
 async function settlePolicies(deps: SellDeps, record: PendingSellRecord): Promise<PendingSellRecord> {
   const { publicClient } = deps;
@@ -276,13 +267,7 @@ async function settlePolicies(deps: SellDeps, record: PendingSellRecord): Promis
         next = { ...next, pendingPolicyTxHashes };
       }
     }
-    let tx: PreparedTransaction;
-    try {
-      tx = deps.client.prepareAccessPolicy(depositId, method);
-    } catch {
-      continue;
-    }
-    if ((await policyConfigured(publicClient, tx)) === true) {
+    if ((await policyConfigured(publicClient, depositId, method)) === true) {
       next = {
         ...next,
         pendingPolicyTxHashes: withoutKey(next.pendingPolicyTxHashes, method),
@@ -344,71 +329,12 @@ class StepTracker {
   }
 }
 
-/** Maps a failed policy send, keeping any hash the wallet reported so the next try inspects it first. */
-function policyFailure(err: unknown, depositId: string, paymentMethod: Hex): SellFlowError {
-  if (isCashError(err)) {
-    const mapped = toSellFlowError(err, { stage: "policy", depositId, paymentMethod });
-    if (mapped.code === "ACCESS_POLICY_CONFIGURATION_FAILED") return mapped;
-  }
-  const failure = classifySendFailure(err);
-  const hash = failure.kind === "unknown" || failure.kind === "reverted" ? failure.hash : null;
-  return sellError("ACCESS_POLICY_CONFIGURATION_FAILED", {
-    depositId,
-    paymentMethod,
-    cause: err,
-    ...(hash ? { transactionHash: hash } : {}),
-    ...(failure.kind === "unknown" && hash
-      ? { message: "Your order is live, but its buyer restriction hasn't confirmed yet." }
-      : {}),
-  });
-}
-
-/**
- * Attaches every remaining Peer Pay policy, one call per payment method so each
- * confirmation is recorded on its own. A failure leaves the record in place
- * for `retryAccessPolicy`; the deposit itself is never recreated. A policy the
- * wallet submitted without a confirmation is remembered, so the retry checks
- * that transaction before sending another.
- */
-async function completeAccessPolicies(
-  deps: SellDeps,
-  store: PendingSellStore,
-  initial: PendingSellRecord,
-  tracker: StepTracker,
-): Promise<ListedSell> {
-  let record = initial;
-  const depositId = record.depositId;
-  if (!depositId) throw sellError("SUBMISSION_UNKNOWN");
+/** Retired merchant enrollment can only be reconciled or unwound. Never issue a new policy write. */
+function completeAccessPolicies(store: PendingSellStore, record: PendingSellRecord, tracker: StepTracker): ListedSell {
   const remaining = remainingPolicies(record);
-  if (remaining.length) tracker.set({ accessPolicy: "active" });
-  for (const paymentMethod of remaining) {
-    let receipt: TransactionReceipt;
-    try {
-      const tx = deps.client.prepareAccessPolicy(depositId, paymentMethod);
-      receipt = await deps.sender.sendCalls([toWalletCall(tx)], { label: "Restrict buyers to Peer Pay" });
-    } catch (err) {
-      tracker.failActive();
-      const failure = classifySendFailure(err);
-      if (failure.kind === "unknown" && failure.hash) {
-        record = { ...record, pendingPolicyTxHashes: { ...record.pendingPolicyTxHashes, [paymentMethod]: failure.hash } };
-        writeQuietly(store, record);
-      }
-      throw policyFailure(err, depositId, paymentMethod);
-    }
-    if (receipt.status !== "success") {
-      tracker.failActive();
-      throw sellError("ACCESS_POLICY_CONFIGURATION_FAILED", {
-        depositId,
-        paymentMethod,
-        transactionHash: receipt.transactionHash,
-      });
-    }
-    record = {
-      ...record,
-      policyTxHashes: { ...record.policyTxHashes, [paymentMethod]: receipt.transactionHash },
-      pendingPolicyTxHashes: withoutKey(record.pendingPolicyTxHashes, paymentMethod),
-    };
-    writeQuietly(store, record);
+  if (remaining.length) {
+    tracker.set({ accessPolicy: "failed" });
+    throw sellError("ACCESS_POLICY_CONFIGURATION_FAILED", { depositId: record.depositId, paymentMethod: remaining[0] });
   }
   tracker.set({ accessPolicy: record.accessPolicyPaymentMethods.length ? "done" : "skipped" });
   store.clear(record.owner);
@@ -429,6 +355,7 @@ export async function submitSell(deps: SellDeps, input: SubmitSellInput, onSteps
   if (inFlight.has(owner) || store.read(owner)) throw sellError("PENDING_SUBMISSION_EXISTS");
   inFlight.add(owner);
   try {
+    if (input.legs.some(leg => !canListSellPlatform(leg.platform))) throw sellError("RETIRED_MERCHANT_PLATFORM");
     await preflight(deps, input.amount);
 
     let plan: PrepareResult;
@@ -439,7 +366,7 @@ export async function submitSell(deps: SellDeps, input: SubmitSellInput, onSteps
       plan =
         spreadBps === 0
           ? await client.prepare({ amount: input.amount, receive: toReceive(input.legs), ...(range ? { intentAmountRange: range } : {}) })
-          : await prepareSpreadSell(deps.sdk ?? getSellSdkClient(), {
+          : await prepareSpreadSell(deps.sdk ?? getSellSdkClient(sender.getAuthorizationToken), {
               amount: input.amount,
               legs: input.legs,
               spreadBps,
@@ -449,6 +376,7 @@ export async function submitSell(deps: SellDeps, input: SubmitSellInput, onSteps
       throw toSellFlowError(err, { stage: "prepare" });
     }
     assertPlan(plan);
+    if (plan.accessPolicyPaymentMethods.length) throw sellError("RETIRED_MERCHANT_PLATFORM");
     tracker.set({ accessPolicy: plan.accessPolicyPaymentMethods.length ? "pending" : "skipped" });
 
     // Both are read before anything is sent: recovery compares the chain against them.
@@ -492,7 +420,7 @@ export async function submitSell(deps: SellDeps, input: SubmitSellInput, onSteps
 
     let depositId: string;
     try {
-      depositId = client.finalizePreparedCashout({
+      depositId = client.finalizePrepared({
         transactionHash: receipt.transactionHash,
         status: receipt.status,
         logs: receipt.logs,
@@ -521,7 +449,7 @@ export async function submitSell(deps: SellDeps, input: SubmitSellInput, onSteps
     };
     writeQuietly(store, deposited);
     rememberLastSellDeposit(owner, { depositId, txHash: receipt.transactionHash, at: now() }, deps.storage);
-    return await completeAccessPolicies(deps, store, deposited, tracker);
+    return await completeAccessPolicies(store, deposited, tracker);
   } finally {
     inFlight.delete(owner);
   }
@@ -583,7 +511,7 @@ export async function retryAccessPolicy(
     }
     const settled = await settlePolicies(deps, record);
     if (settled !== record) writeQuietly(store, settled);
-    return await completeAccessPolicies(deps, store, settled, new StepTracker(onSteps, stepsForRecord(settled)));
+    return await completeAccessPolicies(store, settled, new StepTracker(onSteps, stepsForRecord(settled)));
   } finally {
     inFlight.delete(owner);
   }
@@ -765,7 +693,7 @@ export async function reconcilePendingSell(deps: SellDeps): Promise<ReconcileRes
         return { status: "none" };
       }
       try {
-        const resolved = deps.client.finalizePreparedCashout({
+        const resolved = deps.client.finalizePrepared({
           transactionHash: receipt.transactionHash,
           status: receipt.status,
           logs: receipt.logs,

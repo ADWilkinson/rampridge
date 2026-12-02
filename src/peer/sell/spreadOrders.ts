@@ -1,38 +1,14 @@
 /**
- * Order reads and order changes (withdraw, top-up) for spread deposits.
- *
- * Peer Cash 0.7.2 only treats a deposit as one of its orders when every
- * payout follows an oracle at zero spread (or is an attributed Alipay CNY /
- * UPI INR fixed payout). A RampRidge order with a seller spread (`spread.ts`)
- * fails that test, so `orders()` would hide it and `order()`, `watch()`,
- * `prepareWithdraw()` and `prepareTopUp()` would refuse it with
- * ORDER_NOT_FOUND.
- *
- * `withSpreadOrders` wraps the Peer Cash client so these also read the same
- * indexer rows with the same derivation (`derivePayouts`, `deriveCashOrder`)
- * and build the same unsigned calls (attributed exactly like Peer Cash) for a
- * deposit whose payouts are all oracle priced with a spread. Zero-spread
- * orders keep going through Peer Cash itself; only what it refuses falls back
- * to this path.
+ * The native seller client recognizes zero-spread sales and attributed
+ * discounts within its supported premium range. RampRidge also supports
+ * above-market spreads and historical orders. For those, reconstruct the
+ * order from the same public indexer and prepare attributed calls against
+ * the deposit's own escrow.
  */
-
-import {
-  BASE_USDC_ADDRESS,
-  CASH_ORDER_STATUSES,
-  MIN_CASHOUT_AMOUNT,
-  deriveCashOrder,
-  derivePayouts,
-  errors,
-  isCashError,
-  isFillLive,
-  parseCompositeDepositId,
-  type CashClient,
-  type CashOrder,
-  type CashPayoutInfo,
-  type CashPreparedStep,
-  type DeriveCashOrderOptions,
-  type PreparedTransaction,
-} from "@zkp2p/cash";
+import { isFillLive } from "./fill";
+import { BASE_USDC_ADDRESS, CASH_ORDER_STATUSES, deriveCashOrder, derivePayouts, errors, parseCompositeDepositId, type DeriveCashOrderOptions } from "@zkp2p/cash";
+import { MIN_SELL_AMOUNT as MIN_CASHOUT_AMOUNT, type SellOrder as CashOrder, type SellPayoutInfo as CashPayoutInfo, type SellPreparedStep as CashPreparedStep, type PreparedTransaction } from "@zkp2p/sdk";
+import { isSellerError as isCashError, type SellerClient as CashClient } from "@/peer/sell/sdk";
 import {
   appendAttributionToCalldata,
   createCompositeDepositId,
@@ -179,7 +155,19 @@ export async function readSpreadOrder(sdk: Pick<OrderSdk, "indexer">, depositId:
   if (!deposit) return null;
   const payouts = spreadPayouts(deposit);
   if (!payouts) return null;
-  return deriveCashOrder(compositeId, deposit.intents ?? [], { ...depositOrderOptions(deposit), payouts });
+  const intents: unknown[] = deposit.intents ?? [];
+  // SDK 0.17 omits its indexer schema declaration. Validate the fields used by the
+  // older pure spread-order decoder before passing the public indexer response through.
+  type HistoricalIntent = Parameters<typeof deriveCashOrder>[1][number];
+  function compatible(intent: unknown): intent is HistoricalIntent {
+    if (!intent || typeof intent !== "object") return false;
+    const fields = intent as Record<string, unknown>;
+    return typeof fields.owner === "string" && typeof fields.intentHash === "string" &&
+      typeof fields.amount === "string" && /^\d+$/.test(fields.amount) &&
+      CASH_ORDER_STATUSES.some(status => status === fields.status);
+  }
+  if (!intents.every(compatible)) throw errors.indexerUnavailable("order", new Error("Unexpected intent data"));
+  return deriveCashOrder(compositeId, intents, { ...depositOrderOptions(deposit), payouts });
 }
 
 async function requireOrder(sdk: Pick<OrderSdk, "indexer">, depositId: string): Promise<CashOrder> {

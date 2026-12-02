@@ -247,8 +247,17 @@ export function productionHealthProbes(): HealthProbes {
     db: getDb,
     async curator(signal) {
       const body = await fetchJson(curatorProbeUrl(), { signal, headers: { Accept: "application/json" } });
-      const object = body as { success?: unknown; responseObject?: { rows?: unknown } } | null;
-      if (!object || object.success === false || !Array.isArray(object.responseObject?.rows)) throw new ProbeResponseError();
+      const book = body as { success?: unknown; responseObject?: { rows?: unknown; pagination?: { total?: unknown } } } | null;
+      const rows = book?.responseObject?.rows;
+      const total = book?.responseObject?.pagination?.total;
+      if (book?.success !== true || !Array.isArray(rows) || typeof total !== "number" || (total > 0 && rows.length === 0)) {
+        throw new ProbeResponseError();
+      }
+      // Check the policy fields the bank needs even if the first offer is restricted.
+      for (const row of rows) {
+        if (typeof row?.disputeProtectionRequiresStake !== "boolean" || typeof row?.whitelistEnabled !== "boolean"
+          || typeof row?.isPrivate !== "boolean" || !Array.isArray(row?.allowedGroupIds)) throw new ProbeResponseError();
+      }
     },
     async baseHead(signal) {
       const body = await fetchJson(baseRpcUrl(), {

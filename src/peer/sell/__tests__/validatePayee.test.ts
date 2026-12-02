@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RECOMMENDED_MIN_CASHOUT_AMOUNT } from "@zkp2p/cash";
-import { APIError } from "@zkp2p/sdk";
+import { RECOMMENDED_MIN_SELL_AMOUNT as RECOMMENDED_MIN_CASHOUT_AMOUNT } from "@zkp2p/sdk";
+import { APIError, PeerError } from "@zkp2p/sdk";
 import { checkPayee } from "../validatePayee";
 import { cashError, hash, mockCashClient, plan } from "./helpers";
 
@@ -24,6 +24,13 @@ describe("checkPayee", () => {
     });
   });
 
+  it("asks for a corrected handle when the platform reports it does not exist", async () => {
+    const client = mockCashClient();
+    client.prepare.mockRejectedValue(new PeerError({ code: "PAYEE_NOT_FOUND", message: "unresolved", retryable: false, remediation: "check handle" }));
+    const result = await checkPayee(client, { platform: "cashapp", currencies: ["USD"], payee: "$ghost", requiresIdentityAttestation: false });
+    expect(result).toMatchObject({ kind: "notFound", registration: null });
+  });
+
   it("confirms a handle only where Peer proves the account exists", async () => {
     const client = mockCashClient();
     client.prepare.mockResolvedValue(plan());
@@ -32,7 +39,7 @@ describe("checkPayee", () => {
 
     // Live-validated: the curator looked the account up.
     for (const [platform, currency, payee] of [
-      ["venmo", "USD", "zezima"],
+      ["wise", "EUR", "zezimaw"],
       ["cashapp", "USD", "$zezima"],
       ["revolut", "GBP", "zezima1abc"],
       ["monzo", "GBP", "zezima"],
@@ -40,8 +47,6 @@ describe("checkPayee", () => {
       expect(await check(platform, currency, payee)).toMatchObject({ kind: "valid", confirmed: true });
     }
     // Identity-attested: only an attested account registers.
-    expect(await check("wise", "EUR", "zezimaw", true)).toMatchObject({ kind: "valid", confirmed: true });
-    expect(await check("paypal", "USD", "zezima", true)).toMatchObject({ kind: "valid", confirmed: true });
     expect(await check("alipay", "CNY", "zezima@example.com", true)).toMatchObject({ kind: "valid", confirmed: true });
     // Accepted as typed: a typo that belongs to someone else would pass.
     expect(await check("zelle", "USD", "zezima@example.com")).toMatchObject({ kind: "valid", confirmed: false });

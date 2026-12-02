@@ -184,6 +184,20 @@ describe("production probes", () => {
     vi.unstubAllEnvs();
   });
 
+  it("distinguishes an empty currency from incompatible offer data", async () => {
+    const fetchBook = (rows: unknown[], total: number) => vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ success: true, responseObject: { rows, pagination: { total } } })));
+    const probe = () => productionHealthProbes().curator(new AbortController().signal);
+    fetchBook([], 0);
+    await expect(probe()).resolves.toBeUndefined();
+    fetchBook([], 10);
+    await expect(probe()).rejects.toThrow("Unexpected response");
+    fetchBook([{ whitelistEnabled: false, isPrivate: false, allowedGroupIds: [] }], 1);
+    await expect(probe()).rejects.toThrow("Unexpected response");
+    fetchBook([{ disputeProtectionRequiresStake: true, whitelistEnabled: false, isPrivate: false, allowedGroupIds: [] }], 1);
+    await expect(probe()).resolves.toBeUndefined();
+  });
+
   it("refuses a Curator answer without rows", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: false })));
     await expect(productionHealthProbes().curator(new AbortController().signal)).rejects.toThrow("Unexpected response");

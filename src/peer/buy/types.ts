@@ -13,6 +13,7 @@ export type BuyStep =
   | "awaitingPayment"
   | "verifying"
   | "selectPayment"
+  | "payoutPending"
   | "fulfilling"
   | "completed"
   | "cancelled"
@@ -27,7 +28,15 @@ export type VerifyingState =
   | "unsupportedBrowser"
   | "capturing";
 
-export type OrderStatus = "active" | "fulfilled" | "cancelled";
+export interface PendingPayout {
+  state: "checking" | "held" | "claimable" | "resolved";
+  amount: string | null;
+  maturesAt: number | null;
+  vault: Address | null;
+  txHash: Hex | null;
+}
+
+export type OrderStatus = "active" | "payoutPending" | "fulfilled" | "cancelled";
 
 /**
  * A signalled buy order. Persisted per wallet so a refresh never loses it.
@@ -46,6 +55,8 @@ export interface BuyOrder {
   usdcGross: bigint;
   /** USDC the buyer receives after fees. */
   usdcExpected: bigint;
+  /** Chain-only O4 recovery lacks the fee-inclusive net until an authoritative quote, index or receipt is available. */
+  netUnknown?: boolean;
   /** Fiat per USDC the intent was signalled at. */
   rate: bigint;
   /** Exact fiat to send: intent amount x rate, rounded up to the currency's cents. */
@@ -72,6 +83,7 @@ export interface BuyOrder {
   /** Payment note for platforms that need one (Venmo). */
   memo: string | null;
   status: OrderStatus;
+  payout?: PendingPayout;
   /**
    * The fees the confirmed quote priced in (USDC base units, scaled to the
    * signalled amount). Null when the order was rebuilt from the chain with no
@@ -87,6 +99,7 @@ export interface BuyOrder {
 }
 
 export type BuyErrorCode =
+  | "identity_required"
   | "not_connected"
   | "invalid_amount"
   | "amount_too_low"
@@ -238,6 +251,8 @@ export interface BuyFlowActions {
   choosePayment(index: number): Promise<void>;
   cancelOrder(): Promise<void>;
   recover(): Promise<void>;
+  /** Retry the authenticated payment-details lookup for the active wallet and order. */
+  retryPaymentDetails(): Promise<void>;
   retry(): Promise<void>;
   back(): void;
   dismissNotice(): void;

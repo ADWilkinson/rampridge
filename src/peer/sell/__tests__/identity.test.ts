@@ -68,7 +68,7 @@ describe("registerPayeeWithPeerExtension", () => {
     const run = registerPayeeWithPeerExtension({
       platform: "wise",
       offchainId: "zezimaw",
-      callerAddress: OWNER,
+      getAuthorizationToken: async () => "test-owner-token", callerAddress: OWNER,
       extension: fake.extension,
       services: svc,
       onPhase: (p) => phases.push(p),
@@ -103,7 +103,7 @@ describe("registerPayeeWithPeerExtension", () => {
     );
     expect(svc.registerPayee).toHaveBeenCalledWith(
       { processorName: "wise", offchainId: "zezimaw", metadata: { identityAttestation: { signature: "0xsig" } } },
-      PEER_API_URL,
+      PEER_API_URL, undefined, "test-owner-token",
     );
     expect(phases).toEqual(["checkingExtension", "connecting", "awaitingCapture", "attesting", "registering", "registered"]);
     expect(fake.subscribed()).toBe(false);
@@ -124,7 +124,7 @@ describe("registerPayeeWithPeerExtension", () => {
     const bundle = { platform: "cashapp" } as never;
     fake.emit({ platform: "cashapp", captureAttemptId: fake.params()!.captureAttemptId, sarCredentialCapture: { credentialBundle: bundle, offchainId: "zezima" } });
     await expect(run).resolves.toEqual({ platform: "cashapp", offchainId: "zezima" });
-    expect(svc.uploadSellerCredential).toHaveBeenCalledWith({ platform: "cashapp", offchainId: "zezima", bundle }, PEER_API_URL);
+    expect(svc.uploadSellerCredential).toHaveBeenCalledWith({ platform: "cashapp", offchainId: "zezima", bundle }, PEER_API_URL, undefined, undefined);
 
     const mismatch = registerPayeeWithPeerExtension({ platform: "cashapp", offchainId: "zezima", callerAddress: OWNER, extension: fake.extension, services: svc });
     await vi.waitFor(() => expect(fake.subscribed()).toBe(true));

@@ -52,7 +52,7 @@ export function HelpLink({
 }
 
 /** The order fields a support request needs. */
-export type OrderDetailsInput = Pick<BuyOrder, "intentHash" | "fiatToSendText" | "currency" | "platform" | "usdcExpected" | "signaledAt">;
+export type OrderDetailsInput = Pick<BuyOrder, "intentHash" | "fiatToSendText" | "currency" | "platform" | "usdcExpected" | "netUnknown" | "signaledAt">;
 
 /** 6-decimal USDC base units as "124.75" (cents kept, trailing zeros past them trimmed). */
 function usdcText(units: bigint): string {
@@ -85,7 +85,7 @@ export function orderDetailsText(order: OrderDetailsInput, platformName?: string
     "RampRidge buy order",
     `Intent: ${order.intentHash}`,
     `Payment: ${order.fiatToSendText} ${order.currency} on ${platformName || platformFallback(order.platform)}`,
-    `USDC expected: ${usdcText(order.usdcExpected)}`,
+    `USDC expected: ${order.netUnknown ? "net amount pending" : usdcText(order.usdcExpected)}`,
     `Placed: ${utcText(order.signaledAt)}`,
   ].join("\n");
 }

@@ -2,7 +2,7 @@
  * Network guard for the fork e2e page, installed before any app module loads:
  *
  * - Attestation requests (https://attestation-service.zkp2p.xyz, its staging
- *   host, and the SDK's Railway fallback proxy) are rewritten to the dev
+ *   host and the SDK fallback proxies) are rewritten to the dev
  *   server's mock service at /__e2e/attest. The real service is never called.
  * - JSON-RPC to anything except the local anvil fork is refused, so no read
  *   or write can reach Base mainnet (the app's public client falls back to
@@ -11,17 +11,13 @@
  *   /v3/sign and payee lookups are the real production API.
  */
 
+import { forkAttestationPath } from "../../tests/fork/helpers/attestation-path";
+
 export interface GuardLog {
   attestation: Array<{ from: string; to: string; status?: number }>;
   blocked: string[];
   curator: Array<{ method: string; path: string; status?: number }>;
 }
-
-const ATTESTATION_ORIGINS = [
-  "https://attestation-service.zkp2p.xyz",
-  "https://attestation-service-staging.zkp2p.xyz",
-  "https://attestation-service-proxy.up.railway.app",
-];
 
 function urlOf(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
@@ -43,9 +39,9 @@ export function installNetworkGuard(forkRpcUrl: string): GuardLog {
       return realFetch(input, init);
     }
 
-    const attest = ATTESTATION_ORIGINS.find((origin) => url.origin === origin);
-    if (attest) {
-      const to = `/__e2e/attest${url.pathname}${url.search}`;
+    const attestationPath = forkAttestationPath(url);
+    if (attestationPath !== null) {
+      const to = `/__e2e/attest${attestationPath}${url.search}`;
       const entry: GuardLog["attestation"][number] = { from: url.href, to };
       log.attestation.push(entry);
       const body = init?.body ?? (input instanceof Request ? await input.clone().text() : undefined);

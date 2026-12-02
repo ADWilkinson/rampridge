@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import type { CashClient, CashFillStats, CurrencyType } from "@zkp2p/cash";
+import { type SellerClient as CashClient } from "@/peer/sell/sdk";
+import { type SellFillStats as CashFillStats, type CurrencyType } from "@zkp2p/sdk";
 import {
   estimateReceive,
   etaFromFillStats,

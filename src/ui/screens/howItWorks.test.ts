@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { BUY_REFERRER_FEE } from "@/config";
 import { BUY_STEP_TEXT } from "@/ui/interfaces/info/steps";
 import { HOW_IT_WORKS_STEPS } from "./howItWorksText";
 
@@ -14,9 +13,8 @@ describe("title screen How it works", () => {
     expect(text).toMatch(/within 6 hours/);
   });
 
-  it("names Peer's fee and RampRidge's fee at the rate the buy flow charges", () => {
-    expect(text).toContain("Peer's fee and RampRidge's 0.5% fee come out of the USDC you receive; every confirm screen lists them.");
-    expect(BUY_STEP_TEXT.map((s) => s.body).join(" ")).toContain("Peer's fee and RampRidge's 0.5% fee come out of the USDC you receive");
-    expect(BUY_REFERRER_FEE.feeBps / 100).toBe(0.5);
+  it("explains where buyers see the quote’s fees and net amount", () => {
+    expect(text).toContain("Before you reserve an offer, the Exchange shows its fees and the USDC you’ll receive.");
+    expect(BUY_STEP_TEXT.map((s) => s.body).join(" ")).toContain("Before you reserve an offer, the Exchange shows its fees and the USDC you’ll receive.");
   });
 });

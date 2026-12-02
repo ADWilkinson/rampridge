@@ -135,7 +135,7 @@ export async function loadHarness(page: Page, url: string): Promise<void> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Exchange -> Buy -> Revolut, amount set with the pad -> Confirm -> best quote shown. */
+/** Exchange -> Buy -> Revolut, amount set with the pad -> Find offers -> best quote shown. */
 export async function requestQuote(page: Page, rec: Recorder, opts: { decreaseBy10: number }): Promise<StoreSnapshot> {
   await page.waitFor(`document.body.innerText.includes('Grand Exchange')`, 30_000, "Grand Exchange");
   await rec.shot(page, "exchange-slots");
@@ -154,7 +154,7 @@ export async function requestQuote(page: Page, rec: Recorder, opts: { decreaseBy
   for (let i = 0; i < opts.decreaseBy10; i += 1) await page.click("Decrease by 10");
   await page.waitFor(`document.body.innerText.includes('You will receive')`, 60_000, "guide price");
   await rec.shot(page, "buy-offer");
-  await page.click("Confirm", { within: ".rb-setup__confirm" });
+  await page.click("Find offers", { within: ".rb-setup__confirm" });
   await page.waitFor(`document.body.innerText.includes('Confirm offer') || window.__e2e.state().step === 'error'`, 60_000, "quote");
   await rec.shot(page, "quote");
   const snap = await snapshot(page);

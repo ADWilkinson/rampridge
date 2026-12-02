@@ -23,6 +23,7 @@ import { FIAT_DECIMALS, RATE_ONE, parseFiat, parseUsdc, tryParseAmount } from ".
 import {
   BUY_PLATFORMS,
   isBuyPlatformId,
+  ALIPAY_BUY_PAUSED,
   platformsForCurrency,
   type BuyPlatformId,
   type FiatCode,
@@ -37,6 +38,8 @@ export interface BuyQuoteFees {
   /** RampRidge's integrator fee (USDC base units) and its rate, when the quote priced one in. */
   referrer: bigint;
   referrerBps: number | null;
+  /** A Curator-assigned taker referral, with no verified RampRidge attribution. */
+  takerReferral?: bigint;
   total: bigint;
 }
 
@@ -56,7 +59,7 @@ export interface BuyQuote {
   /** Fiat per USDC, 18 decimals, exactly as it will be signalled. */
   rate: bigint;
   /** Seller's payment handle (maker offchainId). */
-  payeeHandle: string;
+  payeeHandle: string | null;
   /** Hashed payee details the intent is signalled against. */
   payeeDetailsHash: Hex;
   /** Seller's wallet (deposit owner), when Curator reports it. */
@@ -178,13 +181,11 @@ function parseExpiry(value: string | undefined): number {
  * quote whose access or dispute-protection policy is missing or malformed
  * never counts as open liquidity.
  */
-function hasCanonicalPolicy(raw: GetQuoteSingleResponse): boolean {
-  const policy = raw as unknown as Record<"disputeProtectionRequiresStake" | "disputeProtectionOptedOut" | "whitelistEnabled" | "allowedGroupIds", unknown>;
+function hasCanonicalPolicy(raw: Pick<GetQuoteSingleResponse, "whitelistEnabled" | "allowedGroupIds" | "disputeProtectionRequiresStake">): boolean {
+  const policy = raw as unknown as Record<"disputeProtectionRequiresStake" | "whitelistEnabled" | "allowedGroupIds", unknown>;
   return (
     typeof policy.whitelistEnabled === "boolean" &&
     typeof policy.disputeProtectionRequiresStake === "boolean" &&
-    typeof policy.disputeProtectionOptedOut === "boolean" &&
-    !(policy.disputeProtectionRequiresStake && policy.disputeProtectionOptedOut) &&
     Array.isArray(policy.allowedGroupIds) &&
     policy.allowedGroupIds.every((id) => typeof id === "string")
   );
@@ -222,7 +223,6 @@ export function normalizeQuote(
   // tokenAmount: signalling that would take the fees a second time from what "You receive" shows.
   const signalAmount = toBigInt(raw.signalIntentAmount) ?? toBigInt(raw.intent?.amount);
   const rate = preferredRate(raw);
-  const payeeHandle = raw.maker?.offchainId ?? raw.payeeData?.offchainId ?? "";
   const payeeDetailsHash = raw.intent?.payeeDetails;
   const escrow = raw.intent?.escrowAddress;
   if (
@@ -233,7 +233,6 @@ export function normalizeQuote(
     rate <= 0n ||
     signalAmount <= 0n ||
     signalAmount < quotedNet ||
-    !payeeHandle ||
     !payeeDetailsHash?.startsWith("0x") ||
     !escrow ||
     !isAddress(escrow, { strict: false })
@@ -244,17 +243,18 @@ export function normalizeQuote(
 
   const service = toBigInt(raw.zkp2pFeeAmount) ?? 0n;
   const manager = managerCut(raw, signalAmount);
-  const referrer = toBigInt(raw.referrerFeeAmount) ?? toBigInt(raw.takerReferralFeeAmount) ?? 0n;
+  // The public quote identifies the fee amount, but neither SDK alias identifies its recipient.
+  const takerReferral = toBigInt(raw.referrerFeeAmount) ?? toBigInt(raw.takerReferralFeeAmount) ?? 0n;
   // Curator's tokenAmount nets out Peer's and the referrer's legs but not a rate
   // manager's fee, which the orchestrator also takes from the release (proven
   // against the deployed contracts, tests/fork). Never show more than arrives.
-  const fromGross = signalAmount - service - referrer - manager;
+  const fromGross = signalAmount - service - takerReferral - manager;
   const usdcAmount = fromGross < quotedNet ? fromGross : quotedNet;
   if (usdcAmount <= 0n) return null;
   // Curator's total, with its manager figure replaced by the cut the escrow takes.
   const quotedTotal = toBigInt(raw.totalFeeAmount);
   const total =
-    quotedTotal === null ? service + manager + referrer : quotedTotal - (toBigInt(raw.managerFeeAmount) ?? 0n) + manager;
+    quotedTotal === null ? service + manager + takerReferral : quotedTotal - (toBigInt(raw.managerFeeAmount) ?? 0n) + manager;
   const depositId = String(raw.intent.depositId);
   const escrowAddress = getAddress(escrow);
   const seller = raw.payeeAddress && isAddress(raw.payeeAddress, { strict: false }) ? getAddress(raw.payeeAddress) : null;
@@ -270,15 +270,17 @@ export function normalizeQuote(
     usdcAmount,
     signalAmount,
     rate,
-    payeeHandle,
+    // Payment instructions are revealed to the payer only after a signal.
+    payeeHandle: null,
     payeeDetailsHash: payeeDetailsHash as Hex,
     seller,
     fees: {
       serviceBps: typeof raw.serviceFeeBps === "number" ? raw.serviceFeeBps : null,
       service,
       manager,
-      referrer,
-      referrerBps: typeof raw.referrerFeeBps === "number" ? raw.referrerFeeBps : referrer > 0n ? BUY_REFERRER_FEE.feeBps : null,
+      referrer: 0n,
+      ...(takerReferral > 0n ? { takerReferral } : {}),
+      referrerBps: null,
       total,
     },
     sellerAutomatedRelease: raw.sellerAutomatedReleaseAvailable === true,
@@ -294,7 +296,8 @@ function byBestForBuyer(a: BuyQuote, b: BuyQuote): number {
 }
 
 function quotePlatforms(currency: FiatCode, fiat: bigint, requested?: readonly BuyPlatformId[]): BuyPlatformId[] {
-  const live = platformsForCurrency(currency).filter((p) => !requested || requested.includes(p.id));
+  if (requested?.length === 1 && requested[0] === "alipay") throw new MarketError("no_platforms", ALIPAY_BUY_PAUSED);
+  const live = platformsForCurrency(currency).filter((p) => p.id !== "alipay" && (!requested || requested.includes(p.id)));
   if (live.length === 0) {
     throw new MarketError("no_platforms", `No payment method takes ${currency} right now.`);
   }
@@ -380,14 +383,14 @@ export async function getBuyQuotes(params: GetBuyQuotesParams): Promise<BuyQuote
   const expiresAt = parseExpiry(body.quoteExpiresAt);
   const quotes = (body.quotes ?? [])
     .map((raw) => normalizeQuote(raw, params.currency, expiresAt))
-    .filter((q): q is BuyQuote => q !== null)
+    .filter((q): q is BuyQuote => q !== null && platforms.includes(q.platform))
     .sort(byBestForBuyer);
 
   const nearby = (list: NonNullable<typeof body.nearbySuggestions>["below"] | undefined): NearbyBuyQuote[] =>
     (list ?? []).flatMap((entry) => {
       const quote = normalizeQuote(entry.quote, params.currency, expiresAt);
       const suggested = toBigInt(entry.suggestedFiatAmount) ?? quote?.fiatAmount ?? null;
-      if (!quote || suggested === null) return [];
+      if (!quote || !platforms.includes(quote.platform) || suggested === null) return [];
       return [{ fiatAmount: suggested, percentDifference: entry.fiatPercentDifference ?? null, quote }];
     });
 
@@ -436,7 +439,7 @@ export async function getBestPricesByPlatform(params: {
   if (fiatAmount <= 0n) throw new MarketError("invalid_amount", "Enter an amount above zero.");
   const client = params.client ?? getReadOnlyPeerClient();
   const recipient = params.recipient ?? READ_ONLY_ACCOUNT;
-  const live = platformsForCurrency(params.currency);
+  const live = platformsForCurrency(params.currency).filter((p) => p.id !== "alipay");
 
   let platformQuotes: GetPlatformQuote[] = [];
   let expiresAt = Date.now() + 60_000;
@@ -494,7 +497,7 @@ export function normalizeOrderbookRow(row: OrderbookTableRow, currency: FiatCode
   const platformId = row.paymentPlatform.toLowerCase();
   if (!isBuyPlatformId(platformId) || !BUY_PLATFORMS[platformId].live) return null;
   if (!BUY_PLATFORMS[platformId].currencies.includes(currency)) return null;
-  if (row.isPrivate || requiresTakerPermission(row)) return null;
+  if (row.isPrivate || !hasCanonicalPolicy(row) || requiresTakerPermission(row)) return null;
   if (row.currency !== currency) return null;
   const rate = toBigInt(row.takerConversionRate) ?? toBigInt(row.conversionRate);
   const available = toBigInt(row.availableTokenAmount);

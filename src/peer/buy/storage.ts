@@ -8,7 +8,7 @@
 import { getAddress, isAddress, isHex, type Address, type Hex } from "viem";
 import type { BuyQuoteFees } from "../market";
 import { isBuyPlatformId, isFiatCode, recipientIdFor } from "../platforms";
-import type { BuyOrder, OrderStatus } from "./types";
+import type { BuyOrder, OrderStatus, PendingPayout } from "./types";
 
 export interface OrderStorage {
   load(owner: Address): BuyOrder | null;
@@ -34,10 +34,11 @@ export function dismissedKey(owner: Address): string {
   return `${DISMISSED_PREFIX}${owner.toLowerCase()}`;
 }
 
-type SerializedFees = Omit<BuyQuoteFees, "service" | "manager" | "referrer" | "total"> & {
+type SerializedFees = Omit<BuyQuoteFees, "service" | "manager" | "referrer" | "takerReferral" | "total"> & {
   service: string;
   manager: string;
   referrer: string;
+  takerReferral?: string;
   total: string;
 };
 
@@ -53,7 +54,9 @@ type Serialized = Omit<BuyOrder, "usdcGross" | "usdcExpected" | "rate" | "fiatTo
 function serializeFees(fees: BuyQuoteFees | null): SerializedFees | null {
   if (!fees) return null;
   return {
-    ...fees,
+    serviceBps: fees.serviceBps,
+    referrerBps: fees.referrerBps,
+    ...(fees.takerReferral !== undefined ? { takerReferral: fees.takerReferral.toString() } : {}),
     service: fees.service.toString(),
     manager: fees.manager.toString(),
     referrer: fees.referrer.toString(),
@@ -92,6 +95,7 @@ function feesField(value: unknown): BuyQuoteFees | null {
   const manager = bigintField(data.manager);
   const referrer = bigintField(data.referrer);
   const total = bigintField(data.total);
+  const takerReferral = data.takerReferral === undefined ? 0n : bigintField(data.takerReferral);
   const serviceBps = bpsField(data.serviceBps);
   const referrerBps = bpsField(data.referrerBps);
   if (
@@ -99,12 +103,13 @@ function feesField(value: unknown): BuyQuoteFees | null {
     manager === null ||
     referrer === null ||
     total === null ||
+    takerReferral === null ||
     serviceBps === undefined ||
     referrerBps === undefined
   ) {
     return null;
   }
-  return { serviceBps, service, manager, referrer, referrerBps, total };
+  return { serviceBps, service, manager, referrer, referrerBps, total, ...(takerReferral ? { takerReferral } : {}) };
 }
 
 function hexField(value: unknown): Hex | null {
@@ -115,7 +120,19 @@ function addressField(value: unknown): Address | null {
   return typeof value === "string" && isAddress(value, { strict: false }) ? getAddress(value) : null;
 }
 
-const STATUSES: readonly OrderStatus[] = ["active", "fulfilled", "cancelled"];
+const STATUSES: readonly OrderStatus[] = ["active", "payoutPending", "fulfilled", "cancelled"];
+
+function payoutField(value: unknown): PendingPayout {
+  const data = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const state = data.state;
+  return {
+    state: state === "held" || state === "claimable" || state === "resolved" ? state : "checking",
+    amount: bigintField(data.amount)?.toString() ?? null,
+    maturesAt: typeof data.maturesAt === "number" && Number.isSafeInteger(data.maturesAt) ? data.maturesAt : null,
+    vault: addressField(data.vault),
+    txHash: hexField(data.txHash),
+  };
+}
 
 /** A stored payment-link account id, kept only when it is valid for the order's platform. */
 function recipientIdField(platform: BuyOrder["platform"], value: unknown): { recipientId?: string } {
@@ -174,6 +191,7 @@ export function deserializeOrder(text: string): BuyOrder | null {
     currency,
     usdcGross,
     usdcExpected,
+    ...(data.netUnknown === true ? { netUnknown: true } : {}),
     rate,
     fiatToSend,
     fiatToSendText: data.fiatToSendText,
@@ -187,6 +205,7 @@ export function deserializeOrder(text: string): BuyOrder | null {
     verifyMethodId: typeof data.verifyMethodId === "string" ? data.verifyMethodId : null,
     memo: typeof data.memo === "string" ? data.memo : null,
     status,
+    ...(status === "payoutPending" ? { payout: payoutField(data.payout) } : {}),
     fees: feesField(data.fees),
     paidClaimedAt: typeof data.paidClaimedAt === "number" && Number.isFinite(data.paidClaimedAt) ? data.paidClaimedAt : null,
   };
@@ -218,6 +237,12 @@ function safeStorage(): Storage | null {
   }
 }
 
+/** Seller contact and payment codes belong to the authenticated session. */
+function withoutPaymentDetails(order: BuyOrder): BuyOrder {
+  const { payeeBusiness: _business, recipientId: _recipient, ...rest } = order;
+  return { ...rest, payeeHandle: null };
+}
+
 /** localStorage-backed order storage; silently no-ops when storage is unavailable. */
 export const localOrderStorage: OrderStorage = {
   load(owner) {
@@ -225,14 +250,19 @@ export const localOrderStorage: OrderStorage = {
       const text = safeStorage()?.getItem(storageKey(owner));
       if (!text) return null;
       const order = deserializeOrder(text);
-      return order && order.owner.toLowerCase() === owner.toLowerCase() ? order : null;
+      if (!order || order.owner.toLowerCase() !== owner.toLowerCase()) return null;
+      const cleared = withoutPaymentDetails(order);
+      if (order.payeeHandle || order.recipientId || order.payeeBusiness) {
+        safeStorage()?.setItem(storageKey(owner), serializeOrder(cleared));
+      }
+      return cleared;
     } catch {
       return null;
     }
   },
   save(order) {
     try {
-      safeStorage()?.setItem(storageKey(order.owner), serializeOrder(order));
+      safeStorage()?.setItem(storageKey(order.owner), serializeOrder(withoutPaymentDetails(order)));
     } catch {
       // Storage full or blocked: recovery falls back to the chain.
     }

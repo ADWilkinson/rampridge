@@ -7,18 +7,20 @@
  * and the seller's optional spread on that oracle (+/- bps, src/peer/sell/spread.ts).
  */
 
-import { buildMarketRateCurrencyOverride, createCashClient, ORACLE_MIN_CONVERSION_RATE_SENTINEL, type CurrencyType } from "@zkp2p/cash";
+import { buildMarketRateCurrencyOverride, ORACLE_MIN_CONVERSION_RATE_SENTINEL } from "@zkp2p/cash";
+import { type CurrencyType } from "@zkp2p/sdk";
 import { CHAINLINK_ORACLE_ADAPTER, PYTH_ORACLE_ADAPTER } from "@zkp2p/sdk";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { decodeFunctionData, erc20Abi, getAddress, parseAbi, type Abi, type Address, type Hex } from "viem";
+import { decodeFunctionData, erc20Abi, getAddress, type Abi, type Address, type Hex } from "viem";
 import { MAJOR_CURRENCIES, isMajorCurrency } from "@shared/currencies";
 import { BASE_RPC_URL, PEER_REFERRAL_CODE, PEER_REFERRER, USDC_ADDRESS } from "@/config";
 import { getCashClient, sellCapabilities } from "@/peer/sell/cash";
 import { fetchSellOrder, topUpSellOrder, withdrawSellOrder } from "@/peer/sell/orders";
 import { createPendingSellStore, memoryStorage } from "@/peer/sell/persistence";
-import { reconcilePendingSell, retryAccessPolicy, submitSell, type SellDeps } from "@/peer/sell/submit";
+import { reconcilePendingSell, submitSell, type SellDeps } from "@/peer/sell/submit";
 import { toReceive, type ListedSell, type ResolvedLeg, type SubmitSteps } from "@/peer/sell/machine";
 import { getSellSdkClient } from "@/peer/sell/spread";
+import { createSellerClient } from "@/peer/sell/sdk";
 import { withSpreadOrders } from "@/peer/sell/spreadOrders";
 import { forkClient, fundUsdc, randomAddress, setEthBalance, usdcBalance } from "./helpers/anvil";
 import { installOffchain, recordedRequests, testPayeeHash, uninstallOffchain } from "./helpers/offchain";
@@ -26,8 +28,6 @@ import {
   ESCROW,
   GATING_SERVICE,
   PAYMASTER_ALLOWLIST,
-  PEER_PAY_GROUPS,
-  WHITELIST_POLICY,
   attributionCodes,
   currencyHash,
   paymentMethodHash,
@@ -39,12 +39,6 @@ import { eoaSender, faultySender } from "./helpers/senders";
 const USDC = (n: number) => BigInt(Math.round(n * 1_000_000));
 const SELL_ATTRIBUTION = ["peer-cash", "peer-ref-TOFIAT", "rampridge"];
 const CHAINLINK_ADAPTER = CHAINLINK_ORACLE_ADAPTER.toLowerCase();
-
-const WHITELIST_ABI = parseAbi([
-  "function configureDeposit(address _escrow, uint256 _depositId, bytes32 _paymentMethod, bool _enabled, bytes32[] _groupIds, address[] _takers)",
-  "function enabled(address, uint256, bytes32) view returns (bool)",
-  "function getAllowedGroups(address _escrow, uint256 _depositId, bytes32 _paymentMethod) view returns (bytes32[])",
-]);
 
 function onchainId(depositId: string): bigint {
   const raw = depositId.split("_").at(-1);
@@ -106,7 +100,7 @@ describe("sell: Revolut (no access policy)", () => {
   let depositId = "";
   const startBalance = USDC(60);
 
-  test("prepare -> sendCalls -> finalizePreparedCashout lists the deposit exactly as prepared", async () => {
+  test("prepare -> sendCalls -> finalizePrepared lists the deposit exactly as prepared", async () => {
     ({ address: seller, deps } = await newSeller(startBalance));
     const steps: SubmitSteps[] = [];
     const listed = await submitSell(
@@ -220,62 +214,13 @@ describe("sell: Revolut (no access policy)", () => {
   });
 });
 
-describe("sell: Venmo (Peer Pay access policy)", () => {
-  test("lists the deposit, then restricts buyers to the Peer Pay group in its own transaction", async () => {
-    const { address: seller, deps } = await newSeller(USDC(30));
-    const steps: SubmitSteps[] = [];
-    const listed = await submitSell(
-      deps,
-      { amount: USDC(12.5), legs: [{ platform: "venmo", currencies: ["USD"], offchainId: "rampridge-fork" }] },
-      (s) => steps.push(s),
-    );
-    expect(steps.at(-1)).toEqual({ approve: "done", createDeposit: "done", accessPolicy: "done" });
-    expect(listed.txHashes.accessPolicy).toHaveLength(1);
-    expect(deps.pending?.read(seller)).toBeNull();
-
-    const id = onchainId(listed.depositId);
-    const venmo = paymentMethodHash("venmo");
-    const methodData = await readEscrow<{ payeeDetails: Hex }>("getDepositPaymentMethodData", [id, venmo]);
-    expect(methodData.payeeDetails).toBe(testPayeeHash("venmo", "rampridge-fork"));
-
-    const policyTx = listed.txHashes.accessPolicy[0] as Hex;
-    const { to, input } = await txInput(policyTx);
-    expect(to?.toLowerCase()).toBe(WHITELIST_POLICY.toLowerCase());
-    expect(attributionCodes(input).slice(0, 3)).toEqual(SELL_ATTRIBUTION);
-    const call = decodeFunctionData({ abi: WHITELIST_ABI, data: input });
-    expect(call.functionName).toBe("configureDeposit");
-    const [escrowArg, depositArg, methodArg, enabledArg, groupsArg, takersArg] = call.args as readonly [
-      Address,
-      bigint,
-      Hex,
-      boolean,
-      readonly Hex[],
-      readonly Address[],
-    ];
-    expect([escrowArg.toLowerCase(), depositArg, methodArg, enabledArg]).toEqual([ESCROW.toLowerCase(), id, venmo, true]);
-    expect([...groupsArg]).toEqual(PEER_PAY_GROUPS);
-    expect([...takersArg]).toEqual([]);
-
-    const enabled = await forkClient.readContract({
-      address: WHITELIST_POLICY,
-      abi: WHITELIST_ABI,
-      functionName: "enabled",
-      args: [ESCROW, id, venmo],
-    });
-    const groups = await forkClient.readContract({
-      address: WHITELIST_POLICY,
-      abi: WHITELIST_ABI,
-      functionName: "getAllowedGroups",
-      args: [ESCROW, id, venmo],
-    });
-    expect(enabled).toBe(true);
-    expect(groups.map((g) => g.toLowerCase())).toEqual(PEER_PAY_GROUPS.map((g) => g.toLowerCase()));
-
-    // Close it out: everything returns.
-    await withdrawSellOrder({ client: getCashClient(), sender: deps.sender }, listed.depositId);
-    expect(await usdcBalance(seller)).toBe(USDC(30));
+describe("sell policy and ownership", () => {
+  test.each(["venmo", "paypal"])("rejects new %s listings before funds leave the seller", async platform => {
+    const {address, deps} = await newSeller(USDC(30));
+    await expect(submitSell(deps, { amount: USDC(12), legs: [{ platform, currencies: ["USD"], offchainId: "rampridgefork" }] })).rejects.toMatchObject({code: "RETIRED_MERCHANT_PLATFORM"});
+    expect(await usdcBalance(address)).toBe(USDC(30));
+    expect(deps.pending?.read(address)).toBeNull();
   });
-
   test("a stranger cannot withdraw someone else's deposit", async () => {
     const { deps } = await newSeller(USDC(5));
     const listed = await submitSell(deps, {
@@ -297,38 +242,26 @@ describe("sell: Venmo (Peer Pay access policy)", () => {
 });
 
 describe("sell: interrupted submissions recover from the chain", () => {
-  const venmo = (handle: string) => [{ platform: "venmo", currencies: ["USD" as const], offchainId: handle }];
+  const revolut = (handle: string) => [{ platform: "revolut", currencies: ["USD" as const], offchainId: handle }];
 
-  async function policyEnabled(depositId: string): Promise<boolean> {
-    return forkClient.readContract({
-      address: WHITELIST_POLICY,
-      abi: WHITELIST_ABI,
-      functionName: "enabled",
-      args: [ESCROW, onchainId(depositId), paymentMethodHash("venmo")],
-    });
-  }
-
-  test("the wallet loses the deposit receipt: recovery finds the deposit and finishes its policy, never a second deposit", async () => {
+  test("the wallet loses the deposit receipt: recovery finds the deposit without creating a second deposit", async () => {
     const { address: seller, deps: base } = await newSeller(USDC(20));
     const sender = faultySender(base.sender, ["lose-receipt"]);
     const deps: SellDeps = { ...base, sender };
 
-    const error = await submitSell(deps, { amount: USDC(10), legs: venmo("rampridge-lost") }).catch((e: unknown) => e);
+    const error = await submitSell(deps, { amount: USDC(10), legs: revolut("rampridgelost") }).catch((e: unknown) => e);
     expect(error).toMatchObject({ name: "SellFlowError", recovery: { action: "reconcile" } });
     expect(sender.sends()).toBe(1);
     // Nothing new can start while the attempt is unresolved.
-    await expect(submitSell(deps, { amount: USDC(5), legs: venmo("rampridge-lost") })).rejects.toMatchObject({
+    await expect(submitSell(deps, { amount: USDC(5), legs: revolut("rampridgelost") })).rejects.toMatchObject({
       code: "PENDING_SUBMISSION_EXISTS",
     });
 
     const reconciled = await reconcilePendingSell(deps);
-    if (reconciled.status !== "needsAccessPolicy") throw new Error(`expected needsAccessPolicy, got ${reconciled.status}`);
-    expect(await policyEnabled(reconciled.depositId)).toBe(false);
-
-    const listed = await retryAccessPolicy(deps);
-    expect(listed.depositId).toBe(reconciled.depositId);
-    expect(listed.txHashes.accessPolicy).toHaveLength(1);
-    expect(await policyEnabled(listed.depositId)).toBe(true);
+    if (reconciled.status !== "listed") throw new Error(`expected listed, got ${reconciled.status}`);
+    const {listed} = reconciled;
+    expect(listed.txHashes.accessPolicy).toEqual([]);
+    expect(sender.sends()).toBe(1);
     expect(deps.pending?.read(seller)).toBeNull();
 
     // Exactly one deposit, holding exactly the order amount.
@@ -338,39 +271,7 @@ describe("sell: interrupted submissions recover from the chain", () => {
     await withdrawSellOrder({ client: getCashClient(), sender: base.sender }, listed.depositId);
   });
 
-  test("the player rejects the buyer restriction: the order is live and Retry attaches the policy", async () => {
-    const { address: seller, deps: base } = await newSeller(USDC(20));
-    const deps: SellDeps = { ...base, sender: faultySender(base.sender, [null, "reject"]) };
-    const error = await submitSell(deps, { amount: USDC(8), legs: venmo("rampridge-reject") }).catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: "ACCESS_POLICY_CONFIGURATION_FAILED" });
-    const pending = deps.pending?.read(seller);
-    expect(pending?.stage).toBe("deposited");
-    const depositId = pending?.depositId ?? "";
-    expect((await readEscrow<OnchainDeposit>("getDeposit", [onchainId(depositId)])).remainingDeposits).toBe(USDC(8));
-    expect(await policyEnabled(depositId)).toBe(false);
 
-    const listed = await retryAccessPolicy({ ...deps, sender: base.sender });
-    expect(listed.depositId).toBe(depositId);
-    expect(await policyEnabled(depositId)).toBe(true);
-    expect(deps.pending?.read(seller)).toBeNull();
-    await withdrawSellOrder({ client: getCashClient(), sender: base.sender }, depositId);
-    expect(await usdcBalance(seller)).toBe(USDC(20));
-  });
-
-  test("the policy lands but its receipt is lost: recovery reads it from the chain and never sends it again", async () => {
-    const { address: seller, deps: base } = await newSeller(USDC(20));
-    const sender = faultySender(base.sender, [null, "lose-receipt"]);
-    const deps: SellDeps = { ...base, sender };
-    await submitSell(deps, { amount: USDC(6), legs: venmo("rampridge-policy-lost") }).catch(() => undefined);
-    expect(sender.sends()).toBe(2);
-    const reconciled = await reconcilePendingSell(deps);
-    if (reconciled.status !== "listed") throw new Error(`expected listed, got ${reconciled.status}`);
-    expect(reconciled.listed.txHashes.accessPolicy).toHaveLength(1);
-    expect(await policyEnabled(reconciled.listed.depositId)).toBe(true);
-    expect(sender.sends()).toBe(2);
-    expect(deps.pending?.read(seller)).toBeNull();
-    await withdrawSellOrder({ client: getCashClient(), sender: base.sender }, reconciled.listed.depositId);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -389,10 +290,8 @@ const SELL_MATRIX: Readonly<Record<string, readonly CurrencyType[]>> = {
   cashapp: ["USD"],
   chime: ["USD"],
   monzo: ["GBP"],
-  paypal: ["AUD", "CAD", "EUR", "GBP", "NZD", "SGD", "USD"],
   revolut: ["AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "MXN", "NZD", "SGD", "USD"],
   upi: ["INR"],
-  venmo: ["USD"],
   wise: ["AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "INR", "MXN", "NZD", "SGD", "USD"],
   xmoney: ["USD"],
   zelle: ["USD"],
@@ -506,24 +405,13 @@ async function expectOracleTuples(listed: ListedSell, platform: string, currenci
   }
 }
 
-function policyEnabledFor(depositId: string, platform: string): Promise<boolean> {
-  return forkClient.readContract({
-    address: WHITELIST_POLICY,
-    abi: WHITELIST_ABI,
-    functionName: "enabled",
-    args: [ESCROW, onchainId(depositId), paymentMethodHash(platform)],
-  });
-}
-
 describe("sell: one deposit per sell platform, every major currency it offers on one leg", () => {
   const ORDERS: { platform: string; handle: string; amount: bigint }[] = [
-    { platform: "venmo", handle: "rampridge-fork-all", amount: USDC(2) },
     { platform: "cashapp", handle: "rampridgeforkall", amount: USDC(2) },
     { platform: "chime", handle: "$rampridgeforkall", amount: USDC(2) },
     { platform: "revolut", handle: "rampridgeforkall", amount: USDC(2) },
     { platform: "wise", handle: "rampridgeforkall", amount: USDC(2) },
     { platform: "zelle", handle: "fork-all@rampridge.xyz", amount: USDC(2) },
-    { platform: "paypal", handle: "rampridgeforkall", amount: USDC(2) },
     { platform: "monzo", handle: "rampridgeforkall", amount: USDC(2) },
     { platform: "alipay", handle: "fork-all@rampridge.xyz", amount: USDC(10) },
     { platform: "upi", handle: "rampridge@okaxis", amount: USDC(2) },
@@ -572,9 +460,7 @@ describe("sell: one deposit per sell platform, every major currency it offers on
     await expectOracleTuples(listed, platform, currencies);
 
     // Peer Pay restricts Venmo and PayPal only; Cash App and the rest stay public.
-    const peerPay = platform === "venmo" || platform === "paypal";
-    expect(listed.txHashes.accessPolicy).toHaveLength(peerPay ? 1 : 0);
-    expect(await policyEnabledFor(listed.depositId, platform)).toBe(peerPay);
+    expect(listed.txHashes.accessPolicy).toHaveLength(0);
     const createTx = listed.txHashes.createDeposit;
     if (!createTx) throw new Error("no createDeposit hash");
     expect(await expectAttributed(createTx, SELL_ATTRIBUTION)).toBe(ESCROW);
@@ -593,12 +479,12 @@ describe("sell: one deposit per sell platform, every major currency it offers on
   });
 });
 
-describe("sell: one order across two platforms (Venmo USD + Wise EUR, GBP)", () => {
-  test("one deposit, every leg at the oracle rate, the Peer Pay policy on Venmo only, and Peer Cash reads it back", async () => {
+describe("sell: one order across two platforms (Cash App USD + Wise EUR, GBP)", () => {
+  test("one deposit, every leg at the oracle rate, and the SDK reads it back", async () => {
     const startBalance = USDC(30);
     const { address: seller, deps } = await newSeller(startBalance);
     const legs: ResolvedLeg[] = [
-      { platform: "venmo", currencies: ["USD"], offchainId: "rampridge-fork-mixed" },
+      { platform: "cashapp", currencies: ["USD"], offchainId: "rampridge-fork-mixed" },
       { platform: "wise", currencies: ["EUR", "GBP"], offchainId: "rampridgeforkmixed" },
     ];
     const listed = await submitSell(deps, { amount: USDC(20), legs, spreadBps: 0 });
@@ -614,17 +500,15 @@ describe("sell: one order across two platforms (Venmo USD + Wise EUR, GBP)", () 
     expect(await previousTxFrom(createHash)).toEqual(preparedTx(refApprove));
 
     expect(listed.legs.map((leg) => [leg.platform, leg.currencies])).toEqual([
-      ["venmo", ["USD"]],
+      ["cashapp", ["USD"]],
       ["wise", ["EUR", "GBP"]],
     ]);
     const id = onchainId(listed.depositId);
-    expect(await readEscrow<Hex[]>("getDepositPaymentMethods", [id])).toEqual([paymentMethodHash("venmo"), paymentMethodHash("wise")]);
+    expect(await readEscrow<Hex[]>("getDepositPaymentMethods", [id])).toEqual([paymentMethodHash("cashapp"), paymentMethodHash("wise")]);
     expect((await readEscrow<OnchainDeposit>("getDeposit", [id])).intentAmountRange).toEqual({ min: USDC(1), max: USDC(20) });
-    await expectOracleTuples(listed, "venmo", ["USD"]);
+    await expectOracleTuples(listed, "cashapp", ["USD"]);
     await expectOracleTuples(listed, "wise", ["EUR", "GBP"]);
-    expect(listed.txHashes.accessPolicy).toHaveLength(1);
-    expect(await policyEnabledFor(listed.depositId, "venmo")).toBe(true);
-    expect(await policyEnabledFor(listed.depositId, "wise")).toBe(false);
+    expect(listed.txHashes.accessPolicy).toHaveLength(0);
     expect(await usdcBalance(seller)).toBe(startBalance - USDC(20));
     const createTx = listed.txHashes.createDeposit;
     if (!createTx) throw new Error("no createDeposit hash");
@@ -635,7 +519,7 @@ describe("sell: one order across two platforms (Venmo USD + Wise EUR, GBP)", () 
     expect(row.state).toBe("awaiting-buyer");
     expect(row.totalAmount).toBe(USDC(20));
     expect(row.payouts?.map((p) => [p.platform, p.currency, p.pricing.marketRate, p.pricing.spreadBps]).sort()).toEqual([
-      ["venmo", "USD", true, 0],
+      ["cashapp", "USD", true, 0],
       ["wise", "EUR", true, 0],
       ["wise", "GBP", true, 0],
     ]);
@@ -657,7 +541,7 @@ describe("sell: a seller spread on the oracle rate", () => {
     {
       spreadBps: -100,
       legs: [
-        { platform: "venmo", currencies: ["USD"], offchainId: "rampridge-fork-spread-down" },
+        { platform: "cashapp", currencies: ["USD"], offchainId: "rampridge-fork-spread-down" },
         { platform: "wise", currencies: ["EUR"], offchainId: "rampridgeforkspreaddown" },
       ],
     },
@@ -670,7 +554,7 @@ describe("sell: a seller spread on the oracle rate", () => {
       // makers/create and the indexer, exactly as for Peer Cash.
       expect(BASE_RPC_URL).toBe(process.env.FORK_RPC_URL);
       const forkSdk = getSellSdkClient();
-      const rawCash = createCashClient({
+      const rawCash = createSellerClient({
         environment: "production",
         rpcUrl: BASE_RPC_URL,
         referralCode: PEER_REFERRAL_CODE,
@@ -704,9 +588,7 @@ describe("sell: a seller spread on the oracle rate", () => {
       });
       expect(attributionCodes(sent.data)).toEqual(attributionCodes(refCreate.data));
       expect(await previousTxFrom(createTx)).toEqual(preparedTx(refApprove));
-      expect(reference.accessPolicyPaymentMethods).toEqual(
-        legs.filter((l) => l.platform === "venmo" || l.platform === "paypal").map((l) => paymentMethodHash(l.platform)),
-      );
+      expect(reference.accessPolicyPaymentMethods).toEqual([]);
 
       for (const leg of legs) {
         await expectOracleTuples(listed, leg.platform, leg.currencies, spreadBps);
@@ -717,13 +599,11 @@ describe("sell: a seller spread on the oracle rate", () => {
           expect([currency, Number(effective) / 1e18 / (market.rate * (1 + spreadBps / 10_000))]).toEqual([currency, expect.closeTo(1, 6)]);
         }
         // Peer Pay restricts Venmo and PayPal only, at any spread.
-        expect(await policyEnabledFor(listed.depositId, leg.platform)).toBe(leg.platform === "venmo" || leg.platform === "paypal");
       }
-      expect(listed.txHashes.accessPolicy).toHaveLength(legs.some((l) => l.platform === "venmo" || l.platform === "paypal") ? 1 : 0);
+      expect(listed.txHashes.accessPolicy).toHaveLength(0);
 
-      // Peer Cash 0.7.2 alone hides a spread order; the spread wrapper (and the app's client) read it back.
-      await expect(rawCash.order(listed.depositId)).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
-      expect((await rawCash.orders(seller)).map((o) => o.depositId)).not.toContain(listed.depositId);
+      // Native sell covers its own below-market premiums. The positive spread still needs the extension.
+      if (spreadBps > 0) await expect(rawCash.order(listed.depositId)).rejects.toMatchObject({code: "ORDER_NOT_FOUND"});
       const expectedPayouts = legs.flatMap((l) => l.currencies.map((c) => [l.platform, c, spreadBps])).sort();
       const order = await spreadCash.order(listed.depositId);
       expect(order.totalAmount).toBe(amount);

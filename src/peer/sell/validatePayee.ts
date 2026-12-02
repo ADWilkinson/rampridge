@@ -12,7 +12,8 @@
  * person.
  */
 
-import { isCashError, RECOMMENDED_MIN_CASHOUT_AMOUNT, type CashClient, type CurrencyType } from "@zkp2p/cash";
+import { isSellerError as isCashError, type SellerClient as CashClient } from "@/peer/sell/sdk";
+import { RECOMMENDED_MIN_SELL_AMOUNT as RECOMMENDED_MIN_CASHOUT_AMOUNT, type CurrencyType } from "@zkp2p/sdk";
 import { registrationRouteFor, type PayeeRegistrationRoute } from "./cash";
 import { displayPayee, normalizePayee, payeeField, platformName } from "./payees";
 
@@ -47,11 +48,11 @@ export interface PayeeCheckInput {
 const IDENTITY_REQUIRED = /identityattestation is required|identity attestation|creating the maker|create the maker/i;
 
 /** Rails where the curator looks the account up live and rejects one it cannot find. */
-const LIVE_VALIDATED_RAILS: ReadonlySet<string> = new Set(["venmo", "cashapp", "revolut", "monzo"]);
+const LIVE_VALIDATED_RAILS: ReadonlySet<string> = new Set(["cashapp", "revolut", "monzo", "wise"]);
 /** Rails whose payees only register with a signed identity attestation of the account. */
-const IDENTITY_ATTESTED_RAILS: ReadonlySet<string> = new Set(["wise", "paypal", "alipay"]);
+const IDENTITY_ATTESTED_RAILS: ReadonlySet<string> = new Set(["alipay"]);
 
-/** Whether an accepted payee on this rail is proven to be a real account owned by the payee. */
+/** Whether an accepted payee on this rail was found or attested by the provider. */
 export function payeeConfirmedBy(platform: string, requiresIdentityAttestation: boolean): boolean {
   const id = platform.toLowerCase();
   return LIVE_VALIDATED_RAILS.has(id) || IDENTITY_ATTESTED_RAILS.has(id) || requiresIdentityAttestation;
@@ -92,6 +93,8 @@ export function classifyPayeeError(
 
   if (isCashError(err) && err.code !== "PAYEE_REGISTRATION_FAILED") {
     switch (err.code) {
+      case "PAYEE_NOT_FOUND":
+        return { kind: "notFound", offchainId, registration: null, message: `Peer could not find this account on ${name}. Check the handle and try again.` };
       case "UNSUPPORTED_PLATFORM":
       case "UNSUPPORTED_PLATFORM_CURRENCY":
       case "ORACLE_UNSUPPORTED_CURRENCY":

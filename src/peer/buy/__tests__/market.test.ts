@@ -51,17 +51,18 @@ describe("normalizeQuote", () => {
       usdcAmount: 48_551_547n,
       signalAmount: 49_066_797n,
       rate: 1_019_019_019_019_019_035n,
-      payeeHandle: "madouche",
+      payeeHandle: null,
       payeeDetailsHash: PAYEE_HASH,
       fees: { serviceBps: 95, service: 466_134n, manager: 49_116n, referrer: 0n, referrerBps: null, total: 515_250n },
       expiresAt: EXPIRES,
     });
   });
 
-  it("carries RampRidge's integrator fee when Curator priced it in", () => {
+  it("counts Curator’s legacy referral amount without guessing its recipient", () => {
     const quote = normalizeQuote(rawQuote({ referrerFeeAmount: "245333", referrerFeeBps: 50 }), "USD", EXPIRES);
-    expect(quote?.fees.referrer).toBe(245_333n);
-    expect(quote?.fees.referrerBps).toBe(50);
+    expect(quote?.fees.takerReferral).toBe(245_333n);
+    expect(quote?.fees.referrer).toBe(0n);
+    expect(quote?.fees.referrerBps).toBeNull();
   });
 
   it("reserves the gross amount, falling back to the intent's amount, never the net", () => {
@@ -92,12 +93,22 @@ describe("normalizeQuote", () => {
     live.intent = { ...live.intent, amount: "22099419", managerFee: "1000000000000000" } as typeof live.intent;
     expect(normalizeQuote(live, "USD", EXPIRES)).toMatchObject({
       usdcAmount: 21_756_879n,
-      fees: { service: 209_944n, manager: 22_099n, referrer: 110_497n },
+      fees: { service: 209_944n, manager: 22_099n, referrer: 0n, takerReferral: 110_497n },
     });
     // No manager fee: tokenAmount is exactly what arrives.
     const plain = rawQuote({ managerFeeAmount: "0", totalFeeAmount: "466134" });
     plain.intent = { ...plain.intent, managerFee: "0" } as typeof plain.intent;
     expect(normalizeQuote(plain, "USD", EXPIRES)?.usdcAmount).toBe(48_600_663n);
+  });
+
+  it("keeps public liquidity when Curator withholds the payment handle", () => {
+    const quote = normalizeQuote(rawQuote({ maker: undefined, payeeData: undefined }), "USD", EXPIRES);
+    expect(quote).toMatchObject({ payeeHandle: null, payeeDetailsHash: PAYEE_HASH });
+  });
+
+  it("accounts for Curator's taker referral without describing it as RampRidge income", () => {
+    const quote = normalizeQuote(rawQuote({ takerReferralFeeAmount: "250000", takerReferralFeeBps: 50 }), "USD", EXPIRES);
+    expect(quote?.fees).toMatchObject({ referrer: 0n, referrerBps: null, takerReferral: 250_000n });
   });
 
   it("prefers the taker rate", () => {
@@ -111,7 +122,6 @@ describe("normalizeQuote", () => {
     expect(normalizeQuote(rawQuote({ allowedGroupIds: ["g1"] }), "USD", EXPIRES)).toBeNull();
     // Missing or malformed policy flags never count as open liquidity (Peer's canonical projection check).
     expect(normalizeQuote(rawQuote({ disputeProtectionRequiresStake: undefined as never }), "USD", EXPIRES)).toBeNull();
-    expect(normalizeQuote(rawQuote({ disputeProtectionOptedOut: undefined as never }), "USD", EXPIRES)).toBeNull();
     expect(normalizeQuote(rawQuote({ whitelistEnabled: undefined as never }), "USD", EXPIRES)).toBeNull();
     expect(normalizeQuote(rawQuote({ allowedGroupIds: undefined as never }), "USD", EXPIRES)).toBeNull();
     const mercadopago = rawQuote();
@@ -132,6 +142,11 @@ describe("normalizeQuote", () => {
 });
 
 describe("getBuyQuotes", () => {
+  it("withholds new Alipay orders before any quote or signal", async () => {
+    const { client, getQuote } = clientWith(async () => quoteResponse([]));
+    await expect(getBuyQuotes({ fiatAmount: "100", currency: "CNY", platforms: ["alipay"], client })).rejects.toThrow(/New Alipay buy offers are paused/);
+    expect(getQuote).not.toHaveBeenCalled();
+  });
   it("asks Curator for eligible exact-fiat buyer-TEE quotes in base units", async () => {
     const before = Date.now();
     const { client, getQuote } = clientWith(async () =>
@@ -273,7 +288,6 @@ describe("orderbook rows", () => {
     sellerAutomatedReleaseEnabled: false,
     whitelistEnabled: false,
     allowedGroupIds: [],
-    disputeProtectionOptedOut: false,
     disputeProtectionRequiresStake: false,
     isPrivate: false,
     updatedAt: "0",

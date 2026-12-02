@@ -67,6 +67,8 @@ describe("protocol addresses", () => {
   it("match the Peer SDK's production deployment on Base", () => {
     const sdk = getContracts(8453, "production").addresses;
     expect(PEER_CONTRACTS.EscrowV2).toBe(sdk.escrowV2);
+    expect(PEER_CONTRACTS.OrchestratorV4).toBe(sdk.orchestratorV4);
+    for (const v of sdk.unifiedPaymentVerifiers ?? []) expect(TRAP_CONTRACTS.has(v.address.toLowerCase())).toBe(true);
     expect(PEER_CONTRACTS.OrchestratorV3).toBe(sdk.orchestratorV3);
     expect(PEER_CONTRACTS.WhitelistPolicy).toBe(sdk.whitelistPolicy);
     expect(USDC_ADDRESS).toBe(sdk.usdc);

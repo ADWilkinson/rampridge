@@ -7,6 +7,7 @@
  */
 
 import { vi } from "vitest";
+import { forkAttestationPath } from "../../../fork/helpers/attestation-path";
 import type { ReconstructedAttestationResponse } from "./decode";
 
 export interface RecordedAttestationRequest {
@@ -22,8 +23,6 @@ export interface RecordedAttestationRequest {
     [key: string]: unknown;
   };
 }
-
-const ATTESTATION_HOST = /attestation-service/i;
 
 function urlOf(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
@@ -54,10 +53,11 @@ export function installAttestationMock(ignoreOrigins: readonly string[]): Attest
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = urlOf(input);
     const parsed = new URL(url);
-    if (ATTESTATION_HOST.test(parsed.host)) {
+    const attestationPath = forkAttestationPath(parsed);
+    if (attestationPath !== null) {
       const raw = init?.body ?? (input instanceof Request ? await input.clone().text() : undefined);
       const body = typeof raw === "string" ? (JSON.parse(raw) as RecordedAttestationRequest["body"]) : {};
-      requests.push({ url, origin: parsed.origin, path: parsed.pathname, method: init?.method ?? "GET", body });
+      requests.push({ url, origin: parsed.origin, path: attestationPath, method: init?.method ?? "GET", body });
       if (!armed) {
         return new Response(JSON.stringify({ success: false, message: "golden replay: no attestation armed" }), {
           status: 500,
