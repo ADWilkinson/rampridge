@@ -204,7 +204,7 @@ flowchart LR
 The title screen downloads only the shell, the engine and the game assets.
 The realtime client, Peer SDKs, Privy and WalletConnect load once the title
 is idle or the player needs them; `src/app/titleGraph.test.ts` keeps them out
-of the title's static import graph. [CLAUDE.md](CLAUDE.md) goes deeper on
+of the title's static import graph. [ENGINEERING.md](ENGINEERING.md) goes deeper on
 every part.
 
 ## Getting started
@@ -305,7 +305,7 @@ what is real and what is stood in.
 
 | Document | Covers |
 |---|---|
-| [CLAUDE.md](CLAUDE.md) (also `AGENTS.md`) | Architecture in depth, conventions and guardrails, for contributors and their coding agents |
+| [ENGINEERING.md](ENGINEERING.md) | Architecture in depth, conventions and guardrails, for contributors and their coding agents |
 | [docs/design.md](docs/design.md) | The product spec: screens, interfaces, every state, the currency and payment matrix |
 | [docs/runbook.md](docs/runbook.md) | Operating production: deploys, worlds and their costs, incidents, moderation |
 | [tests/fork/README.md](tests/fork/README.md), [tests/send-fork/README.md](tests/send-fork/README.md) | The fork suites |
