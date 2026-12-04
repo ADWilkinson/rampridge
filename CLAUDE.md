@@ -206,8 +206,7 @@ statically from a title-path module.
 
 - TypeScript strict throughout; Bun is the package manager and script runner
   (`bun.lock`). Aliases: `@/` is `src/`, `@shared/` is `shared/`.
-- `api/` and `shared/` run as native Node ESM on Vercel: relative imports end
-  in `.js` (`api/_lib/esm.test.ts` walks every server file).
+- Vercel runs `api/` and `shared/` as native Node ESM.
 - Handlers take their dependencies (`api/_lib/deps.ts`) so tests run them
   against the in-memory database (`api/_lib/memoryDb.ts`).
 - Lint is oxlint with `--deny-warnings`; the `lint` script in `package.json`
