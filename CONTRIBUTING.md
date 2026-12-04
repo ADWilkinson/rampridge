@@ -21,7 +21,7 @@ with Bun, build the game assets with `bun run setup:assets`, copy
 `.env.example` to `.env.local`, start the database emulator and run
 `bun run dev`.
 
-[CLAUDE.md](CLAUDE.md) describes the architecture and conventions in depth;
+[ENGINEERING.md](ENGINEERING.md) describes the architecture and conventions in depth;
 it is written for coding agents but is the best map of the codebase for
 anyone.
 
