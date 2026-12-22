@@ -79,29 +79,6 @@ bun run deploy:prod          # clean export of HEAD -> vercel deploy --prod
 Database rules change only with `firebase deploy --only database`.
 Browsers may read one world at a time (`worlds/{301..399}`) and nothing else; server-only paths such as `ops/`, `meta/`, `presence/`, `moderation/`, `ipjoins/` and `ratelimits/` need no rule.
 
-### The worlds release (once)
-
-A one-off migration, kept for the record: a new deployment starts with worlds
-and skips it. The release that split the bank into worlds moves the realtime
-data from `world/` to `worlds/{id}/` and changes the rules to match. In this
-order:
-
-1. Rules first: `firebase deploy --only database`.
-   Tabs still on the old build lose their view of the bank for the minute
-   until step 2; they are about to be told to reload anyway.
-2. Code: `bun run deploy:prod`, then [After a deploy](#after-a-deploy).
-3. Open the site, press Play: the chatbox says "Welcome to RampRidge. You are
-   on World 301." and the Logout tab's World Switcher lists the open worlds
-   (301-314 at the launch settings in [Before going live](#before-going-live)).
-4. A tab that loaded the old build before step 2 is refused at its next
-   heartbeat or Play with "RampRidge was updated. Reload the page to keep
-   playing." (in its chatbox, or on the title). Nothing it sends is written.
-   If it later loads a code chunk the new deployment doesn't have, the
-   existing "RampRidge was updated. Reload to continue." screen shows too.
-5. Remove the single room's leftovers: `bun scripts/ops/db-maintenance.mjs
-   --legacy` (dry run), then `--legacy --apply`. It deletes `world/`,
-   `meta/room` and `meta/chatWindow`; nothing reads them now.
-
 ### After a deploy
 
 Run all of these after every production deploy. Each line says what a pass looks like.
@@ -170,7 +147,7 @@ vercel inspect www.rampridge.xyz               # confirm it is serving
   `vercel promote <new url> --yes`.
 - A rollback restores code only. Database contents (including the world
   settings) and env vars stay as they are.
-- Rolling back past the worlds release also needs the old rules, which let
+- Rolling back past the release that split the bank into worlds also needs the old rules, which let
   browsers read `world/`: save the rules below to a file, point
   `firebase.json` at it for one `firebase deploy --only database`, then
   restore it. Old builds then work as before, with an empty room.
@@ -584,7 +561,7 @@ bun scripts/ops/db-maintenance.mjs --name-pattern '^(qa|test|e2e)'   # review te
 bun scripts/ops/db-maintenance.mjs --keep-errors-days 14 --stale-guests 30 --orphans --apply
 ```
 
-It never touches `shares/` (public links to real trades). Once after the worlds
-release: `bun scripts/ops/db-maintenance.mjs --legacy --apply` (see
-[The worlds release](#the-worlds-release-once)). Any script runs against the
+It never touches `shares/` (public links to real trades). `--legacy` lists what
+the single room from before worlds left behind (`world/`, `meta/room`,
+`meta/chatWindow`), and `--legacy --apply` deletes it. Any script runs against the
 Firebase emulator instead with `FIREBASE_DATABASE_EMULATOR_HOST=127.0.0.1:9000`.
