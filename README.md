@@ -65,8 +65,8 @@ original interfaces rebuilt in React.
 - **Built against scams.** Chat filters payment handles, links, wallet
   addresses and contact details, because off-protocol trades are how people
   get robbed. Trades only settle through the bank's interfaces.
-- **Coverage.** Buying spans 11 payment methods (including beta Alipay, UPI
-  via Amazon Pay and X Money) and selling nine platforms, both in the 11 major
+- **Coverage.** Buying spans 11 payment methods (including UPI via Amazon
+  Pay and X Money; new Alipay orders are paused) and selling nine platforms, both in the 11 major
   currencies Peer prices with a live oracle (USD, EUR, GBP, CAD, AUD, NZD,
   CHF, SGD, MXN, CNY, INR). The full matrix is in
   [docs/design.md](docs/design.md#currencies-and-payment-methods). New Venmo and
@@ -134,8 +134,8 @@ sequenceDiagram
 
 Guests can browse quotes. Reserving requires a signed-in wallet and, on
 some payment methods, a verified account. The seller’s details are shown to
-the buyer after reservation. New Alipay orders require a verified payment
-identifier before reservation.
+the buyer after reservation. New Alipay orders are paused because the
+seller's QR code cannot be checked before reservation.
 
 The buyer has six hours to prove the payment. Review shows the fees Curator
 returned for that offer and the net USDC the buyer will receive. RampRidge
