@@ -12,13 +12,8 @@ import {
 import { cx } from "./cx";
 import { screenScaleY } from "./zoom";
 
-export interface ScrollbarProps {
-  /** The element that scrolls (overflow-y: auto). */
-  target: RefObject<HTMLElement | null>;
-  /** Pixels per arrow click (default 14, one chat line). */
-  step?: number;
-  className?: string;
-}
+/** Pixels per arrow click: one chat line. */
+const STEP = 14;
 
 interface Metrics {
   top: number;
@@ -28,9 +23,9 @@ interface Metrics {
 
 /**
  * The original vertical scrollbar: arrow buttons, tiled track, three-piece
- * dragger. Drives any scroll container passed as `target`.
+ * dragger. Drives `target`, the element that scrolls (overflow-y: auto).
  */
-export function Scrollbar({ target, step = 14, className }: ScrollbarProps) {
+function Scrollbar({ target }: { target: RefObject<HTMLElement | null> }) {
   const track = useRef<HTMLDivElement>(null);
   const [m, setM] = useState<Metrics>({ top: 0, height: 0, scrollable: false });
   const drag = useRef<{ y: number; scroll: number; scale: number } | null>(null);
@@ -122,8 +117,8 @@ export function Scrollbar({ target, step = 14, className }: ScrollbarProps) {
 
   const thumbStyle: CSSProperties = { top: m.top, height: m.height };
   return (
-    <div className={cx("rs-scrollbar", className)} aria-hidden="true">
-      <span className="rs-scrollbar__arrow rs-scrollbar__up" {...arrowProps(-step)} />
+    <div className="rs-scrollbar" aria-hidden="true">
+      <span className="rs-scrollbar__arrow rs-scrollbar__up" {...arrowProps(-STEP)} />
       <div ref={track} className="rs-scrollbar__track" onPointerDown={onTrackDown}>
         <div className="rs-scrollbar__thumb" style={thumbStyle} onPointerDown={onThumbDown} onPointerMove={onThumbMove} onPointerUp={onThumbUp} onPointerCancel={onThumbUp}>
           <span className="rs-scrollbar__thumb-top" />
@@ -131,7 +126,7 @@ export function Scrollbar({ target, step = 14, className }: ScrollbarProps) {
           <span className="rs-scrollbar__thumb-bottom" />
         </div>
       </div>
-      <span className="rs-scrollbar__arrow rs-scrollbar__down" {...arrowProps(step)} />
+      <span className="rs-scrollbar__arrow rs-scrollbar__down" {...arrowProps(STEP)} />
     </div>
   );
 }
@@ -145,15 +140,11 @@ export interface ScrollAreaProps {
   stickToBottom?: boolean;
   /** Accessible name; the content becomes a focusable region so arrow keys scroll it. */
   label?: string;
-  /** Ref to the scrolling element, for callers that need to scroll programmatically. */
-  contentRef?: RefObject<HTMLDivElement | null>;
-  step?: number;
 }
 
 /** Scrollable content with the original scrollbar on the right. */
-export function ScrollArea({ children, className, contentClassName, style, stickToBottom = false, label, contentRef, step }: ScrollAreaProps) {
-  const own = useRef<HTMLDivElement>(null);
-  const ref = contentRef ?? own;
+export function ScrollArea({ children, className, contentClassName, style, stickToBottom = false, label }: ScrollAreaProps) {
+  const ref = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
 
   useLayoutEffect(() => {
@@ -176,14 +167,14 @@ export function ScrollArea({ children, className, contentClassName, style, stick
       mo.disconnect();
       ro.disconnect();
     };
-  }, [ref, stickToBottom]);
+  }, [stickToBottom]);
 
   return (
     <div className={cx("rs-scroll", className)} style={style}>
       <div ref={ref} className={cx("rs-scroll__content", contentClassName)} tabIndex={label ? 0 : undefined} role={label ? "region" : undefined} aria-label={label}>
         {children}
       </div>
-      <Scrollbar target={ref} step={step} />
+      <Scrollbar target={ref} />
     </div>
   );
 }

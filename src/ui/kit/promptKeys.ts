@@ -101,12 +101,7 @@ export function trackKeyboardFocus(): void {
 
 /** True when `el` is an activatable control the player moved to with the keyboard. */
 export function isKeyboardFocusedControl(el: Element | null): boolean {
-  if (!(el instanceof HTMLElement) || el !== keyboardFocused) return false;
-  try {
-    return el.matches(ACTIVATABLE);
-  } catch {
-    return false;
-  }
+  return el instanceof HTMLElement && el === keyboardFocused && el.matches(ACTIVATABLE);
 }
 
 /** What submitting the prompt does with the typed value. */

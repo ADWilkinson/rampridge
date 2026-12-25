@@ -613,7 +613,7 @@ function MiscSection() {
           <PleaseWait />
         </p>
       </Demo>
-      <Demo label="Countdowns: normal, under 5 minutes, expired, words">
+      <Demo label="Countdowns: normal, under 5 minutes, expired, hours">
         <div className="g-stack rs-p12 rs-c-orange rs-shadow">
           <span>
             Expires in <CountdownText until={NOW + 14 * 60_000 + 59_000} />
@@ -625,7 +625,7 @@ function MiscSection() {
             Order: <CountdownText until={NOW - 1000} />
           </span>
           <span>
-            About <CountdownText until={NOW + 3 * 3_600_000} format="words" /> left
+            Expires in <CountdownText until={NOW + 3 * 3_600_000} />
           </span>
         </div>
       </Demo>

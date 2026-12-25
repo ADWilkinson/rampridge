@@ -2,10 +2,9 @@
 import "@/ui/kit";
 import "./screens.css";
 
-export { COLOUR_LABELS, CharacterDesign, KIT_LABELS, type CharacterDesignProps } from "./CharacterDesign";
-export { JAW_SLOT, cycleOption, kitSlotEditable, switchBody } from "./design";
-export { HowItWorks, type HowItWorksProps } from "./HowItWorks";
-export { LoadingScreen, type LoadingScreenProps } from "./LoadingScreen";
-export { NameEntry, type NameEntryProps } from "./NameEntry";
-export { NameField, validateName, type NameAvailability, type NameCheck, type NameFieldController, type NameFieldProps, type NameStatus } from "./NameField";
-export { TitleScreen, Wordmark, type TitleScreenProps } from "./TitleScreen";
+export { CharacterDesign } from "./CharacterDesign";
+export { HowItWorks } from "./HowItWorks";
+export { LoadingScreen } from "./LoadingScreen";
+export { NameEntry } from "./NameEntry";
+export type { NameAvailability } from "./NameField";
+export { TitleScreen } from "./TitleScreen";
