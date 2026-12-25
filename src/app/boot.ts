@@ -1,7 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import type { Engine } from "@/game";
 import type { OsrsCharacterFactory, renderCharacterPreview } from "@/game/osrs";
-import { SPRITES, ensureSprites, spriteState, type SpriteName } from "@/ui/kit/sprites";
+import { ensureSprites } from "@/ui/kit/sprites";
 import { installMobileGuards } from "./mobile";
 
 /**
@@ -57,17 +57,6 @@ function loadFonts(): Promise<void> {
   return withTimeout(Promise.all(FONT_FACES.map((face) => document.fonts.load(face))), FONT_TIMEOUT_MS);
 }
 
-/** Loads every registered sprite, reporting the share settled (loaded or missing). */
-function loadSprites(onProgress: (fraction: number) => void): Promise<void> {
-  const names = Object.keys(SPRITES) as SpriteName[];
-  const settled = () => names.reduce((n, name) => n + (spriteState(name).status === "pending" ? 0 : 1), 0) / Math.max(1, names.length);
-  const timer = setInterval(() => onProgress(settled()), 120);
-  return ensureSprites().finally(() => {
-    clearInterval(timer);
-    onProgress(1);
-  });
-}
-
 let running: Promise<GameRuntime> | null = null;
 let failedEngine: Engine | null = null;
 
@@ -92,8 +81,8 @@ async function boot(attempt: Attempt): Promise<GameRuntime> {
     parts.fonts = 1;
     publish();
   });
-  const sprites = loadSprites((f) => {
-    parts.sprites = f;
+  const sprites = ensureSprites().then(() => {
+    parts.sprites = 1;
     publish();
   });
 

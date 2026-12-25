@@ -17,7 +17,7 @@ function deferred<T = void>() {
 const loads = vi.hoisted(() => ({
   engines: [] as { load: { resolve: () => void; reject: (err: Error) => void }; progress: (p: Progress) => void; destroyed: boolean }[],
   fonts: [] as { resolve: () => void }[],
-  sprites: { pending: true, settled: Promise.resolve() },
+  sprites: Promise.resolve(),
 }));
 
 vi.mock("@/game", () => ({
@@ -43,9 +43,7 @@ vi.mock("@/game", () => ({
 }));
 vi.mock("@/game/osrs", () => ({ createCharacterFactory: () => ({}), renderCharacterPreview: () => undefined }));
 vi.mock("@/ui/kit/sprites", () => ({
-  SPRITES: { one: {}, two: {} },
-  spriteState: (name: string) => ({ status: loads.sprites.pending && name === "two" ? "pending" : "ok" }),
-  ensureSprites: () => loads.sprites.settled,
+  ensureSprites: () => loads.sprites,
 }));
 vi.mock("./mobile", () => ({ installMobileGuards: () => undefined }));
 
@@ -64,7 +62,7 @@ describe("startBoot", () => {
     sprites = deferred();
     loads.engines.length = 0;
     loads.fonts.length = 0;
-    loads.sprites = { pending: true, settled: sprites.promise };
+    loads.sprites = sprites.promise;
     const load = () => {
       const font = deferred();
       loads.fonts.push(font);
@@ -133,7 +131,6 @@ describe("startBoot", () => {
 
     second.engine.load.resolve();
     settleFonts(loads.fonts);
-    loads.sprites.pending = false;
     sprites.resolve();
     await flush();
     await expect(second.running).resolves.toBe(bootStore.getState().runtime);

@@ -177,14 +177,20 @@ const REFERENCING_FILES = [
   "api/_lib/sharePage.ts",
 ];
 
+/** Generated modules that name the exact bytes of a binary asset: [module, constants' prefix, asset]. */
+const DESCRIBED_ASSETS = [
+  ["src/game/osrs/catalog.generated.ts", "ACTOR_DATA", "public/game/actors/actors.bin"],
+  ["src/lib/spritePack.generated.ts", "SPRITE_PACK", "public/game/sprites/pack.bin"],
+] as const;
+
 /** `/game/...` and `og*.png` paths (relative to public/) in HTML, JSON, CSS or TS source. */
 const ASSET_REFERENCE = /(?<![\w-])(game\/[\w./-]+?\.(?:png|ttf|glb|bin|wav|json|css)|og(?:-[a-z]+)?\.png)(?![\w.])/g;
 
 /**
  * Where the code at `root` and the lock disagree: a referenced asset the lock
- * lacks, actor data other than catalog.generated.ts describes, a cache other
- * than the one shared/world-meta.json was baked from, or a lock entry outside
- * the untracked asset set. Empty when they agree. Needs no asset files.
+ * lacks, actor data or a sprite pack other than its generated module describes,
+ * a cache other than the one shared/world-meta.json was baked from, or a lock
+ * entry outside the untracked asset set. Empty when they agree. Needs no asset files.
  */
 export function codeProblems(root: string, lock: AssetLock): string[] {
   const problems: string[] = [];
@@ -198,25 +204,25 @@ export function codeProblems(root: string, lock: AssetLock): string[] {
   for (const source of REFERENCING_FILES) {
     for (const match of read(source).matchAll(ASSET_REFERENCE)) referenced.set(`public/${match[1]}`, source);
   }
-  for (const match of read("src/ui/kit/spriteIds.ts").matchAll(/\bbake:\s*"([\w-]+)"/g)) {
-    referenced.set(`public/game/sprites/${match[1]}.png`, "src/ui/kit/spriteIds.ts");
-  }
   for (const [file, source] of referenced) {
     if (inAssetScope(file) ? !lock.files[file] : !fs.existsSync(path.join(root, file))) {
       problems.push(`${source} uses ${file}, which is neither in the repository nor in ${LOCK_FILE}`);
     }
   }
 
-  const catalog = read("src/game/osrs/catalog.generated.ts");
-  const hash = /ACTOR_DATA_HASH = "([0-9a-f]+)"/.exec(catalog)?.[1];
-  const bytes = Number(/ACTOR_DATA_BYTES = (\d+)/.exec(catalog)?.[1]);
-  const actors = lock.files["public/game/actors/actors.bin"];
-  if (!hash || !bytes) problems.push("src/game/osrs/catalog.generated.ts has no ACTOR_DATA_HASH / ACTOR_DATA_BYTES");
-  else if (!actors) problems.push(`${LOCK_FILE} has no public/game/actors/actors.bin`);
-  else if (!actors.sha256.startsWith(hash) || actors.bytes !== bytes) {
-    problems.push(
-      `src/game/osrs/catalog.generated.ts describes actors.bin ${hash} (${bytes} bytes) but ${LOCK_FILE} has ${actors.sha256.slice(0, 12)} (${actors.bytes} bytes): bake again and commit both`,
-    );
+  for (const [module, prefix, asset] of DESCRIBED_ASSETS) {
+    const source = read(module);
+    const name = path.basename(asset);
+    const hash = new RegExp(`${prefix}_HASH = "([0-9a-f]+)"`).exec(source)?.[1];
+    const bytes = Number(new RegExp(`${prefix}_BYTES = (\\d+)`).exec(source)?.[1]);
+    const locked = lock.files[asset];
+    if (!hash || !bytes) problems.push(`${module} has no ${prefix}_HASH / ${prefix}_BYTES`);
+    else if (!locked) problems.push(`${LOCK_FILE} has no ${asset}`);
+    else if (!locked.sha256.startsWith(hash) || locked.bytes !== bytes) {
+      problems.push(
+        `${module} describes ${name} ${hash} (${bytes} bytes) but ${LOCK_FILE} has ${locked.sha256.slice(0, 12)} (${locked.bytes} bytes): bake again and commit both`,
+      );
+    }
   }
 
   const meta = JSON.parse(read("shared/world-meta.json")) as { cache?: { name?: string } };
