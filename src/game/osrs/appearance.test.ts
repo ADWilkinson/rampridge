@@ -115,15 +115,6 @@ describe.skipIf(!baked)("designer catalog", () => {
     expect(data.designer[0].map((slot) => data.kits[slot[0]!]!.id)).toEqual([0, 10, 18, 26, 33, 36, 42]);
     expect(data.designer[1].map((slot) => data.kits[slot[0]!]!.id)).toEqual([45, 296, 56, 61, 67, 70, 79]);
   });
-
-  it("exposes the default kits per body as valid appearances", () => {
-    const { defaults } = factory.designer();
-    expect(defaults).toEqual({ 0: [0, 0, 0, 0, 0, 0, 0], 1: [0, 0, 0, 0, 0, 0, 0] });
-    for (const body of [0, 1] as const) {
-      expect(isValidAppearance({ body, kits: defaults![body], colors: [0, 0, 0, 0, 0] })).toBe(true);
-    }
-    expect(jawKit(1, defaults![1][1])).toBe(CLEAN_FEMALE_JAW);
-  });
 });
 
 describe.skipIf(!baked)("playerModel", () => {

@@ -15,8 +15,6 @@ export interface CharacterFactoryOptions {
   smoothing?: boolean;
   /** Cross-fade between sequences (walk to idle, emote start/end) in ms when smoothing; default 120, 0 cuts. */
   sequenceBlendMs?: number;
-  /** Override where actors.bin is fetched from. */
-  url?: string;
 }
 
 export interface LoadedActors {
@@ -24,7 +22,7 @@ export interface LoadedActors {
   clips: Map<number, SequenceClip>;
 }
 
-export const ACTOR_DATA_URL = `${import.meta.env.BASE_URL}game/actors/actors.bin?v=${ACTOR_DATA_HASH}`;
+const ACTOR_DATA_URL = `${import.meta.env.BASE_URL}game/actors/actors.bin?v=${ACTOR_DATA_HASH}`;
 
 let shared: Promise<LoadedActors> | null = null;
 let settled = false;
@@ -35,9 +33,9 @@ const progressListeners = new Set<(fraction: number) => void>();
  * shares the result. Progress is reported against the known uncompressed
  * size, so it is accurate whether or not the host compresses the file.
  */
-export function loadActors(onProgress?: (fraction: number) => void, url = ACTOR_DATA_URL): Promise<LoadedActors> {
+export function loadActors(onProgress?: (fraction: number) => void): Promise<LoadedActors> {
   if (onProgress && !settled) progressListeners.add(onProgress);
-  shared ??= fetchActors(url)
+  shared ??= fetchActors()
     .then((bytes) => {
       const data = decodeActorData(bytes);
       settled = true;
@@ -60,8 +58,8 @@ export function provideActors(data: ActorData): LoadedActors {
   return loaded;
 }
 
-async function fetchActors(url: string): Promise<Uint8Array> {
-  const res = await fetch(url);
+async function fetchActors(): Promise<Uint8Array> {
+  const res = await fetch(ACTOR_DATA_URL);
   if (!res.ok) throw new Error(`actors.bin: HTTP ${res.status}`);
   const report = (n: number) => {
     const fraction = Math.min(1, n / ACTOR_DATA_BYTES);
@@ -108,7 +106,7 @@ export class OsrsCharacterFactory implements CharacterFactory {
   private readonly smoothing: boolean;
   private readonly blendMs: number;
 
-  constructor(private readonly options: CharacterFactoryOptions = {}) {
+  constructor(options: CharacterFactoryOptions = {}) {
     this.smoothing = options.smoothing ?? true;
     this.blendMs = Math.max(0, options.sequenceBlendMs ?? 120);
     this.materials[0].name = "osrs-actor-opaque";
@@ -120,7 +118,7 @@ export class OsrsCharacterFactory implements CharacterFactory {
       onProgress?.(1);
       return;
     }
-    this.loaded = await loadActors(onProgress, this.options.url);
+    this.loaded = await loadActors(onProgress);
     onProgress?.(1);
   }
 
@@ -238,12 +236,6 @@ export class OsrsCharacterFactory implements CharacterFactory {
       if (oldest !== undefined) this.litCache.delete(oldest);
     }
     return lit;
-  }
-
-  dispose(): void {
-    for (const m of this.materials) m.dispose();
-    this.litCache.clear();
-    this.npcCache.clear();
   }
 
   private require(): LoadedActors {

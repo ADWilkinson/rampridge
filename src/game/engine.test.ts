@@ -140,7 +140,7 @@ describe("the engine's sprites", () => {
     const engine = new GameEngine(characters);
     await engine.load();
     const sprites = engine["sprites"];
-    expect(sprites).toEqual({ cross: [], compass: null, npcDot: null, playerDot: null, marker: null });
+    expect(sprites).toEqual({ cross: [], npcDot: null, playerDot: null, marker: null });
     expect(engine["minimap"]!["sprites"]).toBe(sprites);
 
     online = true;
@@ -148,7 +148,6 @@ describe("the engine's sprites", () => {
     await vi.waitFor(() => expect(sprites.cross).toHaveLength(8));
     expect(sprites.cross[4]).toBe(pack.get("cross_red_1"));
     expect(sprites).toMatchObject({
-      compass: pack.get("compass"),
       npcDot: pack.get("mapdot_npc"),
       playerDot: pack.get("mapdot_player"),
       marker: pack.get("map_marker"),

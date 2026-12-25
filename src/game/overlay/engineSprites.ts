@@ -16,7 +16,6 @@ export const ENGINE_SPRITES = {
     "cross_red_3",
     "cross_red_4",
   ],
-  compass: "compass",
   npcDot: "mapdot_npc",
   playerDot: "mapdot_player",
   /** The red flag on the walk destination. */

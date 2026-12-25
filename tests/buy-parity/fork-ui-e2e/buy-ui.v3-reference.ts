@@ -705,7 +705,7 @@ describe("RampRidge buy, full UI on a Base fork", () => {
  * `test.fails` keeps the suite green until the fix lands, then flips red so
  * the marker gets removed. The observations come from the scenarios above.
  */
-/** E2E_EXPECT_FIXED=1 runs the bug checks as plain tests: green once the fixes are in (or with E2E_SRC_DIR=patched). */
+/** E2E_EXPECT_FIXED=1 runs the bug checks as plain tests: green once the fixes are in. */
 const bugTest = process.env.E2E_EXPECT_FIXED === "1" ? test : test.fails;
 
 describe("known RampRidge buy-flow bugs (test.fails until fixed)", () => {

@@ -11,7 +11,6 @@
  */
 (() => {
   if (window.__clock) return;
-  const realSetTimeout = window.setTimeout.bind(window);
   const EPOCH = Date.parse("2026-10-11T18:30:00Z");
   let now = 1000;
 
@@ -127,10 +126,5 @@
     return now;
   }
 
-  window.__clock = {
-    advance,
-    now: () => now,
-    realSetTimeout,
-    pending: () => timers.size,
-  };
+  window.__clock = { advance };
 })();
