@@ -25,6 +25,7 @@ import {
   isVerificationError,
   missingPayLink,
   noOffersText,
+  noteHolds,
   onchainDepositId,
   openingTradeAmount,
   orderByLiquidity,
@@ -680,5 +681,18 @@ describe("Payment scroll checklist", () => {
       const firstPlain = items.findIndex((i) => !i.important);
       expect(firstPlain === -1 || items.slice(firstPlain).every((i) => !i.important)).toBe(true);
     }
+  });
+});
+
+describe("a trade that fell through", () => {
+  const note = { text: "That offer is no longer available. Try another amount.", amount: 50, at: 1_000 };
+
+  it("is explained until the amount changes or a newer offer arrives", () => {
+    expect(noteHolds(note, 50, null)).toBe(true);
+    // The offer that fell through may still be in the cache.
+    expect(noteHolds(note, 50, 900)).toBe(true);
+    expect(noteHolds(note, 50, 1_200)).toBe(false);
+    expect(noteHolds(note, 60, null)).toBe(false);
+    expect(noteHolds(null, 50, null)).toBe(false);
   });
 });

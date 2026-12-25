@@ -88,8 +88,8 @@ describe("send copy", () => {
     expect(formatSendAmount(1_250_500_000n)).toBe("1,250.50");
     expect(formatSendAmount(1_234n)).toBe("0.001234");
     expect(formatSendAmount(125_401_999n)).toBe("125.401999");
-    expect(sendLabel(25_000_000n, TO)).toBe("Send 25.00 USDC to 0xd8dA…6045");
-    expect(sentMessage(25_000_000n, TO)).toBe("You sent 25.00 USDC to 0xd8dA…6045.");
+    expect(sendLabel(25_000_000n, TO)).toBe("Send 25.00 USDC to 0xd8dA...6045");
+    expect(sentMessage(25_000_000n, TO)).toBe("You sent 25.00 USDC to 0xd8dA...6045.");
   });
 });
 
@@ -104,7 +104,7 @@ describe("sendUsdc", () => {
     expect(sendCalls).toHaveBeenCalledTimes(1);
     const [calls, opts] = sendCalls.mock.calls[0] ?? [];
     expect(calls).toEqual([usdcTransferCall(TO, 25_000_000n)]);
-    expect(opts).toEqual({ label: "Send 25.00 USDC to 0xd8dA…6045" });
+    expect(opts).toEqual({ label: "Send 25.00 USDC to 0xd8dA...6045" });
     expect(pending.read(FROM)).toBeNull();
   });
 

@@ -26,6 +26,12 @@ export function usdcHistoryUrl(address: string): string {
   return `${BASESCAN}/address/${address}#tokentxns`;
 }
 
+/** Whether the text so far could be the start of an address ("", "0", "0x12ab"), so it is too early to call it wrong. */
+export function mayStillBeTyping(text: string): boolean {
+  const typed = text.replace(/\s+/g, "");
+  return typed.length < 42 && /^(0(x[0-9a-f]*)?)?$/i.test(typed);
+}
+
 // ---------------------------------------------------------------------------
 // Amount
 
