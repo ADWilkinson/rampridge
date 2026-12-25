@@ -119,7 +119,7 @@ function rateFor(currency: FiatCode, platform: BuyPlatformId, factor = 1): bigin
   return (BigInt(Math.round(value * 1e6)) * RATE_ONE) / 1_000_000n;
 }
 
-/** RampRidge's referrer fee as live Curator prices it (BUY_REFERRER_FEE). */
+/** The referrer fee RampRidge asks for (BUY_REFERRER_FEE). Live quotes leave it out. */
 const REFERRER_BPS = 50n;
 
 export interface FixtureFees {
@@ -127,6 +127,8 @@ export interface FixtureFees {
   referrer?: boolean;
   /** Rate-manager fee in basis points (default 0). */
   managerBps?: number;
+  /** Peer's own fee in basis points (default 95). */
+  serviceBps?: number;
 }
 
 /** A Curator quote shaped like a live one, normalised by the real market code. */
@@ -142,7 +144,8 @@ export function fixtureQuote(opts: {
 }): BuyQuote {
   const rate = opts.rate ?? rateFor(opts.currency, opts.platform);
   const gross = (opts.fiat * RATE_ONE) / rate;
-  const service = (gross * 95n) / 10_000n;
+  const serviceBps = opts.fees?.serviceBps ?? 95;
+  const service = (gross * BigInt(serviceBps)) / 10_000n;
   const manager = (gross * BigInt(opts.fees?.managerBps ?? 0)) / 10_000n;
   const withReferrer = opts.fees?.referrer ?? true;
   const referrer = withReferrer ? (gross * REFERRER_BPS) / 10_000n : 0n;
@@ -157,7 +160,7 @@ export function fixtureQuote(opts: {
     zkp2pFeeAmount: service.toString(),
     managerFeeAmount: manager.toString(),
     totalFeeAmount: (service + manager + referrer).toString(),
-    serviceFeeBps: 95,
+    serviceFeeBps: serviceBps,
     takerReferralFeeBps: 0,
     takerReferralFeeAmount: "0",
     ...(withReferrer ? { referrerFeeAmount: referrer.toString(), referrerFeeBps: Number(REFERRER_BPS) } : {}),

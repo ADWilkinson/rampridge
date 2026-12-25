@@ -443,7 +443,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "ex-quoted-noref",
     group: "Exchange",
-    label: "Buy offer: best quote without RampRidge's fee (fallback)",
+    label: "Buy offer: best quote with only Peer's fee (as live quotes are)",
     open: { id: "exchange" },
     market: { referrerFee: false },
     setup: (e) => quoteFor(e),
@@ -645,7 +645,7 @@ const SCENARIOS: Scenario[] = [
   { id: "pay-alipay-rules", group: "Payment", label: "Alipay order (rules not yet read)", open: { id: "payment" }, market: CNY_INR, setup: (e) => place(e, ALIPAY_ORDER) },
   { id: "pay-alipay-nopid", group: "Payment", label: "Alipay order without the seller's payment code", open: { id: "payment" }, market: CNY_INR, pidMissing: true, setup: reloadAlipayNoPid },
   { id: "pay-upi", group: "Payment", label: "UPI order (Amazon Pay, QR only, rules read)", open: { id: "payment" }, market: CNY_INR, setup: (e) => place(e, UPI_ORDER), clicks: [ACK] },
-  { id: "pay-fee-waived", group: "Payment", label: "Order with RampRidge's fee waived (TOFIAT seller)", open: { id: "payment" }, market: { referrerFee: false }, setup: (e) => place(e) },
+  { id: "pay-peer-fee", group: "Payment", label: "Order with only Peer's fee (as live quotes are)", open: { id: "payment" }, market: { referrerFee: false }, setup: (e) => place(e) },
   { id: "pay-zelle", group: "Payment", label: "Zelle order (choose bank)", open: { id: "payment" }, setup: (e) => place(e, { fiat: "80", currency: "USD", platform: "zelle" }) },
   {
     id: "pay-zelle-expired",

@@ -17,7 +17,6 @@ import {
   effectiveRate,
   errorActions,
   errorText,
-  feeWaived,
   fiatAmountText,
   fiatOfferLabel,
   fiatUnits,
@@ -585,15 +584,6 @@ describe("stallPeerPayOnly", () => {
     expect(stallPeerPayOnly("PayPal")).toBe(true);
     expect(stallPeerPayOnly("cashapp")).toBe(false);
     expect(stallPeerPayOnly("revolut")).toBe(false);
-  });
-});
-
-describe("feeWaived", () => {
-  const fees = { serviceBps: 95, service: 1_202_531n, manager: 0n, referrer: 632_911n, referrerBps: 50, total: 1_835_442n };
-  it("is true only when the order's fees on record carry no RampRidge leg", () => {
-    expect(feeWaived(order({ fees }))).toBe(false);
-    expect(feeWaived(order({ fees: { ...fees, referrer: 0n, referrerBps: null, total: 1_202_531n } }))).toBe(true);
-    expect(feeWaived(order({ fees: null }))).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@ import { Checkbox, CountdownText, ParchmentScroll, PleaseWait, QrCode, StoneButt
 import { useGame } from "../context";
 import { useBuy, useBuyDeps, useNeedsComputer, useVerificationError } from "./deps";
 import { useBuyOrderEvents } from "./events";
-import { feeBreakdown } from "./fees";
+import { feeSentence } from "./fees";
 import { useEnterKey } from "./hooks";
 import {
   EXPIRY_WARN_MS,
@@ -15,7 +15,6 @@ import {
   expectedUsdcText,
   extensionHeadsUp,
   extensionsPage,
-  feesTakenText,
   missingPayLink,
   paidClaimed,
   payButtonLabel,
@@ -25,7 +24,7 @@ import {
   txInFlight,
   type ChecklistItem,
 } from "./model";
-import { BuyErrorPanel, PendingPayout, DismissOfferPrompt, FeeWaivedNote, HelpLine, LoginButton, VERIFY_ON_COMPUTER_TEXT } from "./parts";
+import { BuyErrorPanel, PendingPayout, DismissOfferPrompt, HelpLine, LoginButton, VERIFY_ON_COMPUTER_TEXT } from "./parts";
 import { PracticeNote, usePractice } from "./practiceContext";
 
 const ORDER_STEPS = new Set(["awaitingPayment", "verifying", "selectPayment", "fulfilling", "error"]);
@@ -471,7 +470,7 @@ function Instructions({ buy, order, mobile, onCompact }: { buy: BuyFlowStore; or
           </button>
         </div>
       )}
-      <OrderFees order={order} />
+      {order.fees && <p className="rs-p11 rb-ink-muted rb-pay__fees">{feeSentence(order.fees)}</p>}
       {/* BuyErrorPanel carries its own help line. */}
       {buy.step !== "error" && <HelpLine order={order} tone="parchment" />}
     </div>
@@ -645,16 +644,6 @@ function Instructions({ buy, order, mobile, onCompact }: { buy: BuyFlowStore; or
 
       {footer}
     </div>
-  );
-}
-
-/** "Fees already taken: 1.20 USDC Peer + 0.63 USDC RampRidge (0.5%)." when the order recorded them, or that RampRidge's was waived. */
-function OrderFees({ order }: { order: BuyOrder }) {
-  return (
-    <>
-      {order.fees && <p className="rs-p11 rb-ink-muted rb-pay__fees">{feesTakenText(feeBreakdown(order.fees))}</p>}
-      <FeeWaivedNote order={order} tone="parchment" className="rb-pay__fees" />
-    </>
   );
 }
 

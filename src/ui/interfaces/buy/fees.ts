@@ -1,29 +1,36 @@
 import { formatUsdc } from "@/peer/format";
 import type { BuyQuoteFees } from "@/peer/market";
 
+const usdc = (value: bigint) => `${formatUsdc(value, { rounding: "ceil" })} USDC`;
+
 /**
- * The fee line on every buy confirm screen, naming who takes what:
- * "1.19 USDC Peer + 0.13 USDC rate manager + 0.67 USDC RampRidge (0.5%)".
- * Peer's part is the total less the rate manager's and RampRidge's, so a
- * seller's rate-manager fee is never presented as Peer's. All of it is
- * already taken from the USDC the player receives.
+ * The fee on a buy, and who takes it, in one sentence: "Peer takes a 2.95 USDC
+ * fee, already out of the USDC you receive, and may share part of it with
+ * RampRidge." Peer's part is the total less everybody else's, so a seller's
+ * rate-manager fee is never presented as Peer's. A fee rounds up, so the
+ * sentence never claims less than is taken.
+ *
+ * A quote doesn't say who Peer pays out of its fee. For sellers listed with
+ * the TOFIAT code Peer signs a share of it to RampRidge's own wallet
+ * (`duplicatesReferrerLeg` in src/peer/buy/chain.ts), hence "may share".
  */
-export function feeBreakdown(fees: BuyQuoteFees): string {
+export function feeSentence(fees: BuyQuoteFees): string {
   const ours = fees.referrer > 0n ? fees.referrer : 0n;
   const manager = fees.manager > 0n ? fees.manager : 0n;
-  const takerReferral = fees.takerReferral ?? 0n;
-  const rest = fees.total - ours - manager - takerReferral;
-  const peer = rest > 0n ? rest : 0n;
-  const parts = [`${formatUsdc(peer)} USDC Peer`];
-  if (manager > 0n) parts.push(`${formatUsdc(manager)} USDC rate manager`);
-  if (takerReferral > 0n) parts.push(`${formatUsdc(takerReferral)} USDC referral`);
-  if (ours > 0n) {
-    const rate = fees.referrerBps !== null ? ` (${trimPercent(fees.referrerBps / 100)}%)` : "";
-    parts.push(`${formatUsdc(ours)} USDC RampRidge${rate}`);
-  }
-  return parts.join(" + ");
-}
+  const referral = fees.takerReferral ?? 0n;
+  const peer = fees.total - ours - manager - referral;
 
-function trimPercent(value: number): string {
-  return value.toFixed(2).replace(/\.?0+$/, "");
+  const takers: [string, bigint][] = [
+    ["Peer", peer],
+    ["the seller's rate manager", manager],
+    ["a referrer", referral],
+    ["RampRidge", ours],
+  ];
+  const parts = takers.filter(([, fee]) => fee > 0n).map(([who, fee], i) => (i === 0 ? `${who} takes a ${usdc(fee)} fee` : `${who} takes ${usdc(fee)}`));
+  if (!parts.length) return "No fee is taken from this order.";
+
+  const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
+  const shared = peer > 0n && ours === 0n ? `, and ${parts.length === 1 ? "may share part of it" : "Peer may share part of its fee"} with RampRidge` : "";
+  const text = `${list}, already out of the USDC you receive${shared}.`;
+  return text[0]!.toUpperCase() + text.slice(1);
 }
