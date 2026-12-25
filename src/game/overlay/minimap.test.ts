@@ -1,5 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { minimapTileAt, type ScreenRect } from "./minimap";
+import { SEED_MINIMAP_GEO, minimapTileAt, parseMinimapGeo, type ScreenRect } from "./minimap";
 
 /** The 152 px minimap canvas, drawn at `zoom` screen px per CSS px with its top-left at (1000, 20). */
 function canvasAt(zoom: number): { rect: ScreenRect; css: number } {
@@ -53,5 +54,20 @@ describe("minimapTileAt", () => {
   it("falls back to 1:1 for a canvas that is not laid out", () => {
     const rect = { left: 0, top: 0, width: 152, height: 152 };
     expect(minimapTileAt(76 + 20, 76, rect, 0, 0, 3184.5, 3439.5, 0)).toEqual({ x: 3189, y: 3439 });
+  });
+});
+
+describe("SEED_MINIMAP_GEO", () => {
+  const baked = new URL("../../../public/game/world/minimap.json", import.meta.url);
+
+  it("covers the area the bake draws, so the map lines up without its JSON", () => {
+    // The bake's area (SURROUNDINGS in scripts/bake/lib/region.ts) and the size of the image it draws.
+    const area = { pixelsPerTile: 4, minX: 3164, minY: 3414, maxX: 3206, maxY: 3462 };
+    expect(SEED_MINIMAP_GEO).toEqual(parseMinimapGeo(area, 172, 196));
+  });
+
+  it.skipIf(!existsSync(baked))("matches the baked minimap.json", () => {
+    const json = JSON.parse(readFileSync(baked, "utf8")) as { width: number; height: number };
+    expect(SEED_MINIMAP_GEO).toEqual(parseMinimapGeo(json, json.width, json.height));
   });
 });
