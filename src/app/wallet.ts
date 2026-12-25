@@ -30,7 +30,6 @@ interface WalletBridgeState {
   loginQueued: boolean;
 }
 
-/** The wallet before the wallet stack has loaded: not ready, logged out, nothing to sign with. */
 let loadedPublicClient: PublicClient | null = null;
 
 /** Loads the read-only Base client (most of viem, which the title doesn't need). */
@@ -66,6 +65,7 @@ const deferredPublicClient = new Proxy({} as PublicClient, {
   },
 });
 
+/** The wallet before the wallet stack has loaded: not ready, logged out, nothing to sign with. */
 export const LOADING_WALLET: WalletContextValue = {
   ready: false,
   authenticated: false,

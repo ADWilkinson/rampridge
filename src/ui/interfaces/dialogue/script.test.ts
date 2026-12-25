@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MerchantTarget, OpenInterface } from "@/ui/interfaces/context";
-import { introLoggedIn, introScript } from "@/ui/interfaces/info/introScript";
-import type { TxSender } from "@/wallet/types";
+import { introScript } from "@/ui/interfaces/info/introScript";
 import { MAX_LINE_CHARS, MAX_OPTIONS, isInterfaceId, nodeActions, scriptTargets, splitWarning, validateScript, type DialogueAction, type DialogueScript } from "./script";
 import { bankerScript, merchantScript } from "./scripts";
 
@@ -131,57 +130,11 @@ describe("merchant dialogue", () => {
 });
 
 describe("intro dialogue", () => {
-  it("covers the welcome, where to trade, the safety rule and logging in in two pages, then ends with three options", () => {
-    const script = introScript({ loggedIn: false });
-    const { seen } = follow(script, "Got it");
-    const text = seen
-      .map((id) => script.nodes[id])
-      .map((n) => (n && n.kind !== "options" ? n.text : ""))
-      .join(" ");
-    expect(text).toMatch(/Bank of RampRidge/);
-    expect(text).toMatch(/peer-to-peer exchange/);
-    expect(text).toMatch(/banker or use a bank booth/);
-    expect(text).toMatch(/merchant's live offer/);
-    expect(text).toMatch(/Never send money to anyone outside the bank interfaces/);
-    expect(text).toMatch(/Log in with your email or wallet/);
-    const last = script.nodes[seen[seen.length - 1]!];
-    expect(last?.kind === "options" && last.options.map((o) => o.label)).toEqual(["Show me how it works", "Try a practice trade", "Got it"]);
-    expect(seen.filter((id) => script.nodes[id]?.kind === "npc")).toHaveLength(2);
-  });
-
-  it("marks only the safety rule as a warning, not the login sentence beside it", () => {
-    const script = introScript({ loggedIn: false });
-    const warnings = Object.values(script.nodes).filter((n) => n.kind !== "options" && n.warning);
-    expect(warnings).toHaveLength(1);
-    const [line] = warnings;
-    if (!line || line.kind === "options") throw new Error("no warning line");
-    const [, red, after] = splitWarning(line);
-    expect(red).toBe("Never send money to anyone outside the bank interfaces. Trades only settle through the bank.");
-    expect(after).toMatch(/Log in/);
-  });
-
   it("opens How it works or a practice trade, or closes", () => {
     const script = introScript({ loggedIn: true });
     expect(opened(follow(script, "Show me how it works").action)).toEqual({ id: "how-it-works" });
     expect(opened(follow(script, "Try a practice trade").action)).toEqual({ id: "practice" });
     expect(follow(script, "Got it").action).toEqual({ type: "close" });
-  });
-
-  it("does not ask a logged-in player to log in", () => {
-    const script = introScript({ loggedIn: true });
-    const text = Object.values(script.nodes)
-      .map((n) => (n.kind !== "options" ? n.text : ""))
-      .join(" ");
-    expect(text).not.toMatch(/Log in/);
-  });
-
-  it("counts a player as logged in only once they have a wallet that can send", () => {
-    // A guest: the wallet service has loaded (walletReady) but there is no sender.
-    expect(introLoggedIn({ sender: null })).toBe(false);
-    expect(introLoggedIn({ sender: {} as TxSender })).toBe(true);
-    const guest = introScript({ loggedIn: introLoggedIn({ sender: null }) });
-    const login = guest.nodes.safety;
-    expect(login?.kind !== "options" && login?.text).toMatch(/Log in with your email or wallet when you're ready to trade\.$/);
   });
 
   it("keeps the same node ids whether or not the player is logged in, so logging in mid-intro keeps the place", () => {

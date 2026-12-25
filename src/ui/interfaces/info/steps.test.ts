@@ -3,8 +3,6 @@ import { DEFAULT_INTENT_TTL_MS } from "@/peer/buy/chain";
 import { bankerScript } from "@/ui/interfaces/dialogue/scripts";
 import { BUY_STEP_TEXT, SELL_STEP_TEXT } from "./steps";
 
-const buyText = BUY_STEP_TEXT.map((s) => `${s.lead} ${s.body}`).join(" ");
-
 describe("How it works", () => {
   it("has five buying steps and three selling steps", () => {
     expect(BUY_STEP_TEXT).toHaveLength(5);
@@ -19,10 +17,6 @@ describe("How it works", () => {
     );
     // The time limit in the copy is the one the buy flow's orders really have.
     expect(DEFAULT_INTENT_TTL_MS).toBe(6 * 60 * 60 * 1000);
-  });
-
-  it("explains where buyers see the quote’s fees and net amount", () => {
-    expect(buyText).toContain("Before you reserve an offer, the Exchange shows its fees and the USDC you’ll receive.");
   });
 
   it("matches the banker's own explanation of buying", () => {

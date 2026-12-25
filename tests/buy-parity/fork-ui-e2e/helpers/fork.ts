@@ -28,6 +28,7 @@ import {
   type TransactionReceipt,
 } from "viem";
 import { base } from "viem/chains";
+import { hideUpstream } from "../../../fork/setup/upstream";
 
 export const ORCHESTRATOR: Address = "0x014025fDE093f8701d86e9f38e2C3a9b779cb5c7";
 export const ESCROW: Address = "0x777777779d229cdF3110e9de47943791c26300Ef";
@@ -93,7 +94,7 @@ export class Fork {
     this.proc.stderr?.on("data", (c: Buffer) => (stderr += c.toString()));
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
-      if (this.proc.exitCode !== null) throw new Error(`anvil exited: ${stderr.split(upstream).join("<upstream>").slice(0, 400)}`);
+      if (this.proc.exitCode !== null) throw new Error(`anvil exited: ${hideUpstream(stderr, upstream).slice(0, 400)}`);
       try {
         if ((await this.client.getChainId()) === 8453) return;
       } catch {
@@ -111,7 +112,13 @@ export class Fork {
 
   /** Back to the live chain head, so Curator's quotes and signatures match the fork's deposits and clock. */
   async resetToLatest(): Promise<bigint> {
-    await this.test.reset({ jsonRpcUrl: upstreamRpcUrl() });
+    const upstream = upstreamRpcUrl();
+    try {
+      await this.test.reset({ jsonRpcUrl: upstream });
+    } catch (e) {
+      // viem's error holds the whole request, address included.
+      throw new Error(`anvil_reset failed: ${hideUpstream(e instanceof Error ? e.message : String(e), upstream)}`);
+    }
     // A reset drops --auto-impersonate; the buyer and the verifier owner send unsigned.
     await this.client.request({ method: "anvil_autoImpersonateAccount" as never, params: [true] as never });
     return this.client.getBlockNumber();

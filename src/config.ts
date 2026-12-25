@@ -13,8 +13,7 @@ export const USDC_DECIMALS = 6;
  * Peer protocol contracts on Base (production), as `@zkp2p/sdk`'s
  * `getContracts(8453, "production")` lists them; a test keeps the two equal.
  * USDC transferred straight to any of them is stuck there, so Send refuses
- * them as recipients. EscrowV2, OrchestratorV3 and WhitelistPolicy (with
- * USDC) are also the gas sponsor's allowlist for smart wallets.
+ * them as recipients.
  */
 export const PEER_CONTRACTS = {
   EscrowV2: "0x777777779d229cdF3110e9de47943791c26300Ef",

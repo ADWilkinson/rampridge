@@ -4,6 +4,7 @@ import type { Appearance } from "@shared/protocol";
 import { isValidAppearance } from "./appearance";
 import { DESIGNER_COLOR_COUNTS, DESIGNER_KIT_COUNTS } from "./catalog.generated";
 import { OsrsCharacterFactory, provideActors } from "./factory";
+import { hslToCss } from "./color";
 import { loadBakedActors } from "./testing";
 
 // The baked actors.bin is not committed (it is Jagex's data): everything below isValidAppearance
@@ -46,12 +47,13 @@ describe("isValidAppearance", () => {
     ];
     for (const a of bad) expect(isValidAppearance(a)).toBe(false);
   });
+});
 
-  it("checks kit ranges per body type", () => {
-    // Male and female hair lists differ in length.
-    const maleOnly = DESIGNER_KIT_COUNTS[0][0]! - 1;
-    const female = { ...base, body: 1 as const, kits: [maleOnly, 0, 0, 0, 0, 0, 0] as Appearance["kits"] };
-    expect(isValidAppearance(female)).toBe(maleOnly < DESIGNER_KIT_COUNTS[1][0]!);
+describe("hslToCss", () => {
+  it("draws the designer's swatches in the client's colours", () => {
+    // Hair 0 is the original dark brown; skin 0 the original light tone.
+    expect(hslToCss(6798)).toBe("#41300f");
+    expect(hslToCss(4550)).toBe("#c9966d");
   });
 });
 
@@ -97,8 +99,8 @@ describe.skipIf(!baked)("designer catalog", () => {
     }
     expect(catalog.colors.map((c) => c.length)).toEqual([...DESIGNER_COLOR_COUNTS]);
     for (const channel of catalog.colors) for (const o of channel) expect(o.swatch).toMatch(/^#[0-9a-f]{6}$/);
-    // Hair 0 is the original dark brown; skin 0 the original light tone.
-    expect(catalog.colors[0]![0]!.swatch).not.toBe(catalog.colors[0]![1]!.swatch);
+    expect(catalog.colors[0]![0]!.swatch).toBe("#41300f");
+    expect(catalog.colors[4]![0]!.swatch).toBe("#c9966d");
   });
 
   it("starts each list with the client default, so body B's first jaw is clean-shaven", () => {

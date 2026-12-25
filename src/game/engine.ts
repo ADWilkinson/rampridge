@@ -797,6 +797,7 @@ export class GameEngine implements Engine {
     if (enabled) {
       this.cam.releaseKeys();
       this.setHover(null, 0);
+      this.releaseMerchant();
       this.arrivalPending = true;
     } else {
       if (this.arrivalPending && this.local) this.frameArrival();
@@ -855,6 +856,7 @@ export class GameEngine implements Engine {
     this.pending = null;
     this.queued = null;
     this.destination = null;
+    this.releaseMerchant();
     this.applyStall(actor, init.pid, null);
     this.rebuildActorList();
     this.hintBanker = -1;
@@ -1182,6 +1184,10 @@ export class GameEngine implements Engine {
     this.sound.setEnabled(enabled);
   }
 
+  setSoundVolume(gain: number): void {
+    this.sound.setVolume(gain);
+  }
+
   setReducedMotion(enabled: boolean): void {
     this.motion.setSetting(enabled);
   }
@@ -1505,8 +1511,10 @@ export class GameEngine implements Engine {
 
   private onArrived(pending: Pending, targetTile: Tile): void {
     const target = pending.target;
+    const state = target.kind === "merchant" ? this.merchants.get(target.merchantId) : undefined;
+    // Reached without a step, so no walk (planPath) has let the last merchant go.
+    if (this.engagedMerchant !== state) this.releaseMerchant();
     if (target.kind === "merchant") {
-      const state = this.merchants.get(target.merchantId);
       if (state) {
         state.engagedUntil = performance.now() + ENGAGE_MS;
         this.engagedMerchant = state;

@@ -31,12 +31,12 @@ export function formatSendAmount(amount: bigint): string {
   return formatUnitsTruncated(amount, USDC_DECIMALS, { minFractionDigits: 2, maxFractionDigits: USDC_DECIMALS });
 }
 
-/** The wallet prompt label, e.g. "Send 25.00 USDC to 0x1234…abcd". */
+/** The wallet prompt label, e.g. "Send 25.00 USDC to 0x1234...abcd". */
 export function sendLabel(amount: bigint, to: Address): string {
   return `Send ${formatSendAmount(amount)} USDC to ${shortAddress(to)}`;
 }
 
-/** "You sent 25.00 USDC to 0x1234…abcd." for the chatbox. */
+/** "You sent 25.00 USDC to 0x1234...abcd." for the chatbox. */
 export function sentMessage(amount: bigint, to: Address): string {
   return `You sent ${formatSendAmount(amount)} USDC to ${shortAddress(to)}.`;
 }

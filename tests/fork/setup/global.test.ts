@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { setup } from "./global";
@@ -40,13 +41,15 @@ describe("fork setup", () => {
     ["as given", `https://base.example/v2/${KEY}`, `https://base.example/v2/${KEY}`],
     ["normalised", `https://Base.Example/v2/${KEY}`, `https://base.example/v2/${KEY}`],
     ["in the query", `https://base.example?key=${KEY}`, `https://base.example/?key=${KEY}`],
+    ["without a scheme", `base.example/v2/${KEY}`, `base.example/v2/${KEY}`],
   ])("never repeats the upstream key when a re-fork fails (%s)", async (_, upstream, echoed) => {
     vi.stubEnv("FORK_RPC_URL", await anvilThatCannotReset(`error sending request for url (${echoed})`));
     vi.stubEnv("FORK_UPSTREAM_RPC_URL", upstream);
     vi.stubEnv("FORK_KEEP_STATE", undefined);
+    // Vitest prints an error's own fields too, so look at the whole of it.
     const failure = await setup().then(
       () => "",
-      (e: unknown) => String(e),
+      (e: unknown) => inspect(e),
     );
     expect(failure).toContain("anvil_reset failed: error sending request for url (<upstream>)");
     expect(failure).not.toContain(KEY);

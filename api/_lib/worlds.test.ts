@@ -6,9 +6,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { getContracts, resolveFiatCurrencyBytes32, resolvePaymentMethodHash } from "@zkp2p/sdk";
-import { erc20Abi } from "viem";
-import type { Abi } from "viem";
 import { beforeEach, describe, expect, it } from "vitest";
 import { encodePath, PLAYER_TIMEOUT_MS } from "../../shared/protocol";
 import type { ActResponse, PlayerRecord, SessionResponse } from "../../shared/protocol";
@@ -16,7 +13,6 @@ import { DEFAULT_APPEARANCE, SPAWN_TILE } from "../../shared/world";
 import type { ApiErrorBody } from "../../shared/world";
 import { DEFAULT_OPEN_WORLDS, DEFAULT_WORLD_CAP, MAX_WORLDS, softTarget, worldIds } from "../../shared/worlds";
 import type { WorldListResponse } from "../../shared/worlds";
-import type { DepositRead } from "./chain";
 import { createActHandler } from "./handlers/act";
 import { createPruneHandler } from "./handlers/prune";
 import { createSessionHandler } from "./handlers/session";
@@ -26,7 +22,16 @@ import { playerPath } from "./players";
 import { PRESENCE_BUSY_MESSAGE, PRESENCE_LOCK_MS, presencePath } from "./presence";
 import { pruneLight } from "./prune";
 import { STALL_RECHECK_MS } from "./stallSweep";
-import { encodeLog, jsonRequest, readBody, TEST_CRON_SECRET, TEST_SECRET, testDeps } from "./testing";
+import {
+  boughtReceipt,
+  jsonRequest,
+  readBody,
+  TEST_CRON_SECRET,
+  TEST_SECRET,
+  TEST_WALLET as wallet,
+  testDeposit,
+  testDeps,
+} from "./testing";
 import type { TestDeps } from "./testing";
 import { verifySession } from "./token";
 import {
@@ -262,19 +267,8 @@ describe("hopping worlds (World Switcher)", () => {
   });
 
   it("carries the player's stall to the new world, and the sweep follows it there", async () => {
-    const wallet = "0x4068d180e4051c7abc91bc17b897738622f1cbbb";
-    const revolut = resolvePaymentMethodHash("revolut", { env: "production" });
-    const gbp = resolveFiatCurrencyBytes32("GBP");
     let available = 9_966_326n;
-    const deposit = (): DepositRead => ({
-      depositId: 5559n,
-      depositor: wallet,
-      token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-      acceptingIntents: true,
-      available,
-      paymentMethods: [{ hash: revolut, active: true, currencies: [{ code: gbp, minConversionRate: 750_000_000_000_000_000n }] }],
-    });
-    deps.chainStub.readDeposit = async () => deposit();
+    deps.chainStub.readDeposit = async () => testDeposit({ available });
     const seller = await arrive();
     deps.memory.write(`profiles/${seller.pid}/w`, wallet);
     deps.memory.write(`${playerPath(301, seller.pid)}/w`, wallet);
@@ -383,22 +377,8 @@ describe("one player, one record (presence/{pid})", () => {
   });
 
   it("a leave or a stall action with a token from before a hop leaves the player and their stall alone", async () => {
-    const wallet = "0x4068d180e4051c7abc91bc17b897738622f1cbbb";
     let available = 9_966_326n;
-    deps.chainStub.readDeposit = async () => ({
-      depositId: 5559n,
-      depositor: wallet,
-      token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-      acceptingIntents: true,
-      available,
-      paymentMethods: [
-        {
-          hash: resolvePaymentMethodHash("revolut", { env: "production" }),
-          active: true,
-          currencies: [{ code: resolveFiatCurrencyBytes32("GBP"), minConversionRate: 750_000_000_000_000_000n }],
-        },
-      ],
-    });
+    deps.chainStub.readDeposit = async () => testDeposit({ available });
     const seller = await arrive();
     deps.memory.write(`profiles/${seller.pid}/w`, wallet);
     deps.memory.write(`${playerPath(301, seller.pid)}/w`, wallet);
@@ -502,41 +482,14 @@ describe("moderation is global", () => {
 });
 
 describe("world news", () => {
-  const wallet = "0x4068d180e4051c7abc91bc17b897738622f1cbbb";
   const tx = `0x${"ab".repeat(32)}`;
-  const { abis } = getContracts(8453, "production");
 
   it("reaches every open world, and a closed one players are still in, under one key", async () => {
     const buyer = await arrive(302);
-    const lingering = await arrive(303);
-    void lingering;
+    await arrive(303);
     deps.memory.write(OPEN_WORLDS_PATH, 2);
     deps.memory.write(`profiles/${buyer.pid}/w`, wallet);
-    const { orchestrators, usdc, verifiers } = deps.chainStub.contracts;
-    const intentHash = `0x${"11".repeat(32)}`;
-    deps.chainStub.getReceipt = async () => ({
-      status: "success",
-      blockTimestampMs: deps.clock.now - 10_000,
-      logs: [
-        encodeLog(
-          abis.unifiedPaymentVerifier as Abi,
-          "PaymentVerified",
-          {
-            intentHash,
-            method: resolvePaymentMethodHash("revolut", { env: "production" }),
-            currency: resolveFiatCurrencyBytes32("GBP"),
-            amount: 3_950n,
-            timestamp: 0n,
-            paymentId: `0x${"22".repeat(32)}`,
-            payeeId: `0x${"33".repeat(32)}`,
-          },
-          verifiers[0]!,
-          5,
-        ),
-        encodeLog(erc20Abi, "Transfer", { from: orchestrators[0]!, to: wallet, value: 50_000_000n }, usdc, 6),
-        encodeLog(abis.orchestratorV3 as Abi, "IntentFulfilled", { intentHash, fundsTransferredTo: wallet, amount: 50_000_000n, isManualRelease: false }, orchestrators[0]!, 7),
-      ],
-    });
+    deps.chainStub.getReceipt = async () => boughtReceipt(deps, wallet, 50_000_000n, 3_950n);
     expect((await act(buyer, { type: "announce", kind: "bought", tx })).status).toBe(200);
     const keys = [301, 302, 303].map((w) => Object.keys((deps.memory.read(`worlds/${w}/events`) ?? {}) as object));
     expect(keys[0]).toHaveLength(1);
@@ -572,7 +525,6 @@ describe("the per-world prune", () => {
     expect(deps.memory.read("meta/worldChat/303")).toBeNull();
     // Open worlds stay, empty or not.
     expect(deps.memory.read("worlds/302/chat")).not.toBeNull();
-    void a;
   });
 
   it("the cron visits every possible world, so players in a world nobody counts are pruned too", async () => {

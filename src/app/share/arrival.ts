@@ -58,11 +58,14 @@ export function arrivedFromShare(): boolean {
   return pending;
 }
 
-/** The world the first entry of this visit asks for: the link's world once, then "auto" (the server picks). */
-export function takeWorldRequest(): WorldRequest {
-  const world = worldRequest;
+/** The world the next entry asks for: the link's world until the player has got in once, then "auto" (the server picks). */
+export function requestedWorld(): WorldRequest {
+  return worldRequest ?? "auto";
+}
+
+/** The player is in: later entries of this visit leave the world to the server. */
+export function clearWorldRequest(): void {
   worldRequest = null;
-  return world ?? "auto";
 }
 
 /** The first welcome line: the share welcome once for a shared-trade arrival, the usual one after that. */

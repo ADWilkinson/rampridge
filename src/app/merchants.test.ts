@@ -224,11 +224,12 @@ describe("buildMerchants", () => {
     ]);
     expect(merchants.map((m) => m.spec.name)).toEqual(["Wise trader", "Revolut EUR trader", "Revolut GBP trader"]);
     expect(merchants.map((m) => m.fiatAmount)).toEqual([102, 94, 79]);
-    for (const { spec } of merchants) {
-      expect(spec.seed).toBe(spec.id);
-      expect(spec.platform).toBe(spec.platform.toLowerCase());
-      expect(spec.currency).toBe(spec.currency.toUpperCase());
-    }
+    for (const { spec } of merchants) expect(spec.seed).toBe(spec.id);
+  });
+
+  it("writes platforms in lower case and currencies in capitals", () => {
+    const [merchant] = buildMerchants([{ book: book("Wise", "usd", 300), quote: quoted("1.02", 102) }]);
+    expect(merchant!.spec).toMatchObject({ platform: "wise", currency: "USD" });
   });
 
   it("builds the short shouts on request, keeping ids, names and amounts", () => {

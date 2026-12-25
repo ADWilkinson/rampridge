@@ -255,8 +255,8 @@ describe("Varrock West Bank collision", () => {
     const ends = [t(3184, 3439), t(3181, 3445), t(3185, 3436), t(3190, 3430)];
     for (const s of starts) {
       for (const e of ends) {
-        const path = findPath(map, s, e);
-        if (!path) continue;
+        const path = findPath(map, s, e)!;
+        expect(path.at(-1)).toEqual(e);
         expect(isValidPath(map, path)).toBe(true);
         expect(checkPath(server, path, [s])).toBeNull();
       }

@@ -206,7 +206,7 @@ interface ContactRule {
 /** Words that often follow "@" or "$" in trade talk ("@ market rate"). */
 const SIGIL_STOPWORDS = new Set(
   (
-    "the this that these those my your our their his her its any all some same each every one best better good great " +
+    "the this that these those you my your our their his her its any all some same each every one best better good great " +
     "fair market rate rates price prices cost par peg spot mid around about least most once only low lower lowest high " +
     "higher highest current live home work bank booth noon night"
   ).split(" "),
@@ -223,7 +223,7 @@ const HANDLE_STOPWORDS = new Set(
 );
 
 const PAY_PLATFORMS =
-  "venmo|cash\\s*app|zelle|paypal|revolut|wise|monzo|chime|n26|luxon|mercado\\s*pago|monobank|x\\s*money|apple\\s*pay|google\\s*pay";
+  "venmo|cash\\s*app|zelle|paypal|revolut|wise|monzo|chime|n26|luxon|mercado\\s*pago|monobank|x\\s*money|apple\\s*pay|google\\s*pay|alipay|upi";
 const MESSENGERS =
   "telegram|tg|whatsapp|signal|discord|snapchat|snap|instagram|insta|ig|kik|wechat|skype|viber|email|e-mail|gmail";
 /** Filler between a platform and the handle: "venmo me at", "zelle: ", "tg id". */
@@ -232,6 +232,9 @@ const HANDLE_FILLER = "(?:[\\s:=>#-]+(?:me|to|at|on|is|via|my|id|tag|handle|user
 const HANDLE_LIKE = "([a-z](?=[a-z0-9_.#-]*(?:[0-9_#]|[.-][a-z0-9]))[a-z0-9_.#-]{2,})";
 /** Sign-offs written after "gg/" that are not a Discord invite ("gg/wp"). */
 const GG_SIGNOFFS = new Set(["wp", "ez", "gl", "hf", "glhf", "ty", "no", "re", "go"]);
+/** An amount, a currency or both in front of "@" is a price ("100usdc@wise"), not the name in a payment address. */
+const PRICED = /^(?=.)(?:\d[\d.,]*[kmb]?)?(?:usdc?|gbp|eur|cad|aud|nzd|chf|sgd|mxn|cny|inr)?$/i;
+const PLATFORM_NAME = new RegExp(`^(?:${PAY_PLATFORMS})$`, "i");
 /** Names for a payment handle ("revtag", "Wise tag", "cashtag"): any word after one is a handle. */
 const PAY_TAGS = "(?:rev(?:olut)?|wise|cash(?:\\s*app)?|pay|zelle|venmo|monzo|paypal)\\s*tags?";
 
@@ -256,6 +259,11 @@ const CONTACT_RULES: readonly ContactRule[] = [
   { re: /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi },
   {
     re: /[a-z0-9._%+-]+\s*(?:\(\s*at\s*\)|\[\s*at\s*\]|\{\s*at\s*\})\s*[a-z0-9-]+(?:(?:\.|\s*(?:\(\s*dot\s*\)|\[\s*(?:dot|\.)\s*\]|\{\s*dot\s*\})\s*)[a-z0-9-]+)+/gi,
+  },
+  // Payment addresses whose provider has no dot ("name@okaxis"), but not trade talk ("selling@market", "100 USDC@wise").
+  {
+    re: /([a-z0-9._-]+)@([a-z][a-z0-9]+)/gi,
+    accept: (m) => !SIGIL_STOPWORDS.has(m[2]!.toLowerCase()) && !(PRICED.test(m[1]!) && PLATFORM_NAME.test(m[2]!)),
   },
   // Links: http(s), hxxp and www.
   { re: /\b(?:h[tx]{2}ps?|ftp)\s*:\s*\/\s*\/\S*/gi },

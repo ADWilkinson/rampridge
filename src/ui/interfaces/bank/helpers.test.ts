@@ -158,6 +158,12 @@ describe("examine text", () => {
     ]);
   });
 
+  it("says a part-sold order is waiting when nobody holds any of it", () => {
+    const lines = examineLines({ row: row({ state: "delivering", totalAmount: U(500), filledAmount: U(120), pendingAmount: 0n, availableAmount: U(380) }), payouts: null });
+    expect(lines[1]).toBe("Part filled, waiting for a buyer.");
+    expect(lines.join(" ")).not.toContain("is paying");
+  });
+
   it("labels each platform's rate when an order has several payout methods, and paused legs", () => {
     const lines = examineLines({
       row: row({ returnedAmount: U(20) }),
@@ -651,7 +657,7 @@ describe("submission steps and recovery", () => {
     const reconcile = { recovery: { action: "reconcile" as const, label: "Check status", hint: "" } };
     expect(errorButtons(reconcile)).toEqual([{ kind: "reconcile", label: "Check status" }]);
     expect(errorButtons({ recovery: { ...reconcile.recovery, canDiscard: true } }).map((b) => b.kind)).toEqual(["reconcile", "discard"]);
-    expect(errorButtons({ recovery: { action: "retryAccessPolicy", label: "Finish setup", hint: "" } })).toEqual([{ kind: "recover", label: "Finish setup" }]);
+    expect(errorButtons({ recovery: { action: "retryAccessPolicy", label: "Check saved order", hint: "" } })).toEqual([{ kind: "recover", label: "Check saved order" }]);
     expect(errorBlocksForm(reconcile)).toBe(true);
     expect(errorBlocksForm({ recovery: { action: "retryAccessPolicy", label: "", hint: "" } })).toBe(true);
   });

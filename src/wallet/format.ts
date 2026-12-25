@@ -1,12 +1,12 @@
 import { USDC_DECIMALS } from "@/config";
 
-/** `0x1234…abcd`. Returns "" for an empty value and the input unchanged when it is too short to shorten. */
+/** `0x1234...abcd`. Returns "" for an empty value and the input unchanged when it is too short to shorten. */
 export function shortAddress(address: string | null | undefined, head = 4, tail = 4): string {
   if (!address) return "";
   const body = address.startsWith("0x") ? address.slice(2) : address;
   if (body.length <= head + tail + 1) return address;
   const prefix = address.startsWith("0x") ? "0x" : "";
-  return `${prefix}${body.slice(0, head)}…${body.slice(-tail)}`;
+  return `${prefix}${body.slice(0, head)}...${body.slice(-tail)}`;
 }
 
 /** Case-insensitive address equality that treats missing values as unequal. */

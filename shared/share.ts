@@ -180,6 +180,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   chime: "Chime",
   n26: "N26",
   alipay: "Alipay",
+  upi: "UPI",
   luxon: "Luxon",
   monobank: "Monobank",
   xmoney: "X Money",
