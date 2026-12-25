@@ -195,6 +195,8 @@
     "public/game/ui/icon-192.png": { "bytes": 1175, "sha256": "76a87cfd56345c4a6773ef9240e10ace854fb75993b3016d7c671d6122861cf9" },
     "public/game/ui/icon-512.png": { "bytes": 2134, "sha256": "d84df6d36a5eb5506c7c0402cc9727460e19463ab98250221213ea37deab2fa7" },
     "public/game/ui/icon-maskable-512.png": { "bytes": 1834, "sha256": "ca0ace27f2a4ecc3e8a6780e1dfb17b108cd5f113a31276fae83e3ca2f75b787" },
+    "public/game/ui/title-tall.webp": { "bytes": 46322, "sha256": "ffc7f98f9bf978be1b0d6db96f3aa58df26916cfd6d712eb823c266635397118" },
+    "public/game/ui/title.webp": { "bytes": 83954, "sha256": "d9bd02988a85ffb3e4e027da6a2bfe7bd5655cd4267e170a32bf3db1dd4058f2" },
     "public/game/world/minimap-icons/anvil.png": { "bytes": 172, "sha256": "d82cb6a8d821f01e064b76f082f115a1ef3c5be41fe362cce7d2a993caf976df" },
     "public/game/world/minimap-icons/bank.png": { "bytes": 193, "sha256": "a078a9ea22be06ef1875468b8eb227ca5cb56e7a82800bed079013c585479481" },
     "public/game/world/minimap-icons/clothes_shop.png": { "bytes": 211, "sha256": "7f5cbedf0811a4e3a62ddfd0bb72b9ed8d9c05e5cde325d4a20bc35ad8a72e3d" },

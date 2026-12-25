@@ -37,10 +37,12 @@
     <meta name="twitter:description" content="Walk into Varrock West Bank and buy or sell USDC for Revolut, Venmo, Wise and more with real players. Every trade settles on Base through Peer." />
     <meta name="twitter:image" content="https://www.rampridge.xyz/og.png" />
     <meta name="twitter:image:alt" content="Varrock West Bank from Old School RuneScape, full of players and merchants shouting USDC offers, under the RampRidge logo." />
-    <!-- The world model and the title logo start downloading with the code instead of after it (about 0.2 s
-         sooner to the title on Fast 4G). Low priority so they never hold up the page's scripts and styles. -->
-    <link rel="preload" href="/game/world/varrock-west-bank-objects.glb" as="fetch" crossorigin fetchpriority="low" />
+    <!-- What the title draws, then the world model: they start downloading with the code instead of after it.
+         Low priority where they would hold up the page's scripts and styles. -->
+    <link rel="preload" href="/game/ui/title.webp" as="image" fetchpriority="high" media="not all and (max-aspect-ratio: 4/5)" />
+    <link rel="preload" href="/game/ui/title-tall.webp" as="image" fetchpriority="high" media="(max-aspect-ratio: 4/5)" />
     <link rel="preload" href="/game/ui/logo.png" as="image" fetchpriority="low" />
+    <link rel="preload" href="/game/world/varrock-west-bank-objects.glb" as="fetch" crossorigin fetchpriority="low" />
     <!-- The live loading bar's font (font-display: block), so its text shows the moment it replaces the one below. -->
     <link rel="preload" href="/game/fonts/RuneScape-Bold-12.ttf" as="font" type="font/ttf" crossorigin />
     <!-- Paints the loader before any script runs; React replaces #root's content with the live bar. -->

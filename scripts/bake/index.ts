@@ -10,7 +10,8 @@
  *   bun run bake -- --no-lock                       # leave assets.lock.json alone
  *
  * Steps (in order): collision, world, minimap, sprites, fonts, sounds, ui,
- * then actors. ui renders the wordmark with headless Chrome (CHROME_PATH).
+ * then actors, then title, which the engine draws from all of them. ui and
+ * title render with headless Chrome (CHROME_PATH).
  * Finally it records every untracked output in assets.lock.json (see
  * ../assets.ts), the list scripts/deploy.sh ships.
  */
@@ -26,6 +27,7 @@ import { bakeFonts } from "./steps/fonts";
 import { bakeMinimap } from "./steps/minimap";
 import { bakeSounds } from "./steps/sounds";
 import { bakeSprites } from "./steps/sprites";
+import { bakeTitle } from "./steps/title";
 import { bakeUi } from "./steps/ui";
 import { bakeWorld } from "./steps/world";
 
@@ -38,6 +40,7 @@ const STEPS: [string, (cache: Cache) => Promise<unknown>][] = [
   ["fonts", () => bakeFonts()],
   ["sounds", bakeSounds],
   ["ui", bakeUi],
+  ["title", () => bakeTitle()],
 ];
 
 function parseList(flag: string): Set<string> | undefined {
@@ -59,6 +62,13 @@ function lockedCache(info: Cache["info"]): LockedCache {
   return { openrs2, name: info.name, revision: info.revision, timestamp: info.timestamp, size: info.size };
 }
 
+function bakeActors(): void {
+  console.log("[actors] actors/index.ts");
+  const tsx = path.join(BAKE_DIR, "node_modules/.bin/tsx");
+  const r = spawnSync(fs.existsSync(tsx) ? tsx : "tsx", ["actors/index.ts"], { cwd: BAKE_DIR, stdio: "inherit" });
+  if (r.status !== 0) throw new Error(`actors/index.ts exited with ${r.status ?? r.signal}`);
+}
+
 async function main() {
   const only = parseList("only");
   const skip = parseList("skip") ?? new Set<string>();
@@ -69,18 +79,12 @@ async function main() {
   const cache = await openCache();
   console.log(`cache ${cache.info.name} (build ${cache.info.revision}, ${cache.info.timestamp}) opened in ${Date.now() - t0} ms`);
   for (const [name, run] of STEPS) {
+    if (name === "title" && runActors) bakeActors();
     if ((only && !only.has(name)) || skip.has(name)) continue;
     const t = Date.now();
     console.log(`[${name}]`);
     await run(cache);
     console.log(`  done in ${((Date.now() - t) / 1000).toFixed(1)} s`);
-  }
-
-  if (runActors) {
-    console.log("[actors] actors/index.ts");
-    const tsx = path.join(BAKE_DIR, "node_modules/.bin/tsx");
-    const r = spawnSync(fs.existsSync(tsx) ? tsx : "tsx", ["actors/index.ts"], { cwd: BAKE_DIR, stdio: "inherit" });
-    if (r.status !== 0) throw new Error(`actors/index.ts exited with ${r.status ?? r.signal}`);
   }
   if (!process.argv.includes("--no-lock")) {
     const { lock, added, removed, changed } = writeLock(REPO_DIR, lockedCache(cache.info));

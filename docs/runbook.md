@@ -107,11 +107,12 @@ vercel logs --environment production --no-branch --since 15m --query client-erro
 ```
 
 4. The title downloads none of the Peer SDK, Privy, WalletConnect or Firebase.
-   The title needs only the shell, the engine and the game assets; the realtime
-   client, the world screen, the light interfaces and the merchants (Peer SDK)
-   load once the title is idle, and the trading interfaces, the Peer SDK, Privy
-   and WalletConnect once the world is idle or a player opens them.
-   `src/app/titleGraph.test.ts` guards the source; this checks what is served:
+   Before the world is in, the page needs only the shell, the engine and the
+   game assets; the realtime client, the world screen, the light interfaces and
+   the merchants (Peer SDK) load once it is, and the trading interfaces, the
+   Peer SDK, Privy and WalletConnect once the world is idle or a player opens
+   them. `src/app/titleGraph.test.ts` guards the source; this checks what is
+   served:
 
    ```bash
    SITE=https://www.rampridge.xyz node --input-type=module <<'EOF'

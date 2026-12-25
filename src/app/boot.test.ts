@@ -18,6 +18,7 @@ const loads = vi.hoisted(() => ({
   engines: [] as { load: { resolve: () => void; reject: (err: Error) => void }; progress: (p: Progress) => void; destroyed: boolean }[],
   fonts: [] as { resolve: () => void }[],
   sprites: Promise.resolve(),
+  picture: Promise.resolve(),
 }));
 
 vi.mock("@/game", () => ({
@@ -54,6 +55,7 @@ const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe("startBoot", () => {
   let sprites = deferred();
+  let picture = deferred();
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -63,12 +65,18 @@ describe("startBoot", () => {
     loads.engines.length = 0;
     loads.fonts.length = 0;
     loads.sprites = sprites.promise;
+    picture = deferred();
+    loads.picture = picture.promise;
     const load = () => {
       const font = deferred();
       loads.fonts.push(font);
       return font.promise;
     };
     vi.stubGlobal("document", { fonts: { load }, createElement: () => ({ style: {} }) });
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("Image", class {
+      decode = () => loads.picture;
+    });
   });
 
   afterEach(() => {
@@ -135,5 +143,52 @@ describe("startBoot", () => {
     await flush();
     await expect(second.running).resolves.toBe(bootStore.getState().runtime);
     expect(bootStore.getState()).toMatchObject({ fraction: 1, label: "Ready", error: null });
+  });
+
+  it("shows the title as soon as its picture, sprites and fonts are in, while the world downloads", async () => {
+    const { bootStore, startBoot } = await import("./boot");
+    await attempt(startBoot);
+    settleFonts(loads.fonts);
+    sprites.resolve();
+    await flush();
+    expect(bootStore.getState().title).toBe(false);
+    picture.resolve();
+    await flush();
+    expect(bootStore.getState()).toMatchObject({ title: true, runtime: null, error: null });
+  });
+
+  it("keeps the loading bar until the world is in when the picture can't be loaded", async () => {
+    const { bootStore, startBoot } = await import("./boot");
+    const { running, engine } = await attempt(startBoot);
+    picture.reject(new Error("404"));
+    settleFonts(loads.fonts);
+    sprites.resolve();
+    await flush();
+    expect(bootStore.getState()).toMatchObject({ title: false, runtime: null, error: null });
+    engine.load.resolve();
+    await running;
+    expect(bootStore.getState()).toMatchObject({ title: false, label: "Ready" });
+  });
+
+  it("keeps the title through a failed download, and gives a waiting player the game from the retry", async () => {
+    const { bootStore, startBoot, whenLoaded } = await import("./boot");
+    const first = await attempt(startBoot);
+    settleFonts(loads.fonts);
+    sprites.resolve();
+    picture.resolve();
+    await flush();
+    let game: unknown = null;
+    void whenLoaded().then((runtime) => (game = runtime));
+    first.engine.load.reject(new Error("offline"));
+    await flush();
+    expect(bootStore.getState()).toMatchObject({ title: true, error: FAILED });
+    expect(game).toBeNull();
+
+    const second = await attempt(startBoot);
+    expect(bootStore.getState()).toMatchObject({ title: true, error: null });
+    settleFonts(loads.fonts);
+    second.engine.load.resolve();
+    expect(await second.running).toBe(await whenLoaded());
+    expect(game).toBe(bootStore.getState().runtime);
   });
 });

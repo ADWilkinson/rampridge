@@ -5,11 +5,19 @@ import { ensureSprites } from "@/ui/kit/sprites";
 import { installMobileGuards } from "./mobile";
 
 /**
- * Loads everything the game needs before the title screen: the engine and
- * three.js (a separate chunk, imported here so the loading screen paints
- * first), the world and character data, the interface sprites and the
- * RuneScape fonts. One engine exists for the whole session.
+ * Loads the game: the engine and three.js (a separate chunk, imported here so
+ * the loading screen paints first), the world and character data, the
+ * interface sprites and the RuneScape fonts. The title needs only the last
+ * two and a still picture of its scene, so it shows while the world is on
+ * its way. One engine exists for the whole session.
  */
+
+/**
+ * The title scene's first frame (scripts/bake/steps/title.ts), and the same
+ * for upright windows, which the title's camera frames differently
+ * (PORTRAIT_ASPECT in game/render/camera.ts). index.html preloads them.
+ */
+export const TITLE_PICTURE = { wide: "/game/ui/title.webp", tall: "/game/ui/title-tall.webp", tallWhen: "(max-aspect-ratio: 4/5)" };
 
 export interface GameRuntime {
   engine: Engine;
@@ -27,10 +35,12 @@ export interface BootState {
   fraction: number;
   label: string;
   error: string | null;
+  /** The title can show, over its picture until the world is in. */
+  title: boolean;
   runtime: GameRuntime | null;
 }
 
-export const bootStore = createStore<BootState>(() => ({ fraction: 0, label: "Loading", error: null, runtime: null }));
+export const bootStore = createStore<BootState>(() => ({ fraction: 0, label: "Loading", error: null, title: false, runtime: null }));
 
 const FONT_FACES = ['16px "RS Plain 11"', '16px "RS Plain 12"', '16px "RS Bold 12"', '16px "RS Quill 8"', '32px "RS Quill"'];
 const FONT_TIMEOUT_MS = 8_000;
@@ -55,6 +65,13 @@ function withTimeout(task: Promise<unknown>, ms: number): Promise<void> {
 function loadFonts(): Promise<void> {
   if (typeof document === "undefined" || !("fonts" in document)) return Promise.resolve();
   return withTimeout(Promise.all(FONT_FACES.map((face) => document.fonts.load(face))), FONT_TIMEOUT_MS);
+}
+
+/** Resolves when the title's picture can be drawn. Without one the loading bar stays until the world is in. */
+async function loadPicture(): Promise<void> {
+  const img = new Image();
+  img.src = matchMedia(TITLE_PICTURE.tallWhen).matches ? TITLE_PICTURE.tall : TITLE_PICTURE.wide;
+  await img.decode();
 }
 
 let running: Promise<GameRuntime> | null = null;
@@ -85,6 +102,10 @@ async function boot(attempt: Attempt): Promise<GameRuntime> {
     parts.sprites = 1;
     publish();
   });
+  Promise.all([sprites, fonts, loadPicture()]).then(
+    () => bootStore.setState({ title: true }),
+    () => undefined,
+  );
 
   const [game, osrs] = await Promise.all([import("@/game"), import("@/game/osrs")]);
   parts.code = 1;
@@ -125,8 +146,23 @@ async function boot(attempt: Attempt): Promise<GameRuntime> {
       if (mounted) return;
       mounted = true;
       engine.mount(host);
+      // Mounting asked for the engine's first frame before this, so by now it has been drawn: fade it in (app.css).
+      requestAnimationFrame(() => host.classList.add("is-drawn"));
     },
   };
+}
+
+/** The game once it is in, however many tries that takes. */
+export function whenLoaded(): Promise<GameRuntime> {
+  return new Promise((resolve) => {
+    const check = ({ runtime }: BootState) => {
+      if (!runtime) return;
+      unsubscribe();
+      resolve(runtime);
+    };
+    const unsubscribe = bootStore.subscribe(check);
+    check(bootStore.getState());
+  });
 }
 
 /** Starts loading (once); safe to call again after a failure to retry. */

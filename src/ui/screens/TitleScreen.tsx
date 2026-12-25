@@ -13,6 +13,8 @@ export interface TitleScreenProps {
   termsHref?: string;
   /** Which action is in progress. */
   busy?: "play" | "login" | null;
+  /** Said instead of "Entering the bank" while Play waits for the game to download. */
+  progress?: ReactNode;
   /** Plain-English error from the last attempt. */
   error?: string | null;
   className?: string;
@@ -48,6 +50,7 @@ export function TitleScreen({
   onHowItWorks,
   termsHref = "/terms",
   busy = null,
+  progress = null,
   error = null,
   className,
 }: TitleScreenProps) {
@@ -87,7 +90,7 @@ export function TitleScreen({
         <p className="rs-title__tagline rs-p12">Buy and sell USDC for cash with real players. Settled on-chain by Peer.</p>
         {busy ? (
           <p className="rs-title__busy rs-b12">
-            <PleaseWait text={busy === "play" ? "Entering the bank" : "Opening login"} />
+            {(busy === "play" && progress) || <PleaseWait text={busy === "play" ? "Entering the bank" : "Opening login"} />}
           </p>
         ) : (
           <div className="rs-title__buttons">

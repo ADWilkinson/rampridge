@@ -22,13 +22,17 @@ coins sound and a world announcement; a sell order shows in the bank as a
 ## Screens
 
 1. **Loading**: black background, the classic orange loading bar with
-   "Loading - please wait." and a percentage while assets stream.
+   "Loading - please wait." and a percentage, until the title can show, and
+   for a download that failed ("Try again").
 2. **Title screen**: the RampRidge logo in the gold bevelled RuneScape
-   wordmark style over a dark scene of the bank (rendered from the real
-   scene, slowly orbiting). Buttons: "Play now" (enter as a guest with a
-   generated name) and "Existing user" (opens Privy). A one-line explanation
-   under the logo: "Buy and sell USDC for cash with real players. Settled
-   on-chain by Peer." Footer links: How it works, Peer, Terms.
+   wordmark style over a dark scene of the bank: a still picture of it while
+   the world downloads, then the real scene, slowly orbiting, fades in.
+   Everything on it works from the start; a player who presses Play before
+   the world is in sees the download's percentage in the title box. Buttons:
+   "Play now" (enter as a guest with a generated name) and "Existing user"
+   (opens Privy). A one-line explanation under the logo: "Buy and sell USDC
+   for cash with real players. Settled on-chain by Peer." Footer links: How
+   it works, Peer, Terms.
 3. **Character design** (first visit only, skippable): the original
    "Welcome to RampRidge" design interface with arrows for head, jaw, torso,
    arms, hands, legs, feet, colour swatches, male/female, and a display-name

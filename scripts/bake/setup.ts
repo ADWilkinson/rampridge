@@ -51,10 +51,11 @@ async function main() {
   const cmp = compareWithLock(REPO_DIR, lock);
   const total = Object.keys(lock.files).length;
   console.log(`  ${cmp.matched.length} of ${total} files are byte-identical to production (${LOCK_FILE}).`);
-  const captured = cmp.missing.filter((f) => /^public\/og(-square|-bg)?\.png$/.test(f));
+  // The title pictures are only missing when there is no Chrome to draw them with; the bake says so.
+  const captured = cmp.missing.filter((f) => /^public\/(og(-square|-bg)?\.png|game\/ui\/title(-tall)?\.webp)$/.test(f));
   const missing = cmp.missing.filter((f) => !captured.includes(f));
   if (captured.length > 0) {
-    console.log(`  Not built here: the link preview cards, which scripts/og captures from the running game (the game works without them):\n${list(captured)}`);
+    console.log(`  Not built here (the game works without them): the link preview cards, which scripts/og captures from the running game, or the title pictures without Chrome:\n${list(captured)}`);
   }
   if (missing.length > 0) console.log(`  Missing after the bake:\n${list(missing)}`);
   if (cmp.changed.length > 0) {

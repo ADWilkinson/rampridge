@@ -193,7 +193,9 @@ docs/         design.md (product spec), runbook.md (operations)
 
 ### Load order
 
-Title = shell + engine + game assets. Title idle = the realtime client and
+Title = shell + sprites + fonts + a still picture of its scene
+(`public/game/ui/title*.webp`); the engine and the world download behind it and
+the live scene fades in over the picture. World in = the realtime client and
 world screen, then the light interfaces and the merchants (Peer SDK). World
 idle or on demand = the trading interfaces, the Peer SDKs, Privy and
 WalletConnect. `src/app/titleGraph.test.ts` keeps the Peer SDKs, the wallet

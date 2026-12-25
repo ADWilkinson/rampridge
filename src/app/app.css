@@ -7,9 +7,23 @@
   background: #000;
 }
 
-.rr-viewport {
+.rr-viewport,
+.rr-title-picture {
   position: absolute;
   inset: 0;
+}
+/* The title scene until the engine draws it: the same scene, framed as the engine frames it. */
+.rr-title-picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rr-engine-host {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.rr-engine-host.is-drawn {
+  opacity: 1;
 }
 
 /* Overlays let clicks through to the scene except on the windows inside them (.rs-window-host children). */

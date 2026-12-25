@@ -77,7 +77,7 @@ export async function bakeUi(cache: BakeCache): Promise<void> {
         height: Math.round(size * 1.6),
         transparent: true,
       });
-      return encodePng(trim(decodePng(r.png), Math.ceil(size * 0.04)));
+      return encodePng(trim(decodePng(r.image), Math.ceil(size * 0.04)));
     };
     writeIfChanged(path.join(UI_DIR, "logo.png"), await wordmark(LOGO_SIZE));
     writeIfChanged(path.join(UI_DIR, "privy-logo.png"), await wordmark(PRIVY_LOGO_SIZE));

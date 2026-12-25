@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- The title scene as the engine first draws it, for steps/title.ts. Served by Vite, so it runs the game's own code. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>loading</title>
+    <style>
+      html, body { margin: 0; background: #000; overflow: hidden }
+      #world { position: fixed; inset: 0 }
+    </style>
+  </head>
+  <body>
+    <div id="world"></div>
+    <script type="module">
+      // Time stands still, so the bankers hold one pose and every bake draws the same picture.
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (draw) => frame(() => draw(0));
+      performance.now = () => 0;
+      const { createEngine } = await import("/src/game/index.ts");
+      const { createCharacterFactory } = await import("/src/game/osrs/index.ts");
+      try {
+        const engine = createEngine({ characters: createCharacterFactory() });
+        engine.setTitleMode(true);
+        await engine.load();
+        engine.mount(document.getElementById("world"));
+        frame(() => frame(() => (document.title = "READY")));
+      } catch (err) {
+        document.body.innerText = String(err);
+        document.title = "ERROR";
+      }
+    </script>
+  </body>
+</html>
