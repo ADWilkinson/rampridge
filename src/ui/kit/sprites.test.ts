@@ -2,8 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SPRITE_PACK, SPRITE_PACK_BYTES } from "@/lib/spritePack.generated";
 import { SPRITES, coinsSpriteFor, type SpriteDef } from "./spriteIds";
 
+/** Called when a component that reads the sprites would draw again. */
+const redraw = vi.fn();
+vi.mock("react", () => ({
+  useEffect: () => undefined,
+  useSyncExternalStore: (subscribe: (fn: () => void) => void, snapshot: () => number) => {
+    subscribe(redraw);
+    return snapshot();
+  },
+}));
+
 describe("ensureSprites", () => {
-  /** Object URLs whose image doesn't decode. */
+  /** URLs whose image doesn't decode. */
   let broken: Set<string>;
   let online: boolean;
   let properties: Map<string, string>;
@@ -48,12 +58,16 @@ describe("ensureSprites", () => {
 
   it("marks the sprites missing when the pack can't be loaded, and fills them in on a later call", async () => {
     online = false;
+    expect(kit.useSpritesReady()).toBe(false);
     await kit.ensureSprites();
     expect(statuses()).toEqual(new Set(["missing"]));
     expect(properties.size).toBe(0);
+    expect(kit.useSpritesReady()).toBe(true);
 
     online = true;
+    redraw.mockClear();
     await kit.ensureSprites();
+    expect(redraw).toHaveBeenCalled();
     expect(statuses()).toEqual(new Set(["ok"]));
     expect(properties.size).toBe(Object.keys(SPRITES).length);
   });
