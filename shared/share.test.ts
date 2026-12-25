@@ -131,6 +131,13 @@ describe("share wording", () => {
     expect(platformLabel("newbank")).toBe("Newbank");
   });
 
+  it("spells UPI in capitals on cards and in posts", () => {
+    expect(shareSentence({ ...bought, platform: "upi", currency: "INR", fiat: "11500" })).toBe("Zezima bought 130.47 USDC for 11,500.00 INR on UPI.");
+    expect(sharePostText({ kind: "listed", usdc: "250", platform: "upi", currency: "INR" })).toBe(
+      "Selling 250.00 USDC for INR on UPI in Varrock West Bank. Come and trade:",
+    );
+  });
+
   it("writes posts in the player's voice", () => {
     expect(sharePostText({ kind: "bought", usdc: "130.47", platform: "revolut" })).toBe(
       "Just bought 130.47 USDC in Varrock West Bank with Revolut. The bank is open:",

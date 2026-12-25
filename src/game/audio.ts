@@ -59,6 +59,8 @@ export class SoundBoard {
   private readonly urls = new Map<SoundName, string>();
   private readonly buffers = new Map<SoundName, Promise<AudioBuffer | null>>();
   private enabled = true;
+  /** Output gain; 0 is silent. */
+  private level = 0.5;
 
   async load(assetBase: string): Promise<void> {
     const soundsBase = joinUrl(assetBase, "sounds/");
@@ -77,13 +79,22 @@ export class SoundBoard {
     this.enabled = enabled;
   }
 
+  setVolume(gain: number): void {
+    this.level = gain;
+    if (this.gain) this.gain.gain.value = gain;
+  }
+
+  private get silent(): boolean {
+    return !this.enabled || this.level <= 0;
+  }
+
   /** Call from a user gesture: creates or resumes the audio context. */
   unlock(): void {
     if (typeof AudioContext === "undefined") return;
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.gain = this.ctx.createGain();
-      this.gain.gain.value = 0.5;
+      this.gain.gain.value = this.level;
       this.gain.connect(this.ctx.destination);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
@@ -107,11 +118,11 @@ export class SoundBoard {
   }
 
   play(name: SoundName, volume = 1): void {
-    if (!this.enabled || !this.ctx || !this.gain || this.ctx.state !== "running") return;
+    if (this.silent || !this.ctx || !this.gain || this.ctx.state !== "running") return;
     const ctx = this.ctx;
     const out = this.gain;
     void this.buffer(name).then((buffer) => {
-      if (!buffer || !this.enabled || ctx.state !== "running") return;
+      if (!buffer || this.silent || ctx.state !== "running") return;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       if (volume !== 1) {
