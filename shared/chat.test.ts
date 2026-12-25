@@ -132,7 +132,7 @@ describe("maskContactDetails", () => {
     expect(maskContactDetails("alipay bobsmith22")).toBe("alipay **********");
     expect(maskContactDetails("alipay me bobsmith")).toBe("alipay me ********");
     expect(maskContactDetails("upi: bob_22")).toBe("upi: ******");
-    for (const text of ["selling 100 USDC@wise", "1.5k@market", "buying @ market rate", "upi is down", "selling on alipay at 7.1", "alipay me now"]) {
+    for (const text of ["selling 100 USDC@wise", "Selling 100usdc@wise", "50gbp@monzo", "1.5k@market", "selling@market", "lol@you", "buying @ market rate", "upi is down", "selling on alipay at 7.1", "alipay me now"]) {
       expect(maskContactDetails(text)).toBe(text);
     }
   });
