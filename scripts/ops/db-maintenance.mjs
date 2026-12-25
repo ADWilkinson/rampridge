@@ -179,6 +179,11 @@ try {
   if (flags.orphans) {
     console.log("");
     console.log("Orphans");
+    const orphanStalls = Object.keys(stalls)
+      .filter((pid) => !players[pid])
+      .map((pid) => `stalls/${pid}`);
+    // Before the wait below, which would give a player time to come back to theirs.
+    await removeAll(orphanStalls, "stall index entr(y/ies) with no player (the hourly sweep also drops these)");
     const first = { names, skeletons, profiles };
     let orphanNames = orphanClaims(first, first);
     if (apply && orphanNames.length) {
@@ -187,11 +192,7 @@ try {
       const [namesNow, skeletonsNow, profilesNow] = await Promise.all([children("names"), children("nameSkeletons"), children("profiles")]);
       orphanNames = orphanClaims(first, { names: namesNow, skeletons: skeletonsNow, profiles: profilesNow });
     }
-    const orphanStalls = Object.keys(stalls)
-      .filter((pid) => !players[pid])
-      .map((pid) => `stalls/${pid}`);
     await removeAll(orphanNames, "name claim(s) with no profile");
-    await removeAll(orphanStalls, "stall index entr(y/ies) with no player (the hourly sweep also drops these)");
     if (!orphanNames.length && !orphanStalls.length) console.log("  none");
   }
 
