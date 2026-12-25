@@ -1,13 +1,12 @@
 /**
  * Interface sprites used by the UI kit, named for what they are in the
- * interface. Each entry is keyed three ways so the bake (scripts/bake) and the
- * kit agree without sharing code:
+ * interface. Each entry says which cache sprite it is three ways:
  *  - `id`/`frame`: cache sprite archive and frame (for items: item id and the
  *    stack size the icon was rendered for),
  *  - `rl`: the RuneLite `net.runelite.api.gameval.SpriteID` name (items:
  *    `ItemID`),
- *  - `bake`: the entry name in public/game/sprites/manifest.json, when the
- *    bake exports it.
+ *  - `bake`: the name the bake exports it under
+ *    (scripts/bake/steps/sprites.ts), which is what the kit loads it by.
  *
  * Geometry is the exported image: `w`/`h` trimmed size, `ox`/`oy` its offset
  * inside the `mw` x `mh` canvas; `avg` is the average opaque colour, used as
@@ -21,8 +20,8 @@ export interface SpriteDef {
   frame?: number;
   /** RuneLite SpriteID / ItemID name. */
   rl: string;
-  /** Name in the bake's manifest, when exported. */
-  bake?: string;
+  /** Name in the bake's manifest. */
+  bake: string;
   w: number;
   h: number;
   ox: number;
@@ -74,8 +73,8 @@ export const SPRITES = {
   buttonRedSE: { id: 1158, rl: "MISCGRAPHICS_BUTTONTILE_SE_RED", bake: "button_tile_red_se", w: 6, h: 6, ox: 0, oy: 0, mw: 6, mh: 6, avg: "#711a18" },
   arrowLeft: { id: 308, rl: "LEFTARROW", bake: "arrow_left", w: 43, h: 29, ox: 1, oy: 4, mw: 45, mh: 36, avg: "#676159" },
   arrowRight: { id: 309, rl: "RIGHTARROW", bake: "arrow_right", w: 43, h: 29, ox: 1, oy: 4, mw: 45, mh: 36, avg: "#676159" },
-  arrowLeftHover: { id: 2385, rl: "LEFTARROW_HIGHLIGHT", w: 43, h: 29, ox: 1, oy: 4, mw: 45, mh: 36, avg: "#7b756d" },
-  arrowRightHover: { id: 2389, rl: "RIGHTARROW_HIGHLIGHT", w: 43, h: 29, ox: 1, oy: 4, mw: 45, mh: 36, avg: "#7b756d" },
+  arrowLeftHover: { id: 2385, rl: "LEFTARROW_HIGHLIGHT", bake: "arrow_left_hover", w: 43, h: 29, ox: 1, oy: 4, mw: 45, mh: 36, avg: "#7b756d" },
+  arrowRightHover: { id: 2389, rl: "RIGHTARROW_HIGHLIGHT", bake: "arrow_right_hover", w: 43, h: 29, ox: 1, oy: 4, mw: 45, mh: 36, avg: "#7b756d" },
   titleBox: { id: 499, rl: "TITLEBOX", bake: "title_box", w: 360, h: 200, ox: 0, oy: 0, mw: 360, mh: 200, avg: "#3f4049" },
   titleButton: { id: 500, rl: "TITLEBUTTON", bake: "title_button", w: 147, h: 41, ox: 0, oy: 0, mw: 147, mh: 41, avg: "#34353d" },
   scrollUp: { id: 773, rl: "ScrollbarV2._0", bake: "scrollbar_up", w: 16, h: 16, ox: 0, oy: 0, mw: 16, mh: 16, avg: "#42392a" },
@@ -127,8 +126,8 @@ export const SPRITES = {
   orbFillUsdc: { id: 1066, rl: "OrbFiller._7", bake: "orb_fill_prayer_active", w: 26, h: 26, ox: 0, oy: 0, mw: 26, mh: 26, avg: "#555385" },
   orbIconWalk: { id: 1069, rl: "OrbIcon._2", bake: "orb_icon_walk", w: 15, h: 18, ox: 6, oy: 4, mw: 26, mh: 26, avg: "#5c4026" },
   orbIconRun: { id: 1070, rl: "OrbIcon._3", bake: "orb_icon_run", w: 15, h: 18, ox: 6, oy: 4, mw: 26, mh: 26, avg: "#948138" },
-  optionIconSound: { id: 661, rl: "OptionsIcons._2", w: 31, h: 30, ox: 1, oy: 0, mw: 32, mh: 32, avg: "#38332d" },
-  optionIconSoundOff: { id: 667, rl: "OptionsIcons._8", w: 31, h: 30, ox: 1, oy: 0, mw: 32, mh: 32, avg: "#4b1c19" },
+  optionIconSound: { id: 661, rl: "OptionsIcons._2", bake: "option_icon_sound", w: 31, h: 30, ox: 1, oy: 0, mw: 32, mh: 32, avg: "#38332d" },
+  optionIconSoundOff: { id: 667, rl: "OptionsIcons._8", bake: "option_icon_sound_off", w: 31, h: 30, ox: 1, oy: 0, mw: 32, mh: 32, avg: "#4b1c19" },
   sliderLeft: { id: 679, rl: "OptionsSlider._0", bake: "slider_1_of_4", w: 32, h: 14, ox: 0, oy: 1, mw: 32, mh: 16, avg: "#433c32" },
   sliderMiddleA: { id: 680, rl: "OptionsSlider._1", bake: "slider_2_of_4", w: 32, h: 14, ox: 0, oy: 1, mw: 32, mh: 16, avg: "#443c32" },
   sliderMiddleB: { id: 681, rl: "OptionsSlider._2", bake: "slider_3_of_4", w: 32, h: 14, ox: 0, oy: 1, mw: 32, mh: 16, avg: "#494135" },

@@ -79,7 +79,7 @@ const browser = typeof window !== "undefined" && typeof Image !== "undefined";
 async function loadNamed(name: SpriteName): Promise<void> {
   if (!browser) return;
   const def: SpriteDef = SPRITES[name];
-  const file = def.bake && (await loadManifest())?.[def.bake]?.file;
+  const file = (await loadManifest())?.[def.bake]?.file;
   const state = file ? await loadImage(SPRITE_BASE + file) : MISSING;
   named.set(name, state);
   publishCssVar(name, state);
