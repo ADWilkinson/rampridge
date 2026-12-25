@@ -84,12 +84,6 @@ export const SPRITES = {
   scrollThumbMiddle: { id: 790, rl: "ScrollbarDraggerV2._1", bake: "scrollbar_thumb_middle", w: 16, h: 5, ox: 0, oy: 0, mw: 16, mh: 5, avg: "#554a37" },
   scrollThumbBottom: { id: 791, rl: "ScrollbarDraggerV2._2", bake: "scrollbar_thumb_bottom", w: 16, h: 5, ox: 0, oy: 0, mw: 16, mh: 5, avg: "#3b3426" },
   scrollTrack: { id: 792, rl: "ScrollbarDraggerV2._3", bake: "scrollbar_track", w: 16, h: 5, ox: 0, oy: 0, mw: 16, mh: 5, avg: "#262019" },
-  parchmentScrollUp: { id: 793, rl: "ScrollbarParchmentV2._0", bake: "scrollbar_parchment_up", w: 16, h: 16, ox: 0, oy: 0, mw: 16, mh: 16, avg: "#91774f" },
-  parchmentScrollDown: { id: 794, rl: "ScrollbarParchmentV2._1", bake: "scrollbar_parchment_down", w: 16, h: 16, ox: 0, oy: 0, mw: 16, mh: 16, avg: "#816841" },
-  parchmentThumbTop: { id: 795, rl: "ScrollbarParchmentDraggerV2._0", bake: "scrollbar_parchment_thumb_top", w: 14, h: 5, ox: 1, oy: 0, mw: 16, mh: 5, avg: "#6e5735" },
-  parchmentThumbMiddle: { id: 796, rl: "ScrollbarParchmentDraggerV2._1", bake: "scrollbar_parchment_thumb_middle", w: 14, h: 5, ox: 1, oy: 0, mw: 16, mh: 5, avg: "#6d5634" },
-  parchmentThumbBottom: { id: 797, rl: "ScrollbarParchmentDraggerV2._2", bake: "scrollbar_parchment_thumb_bottom", w: 14, h: 5, ox: 1, oy: 0, mw: 16, mh: 5, avg: "#6e5735" },
-  parchmentTrack: { id: 798, rl: "ScrollbarParchmentDraggerV2._3", bake: "scrollbar_parchment_track", w: 16, h: 5, ox: 0, oy: 0, mw: 16, mh: 5, avg: "#95794f" },
   tab: { id: 952, rl: "Tabs._0", bake: "tab_slanted", w: 79, h: 20, ox: 0, oy: 0, mw: 79, mh: 20, avg: "#585142" },
   tabActive: { id: 953, rl: "Tabs._1", bake: "tab_slanted_hover", w: 79, h: 20, ox: 0, oy: 0, mw: 79, mh: 20, avg: "#484235" },
   chatBackground: { id: 1017, rl: "CHAT_BACKGROUND", bake: "chatbox_background", w: 519, h: 142, ox: 0, oy: 0, mw: 519, mh: 142, avg: "#b0a183" },
@@ -123,11 +117,8 @@ export const SPRITES = {
   tabIconMagic: { id: 903, rl: "SideIcons._6", bake: "tab_icon_magic", w: 25, h: 24, ox: 4, oy: 6, mw: 33, mh: 36, avg: "#66523b" },
   tabIconClanChat: { id: 904, rl: "SideIcons._7", bake: "tab_icon_clan_chat", w: 23, h: 27, ox: 5, oy: 5, mw: 33, mh: 36, avg: "#52431e" },
   tabIconFriends: { id: 905, rl: "SideIcons._8", bake: "tab_icon_friends", w: 23, h: 23, ox: 5, oy: 7, mw: 33, mh: 36, avg: "#ac7717" },
-  tabIconIgnores: { id: 906, rl: "SideIcons._9", bake: "tab_icon_ignores", w: 23, h: 23, ox: 5, oy: 7, mw: 33, mh: 36, avg: "#9b2115" },
   tabIconMusic: { id: 910, rl: "SideIcons._13", bake: "tab_icon_music", w: 22, h: 26, ox: 5, oy: 5, mw: 33, mh: 36, avg: "#41341b" },
   minimapFrame: { id: 1182, rl: "FIXED_MINIMAP_COVER", bake: "minimap_frame", w: 172, h: 156, ox: 0, oy: 0, mw: 172, mh: 156, avg: "#39342c" },
-  minimapMask: { id: 1183, rl: "FIXED_MAP_MASK", bake: "minimap_mask", w: 145, h: 151, ox: 0, oy: 0, mw: 145, mh: 151, avg: "#000001" },
-  compassMask: { id: 1184, rl: "FIXED_COMPASS_MASK", bake: "compass_mask", w: 32, h: 33, ox: 0, oy: 0, mw: 32, mh: 33, avg: "#000001" },
   compass: { id: 169, rl: "COMPASS", bake: "compass", w: 51, h: 51, ox: 0, oy: 0, mw: 51, mh: 51, avg: "#5a5141" },
   orbFrame: { id: 1071, rl: "OrbFrame._0", bake: "orb_frame", w: 57, h: 34, ox: 0, oy: 0, mw: 57, mh: 34, avg: "#3a332b" },
   orbFrameHover: { id: 1072, rl: "OrbFrame._1", bake: "orb_frame_hover", w: 57, h: 34, ox: 0, oy: 0, mw: 57, mh: 34, avg: "#463e34" },
@@ -136,14 +127,8 @@ export const SPRITES = {
   orbFillUsdc: { id: 1066, rl: "OrbFiller._7", bake: "orb_fill_prayer_active", w: 26, h: 26, ox: 0, oy: 0, mw: 26, mh: 26, avg: "#555385" },
   orbIconWalk: { id: 1069, rl: "OrbIcon._2", bake: "orb_icon_walk", w: 15, h: 18, ox: 6, oy: 4, mw: 26, mh: 26, avg: "#5c4026" },
   orbIconRun: { id: 1070, rl: "OrbIcon._3", bake: "orb_icon_run", w: 15, h: 18, ox: 6, oy: 4, mw: 26, mh: 26, avg: "#948138" },
-  optionBox: { id: 761, rl: "OptionsBoxes._0", w: 40, h: 40, ox: 0, oy: 0, mw: 40, mh: 40, avg: "#4f4d47" },
-  optionBoxActive: { id: 762, rl: "OptionsBoxes._1", w: 40, h: 40, ox: 0, oy: 0, mw: 40, mh: 40, avg: "#7c1d1b" },
-  optionIconMusic: { id: 660, rl: "OptionsIcons._1", w: 27, h: 31, ox: 3, oy: 0, mw: 32, mh: 32, avg: "#423f3b" },
-  optionIconMusicOff: { id: 666, rl: "OptionsIcons._7", w: 30, h: 31, ox: 1, oy: 0, mw: 32, mh: 32, avg: "#4f1a19" },
   optionIconSound: { id: 661, rl: "OptionsIcons._2", w: 31, h: 30, ox: 1, oy: 0, mw: 32, mh: 32, avg: "#38332d" },
   optionIconSoundOff: { id: 667, rl: "OptionsIcons._8", w: 31, h: 30, ox: 1, oy: 0, mw: 32, mh: 32, avg: "#4b1c19" },
-  optionIconChatEffects: { id: 662, rl: "OptionsIcons._3", w: 32, h: 26, ox: 0, oy: 3, mw: 32, mh: 32, avg: "#a6a39d" },
-  optionIconWalk: { id: 669, rl: "OptionsIcons._10", w: 20, h: 32, ox: 8, oy: 0, mw: 32, mh: 32, avg: "#3d3835" },
   sliderLeft: { id: 679, rl: "OptionsSlider._0", bake: "slider_1_of_4", w: 32, h: 14, ox: 0, oy: 1, mw: 32, mh: 16, avg: "#433c32" },
   sliderMiddleA: { id: 680, rl: "OptionsSlider._1", bake: "slider_2_of_4", w: 32, h: 14, ox: 0, oy: 1, mw: 32, mh: 16, avg: "#443c32" },
   sliderMiddleB: { id: 681, rl: "OptionsSlider._2", bake: "slider_3_of_4", w: 32, h: 14, ox: 0, oy: 1, mw: 32, mh: 16, avg: "#494135" },
@@ -175,53 +160,16 @@ export const SPRITES = {
   geSell: { id: 1106, rl: "GeIcons._0", bake: "ge_offer_sell", w: 26, h: 35, ox: 4, oy: 0, mw: 35, mh: 35, avg: "#5f3713" },
   geSellHover: { id: 1107, rl: "GeIcons._1", bake: "ge_offer_sell_hover", w: 26, h: 35, ox: 4, oy: 0, mw: 35, mh: 35, avg: "#86694e" },
   geItemBox: { id: 1120, rl: "GeItembackdrop._0", bake: "ge_item_backdrop", w: 40, h: 36, ox: 0, oy: 0, mw: 40, mh: 36, avg: "#43392c" },
-  geItemBoxSelected: { id: 1121, rl: "GeItembackdrop._1", bake: "ge_item_backdrop_glow", w: 40, h: 36, ox: 0, oy: 0, mw: 40, mh: 36, avg: "#55471c" },
   geTextLeft: { id: 1123, rl: "GeTextbackdrop._0", bake: "ge_text_left", w: 4, h: 20, ox: 0, oy: 0, mw: 4, mh: 20, avg: "#30271b" },
   geTextMiddle: { id: 1124, rl: "GeTextbackdrop._1", bake: "ge_text_middle", w: 4, h: 20, ox: 0, oy: 0, mw: 4, mh: 20, avg: "#352c20" },
   geTextRight: { id: 1125, rl: "GeTextbackdrop._2", bake: "ge_text_right", w: 4, h: 20, ox: 0, oy: 0, mw: 4, mh: 20, avg: "#362d21" },
-  geCancel: { id: 1126, rl: "GeCancel._0", bake: "ge_cancel", w: 20, h: 20, ox: 0, oy: 0, mw: 20, mh: 20, avg: "#5b0f0b" },
-  geCancelHover: { id: 1127, rl: "GeCancel._1", bake: "ge_cancel_hover", w: 20, h: 20, ox: 0, oy: 0, mw: 20, mh: 20, avg: "#340905" },
   geBack: { id: 1122, rl: "GE_BACKBUTTON", bake: "ge_back", w: 30, h: 23, ox: 0, oy: 0, mw: 30, mh: 23, avg: "#807770" },
   orbFillRunActive: { id: 1065, rl: "OrbFiller._6", bake: "orb_fill_run_active", w: 26, h: 26, ox: 0, oy: 0, mw: 26, mh: 26, avg: "#aa8a00" },
   closeButtonParchment: { id: 537, rl: "CloseButtons._2", bake: "close_button_parchment", w: 23, h: 23, ox: 1, oy: 0, mw: 26, mh: 23, avg: "#82704c" },
   closeButtonParchmentHover: { id: 538, rl: "CloseButtons._3", bake: "close_button_parchment_hover", w: 23, h: 23, ox: 1, oy: 0, mw: 26, mh: 23, avg: "#8d7b58" },
   parchmentScroll: { id: 3395, rl: "(bake) parchment_scroll", bake: "parchment_scroll", w: 306, h: 289, ox: 104, oy: 19, mw: 512, mh: 334, avg: "#745d36" },
-  slotTile: { id: 170, rl: "Miscgraphics._0", bake: "slot_tile", w: 36, h: 36, ox: 0, oy: 0, mw: 36, mh: 36, avg: "#4f4d47" },
   tick: { id: 1210, rl: "TICK", bake: "tick", w: 15, h: 12, ox: 1, oy: 2, mw: 17, mh: 17, avg: "#4f6d47" },
-  checkboxCrossed: { id: 1216, rl: "Checkbox._1", bake: "checkbox_crossed", w: 16, h: 16, ox: 0, oy: 0, mw: 16, mh: 16, avg: "#48312c" },
-  interfaceBackgroundDark: { id: 897, rl: "TRADEBACKING_DARK", bake: "interface_background_dark", w: 88, h: 60, ox: 0, oy: 0, mw: 88, mh: 60, avg: "#3e3429" },
-  interfaceBackgroundLight: { id: 1040, rl: "TRADEBACKING_LIGHT", bake: "interface_background_light", w: 88, h: 60, ox: 0, oy: 0, mw: 88, mh: 60, avg: "#534a3f" },
-  interfaceBackgroundBeige: { id: 1545, rl: "TRADEBACKING_BEIGE", bake: "interface_background_beige", w: 88, h: 60, ox: 0, oy: 0, mw: 88, mh: 60, avg: "#b29d7b" },
-  geButton: { id: 1110, rl: "GeIcons._4", bake: "ge_button", w: 35, h: 25, ox: 0, oy: 5, mw: 35, mh: 35, avg: "#554b3e" },
-  geButtonHover: { id: 1111, rl: "GeIcons._5", bake: "ge_button_hover", w: 35, h: 25, ox: 0, oy: 5, mw: 35, mh: 35, avg: "#3f3930" },
   geGuidePrice: { id: 1112, rl: "GeSmallicons._0", bake: "ge_guide_price", w: 20, h: 18, ox: 0, oy: 0, mw: 20, mh: 18, avg: "#aa7949" },
-  geSearch: { id: 1113, rl: "GeSmallicons._1", bake: "ge_search", w: 14, h: 14, ox: 2, oy: 2, mw: 20, mh: 18, avg: "#625542" },
-  geDecrementFast: { id: 1114, rl: "GeSmallicons._2", bake: "ge_decrement_fast", w: 14, h: 7, ox: 2, oy: 6, mw: 20, mh: 18, avg: "#b16900" },
-  geIncrementFast: { id: 1115, rl: "GeSmallicons._3", bake: "ge_increment_fast", w: 14, h: 7, ox: 3, oy: 5, mw: 20, mh: 18, avg: "#b16900" },
-  geDecrement: { id: 1116, rl: "GeSmallicons._4", bake: "ge_decrement", w: 13, h: 13, ox: 4, oy: 2, mw: 20, mh: 18, avg: "#62594c" },
-  geIncrement: { id: 1117, rl: "GeSmallicons._5", bake: "ge_increment", w: 13, h: 13, ox: 4, oy: 2, mw: 20, mh: 18, avg: "#5f5649" },
-  geCollectBuy: { id: 1118, rl: "GeSmallicons._6", bake: "ge_collect_buy", w: 11, h: 14, ox: 5, oy: 2, mw: 20, mh: 18, avg: "#6c5b13" },
-  geCollectSell: { id: 1119, rl: "GeSmallicons._7", bake: "ge_collect_sell", w: 11, h: 14, ox: 5, oy: 2, mw: 20, mh: 18, avg: "#744d13" },
-  bankTab: { id: 1077, rl: "Banktabs._0", bake: "bank_tab", w: 41, h: 40, ox: 0, oy: 0, mw: 41, mh: 40, avg: "#41392e" },
-  bankTabHover: { id: 1078, rl: "Banktabs._1", bake: "bank_tab_hover", w: 41, h: 40, ox: 0, oy: 0, mw: 41, mh: 40, avg: "#483f34" },
-  bankTabSelected: { id: 1079, rl: "Banktabs._2", bake: "bank_tab_selected", w: 41, h: 40, ox: 0, oy: 0, mw: 41, mh: 40, avg: "#473f33" },
-  bankTabEmpty: { id: 1080, rl: "Banktabs._3", bake: "bank_tab_empty", w: 41, h: 40, ox: 0, oy: 0, mw: 41, mh: 40, avg: "#3b342a" },
-  bankTabIconAll: { id: 1081, rl: "BanktabIcons._0", bake: "bank_tab_icon_all", w: 24, h: 15, ox: 7, oy: 9, mw: 36, mh: 32, avg: "#615346" },
-  bankTabIconAdd: { id: 1082, rl: "BanktabIcons._1", bake: "bank_tab_icon_add", w: 17, h: 17, ox: 10, oy: 9, mw: 36, mh: 32, avg: "#5f4f45" },
-  bankDepositInventory: { id: 1041, rl: "Bankbuttons._0", bake: "bank_deposit_inventory", w: 28, h: 21, ox: 1, oy: 1, mw: 29, mh: 22, avg: "#413d17" },
-  bankDepositEquipment: { id: 1042, rl: "Bankbuttons._1", bake: "bank_deposit_equipment", w: 28, h: 21, ox: 1, oy: 1, mw: 29, mh: 22, avg: "#2e482a" },
-  bankSearch: { id: 1043, rl: "Bankbuttons._2", bake: "bank_search", w: 20, h: 20, ox: 5, oy: 1, mw: 29, mh: 22, avg: "#54504b" },
-  bankModeInsert: { id: 2820, rl: "Bankbuttons._11", bake: "bank_mode_insert", w: 20, h: 20, ox: 5, oy: 1, mw: 29, mh: 22, avg: "#466641" },
-  bankModeSwap: { id: 2821, rl: "Bankbuttons._12", bake: "bank_mode_swap", w: 20, h: 21, ox: 5, oy: 0, mw: 29, mh: 22, avg: "#43683f" },
-  bankWithdrawNote: { id: 2822, rl: "Bankbuttons._13", bake: "bank_withdraw_note", w: 19, h: 19, ox: 5, oy: 2, mw: 29, mh: 22, avg: "#7d7255" },
-  bankPlaceholders: { id: 1342, rl: "Bankbuttons._7", bake: "bank_placeholders", w: 17, h: 21, ox: 7, oy: 1, mw: 29, mh: 22, avg: "#875e2b" },
-  bankArrowGreen: { id: 2496, rl: "BANKBUTTON_ARROW_GREEN", bake: "bank_arrow_green", w: 12, h: 10, ox: 0, oy: 0, mw: 12, mh: 10, avg: "#1c931f" },
-  frameMiniLeft: { id: 1037, rl: "MINI_LEFT", bake: "frame_mini_left", w: 29, h: 156, ox: 0, oy: 0, mw: 29, mh: 156, avg: "#423d2d" },
-  frameMiniRight: { id: 1038, rl: "MINI_RIGHT", bake: "frame_mini_right", w: 48, h: 156, ox: 0, oy: 0, mw: 48, mh: 156, avg: "#27241c" },
-  frameMiniBottom: { id: 1611, rl: "MINI_BOTTOM", bake: "frame_mini_bottom", w: 249, h: 8, ox: 0, oy: 0, mw: 249, mh: 8, avg: "#27241d" },
-  frameMiniTopRight: { id: 1441, rl: "MINI_TOPRIGHT", bake: "frame_mini_top_right", w: 48, h: 4, ox: 0, oy: 0, mw: 48, mh: 4, avg: "#4f482b" },
-  info: { id: 1236, rl: "INFO", bake: "info", w: 9, h: 22, ox: 8, oy: 2, mw: 25, mh: 25, avg: "#646465" },
-  exclamationMark: { id: 937, rl: "EXCLAMATION_MARK", bake: "exclamation_mark", w: 10, h: 32, ox: 0, oy: 0, mw: 10, mh: 32, avg: "#850a07" },
   itemCoins1: { id: 995, frame: 1, rl: "ItemID.COINS x1", bake: "item_coins_1", w: 36, h: 32, ox: 0, oy: 0, mw: 36, mh: 32, avg: "#664d0d" },
   itemCoins2: { id: 995, frame: 2, rl: "ItemID.COINS x2", bake: "item_coins_2", w: 36, h: 32, ox: 0, oy: 0, mw: 36, mh: 32, avg: "#694f0d" },
   itemCoins3: { id: 995, frame: 3, rl: "ItemID.COINS x3", bake: "item_coins_3", w: 36, h: 32, ox: 0, oy: 0, mw: 36, mh: 32, avg: "#6d530e" },
@@ -238,34 +186,6 @@ export const SPRITES = {
 } as const satisfies Record<string, SpriteDef>;
 
 export type SpriteName = keyof typeof SPRITES;
-
-/** One sprite the kit needs, for the bake to export. */
-export interface SpriteRef {
-  name: SpriteName;
-  id: number;
-  frame: number;
-  rl: string;
-  bake?: string;
-}
-
-/** Every sprite the kit references (archive or item id, frame, names). */
-export const UI_SPRITE_REFS: readonly SpriteRef[] = (Object.entries(SPRITES) as [SpriteName, SpriteDef][]).map(([name, d]) => ({
-  name,
-  id: d.id,
-  frame: d.frame ?? 0,
-  rl: d.rl,
-  ...(d.bake ? { bake: d.bake } : {}),
-}));
-
-/** Sprite archive ids (frame 0, excluding item icons) the kit references. */
-export const UI_SPRITE_IDS: readonly number[] = [
-  ...new Set(UI_SPRITE_REFS.filter((r) => !r.rl.startsWith("ItemID")).map((r) => r.id)),
-].sort((a, b) => a - b);
-
-/** Conventional file name for a sprite frame inside the sprites directory. */
-export function spriteFileName(id: number, frame = 0): string {
-  return `${id}_${frame}.png`;
-}
 
 /** The coins item icon for a stack, using the client's pile thresholds. */
 export function coinsSpriteFor(quantity: number): SpriteName {
