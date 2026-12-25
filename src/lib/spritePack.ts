@@ -22,7 +22,6 @@ export interface PackedSprite {
 
 export type SpritePack = ReadonlyMap<PackedSpriteName, PackedSprite>;
 
-/** vite.config.ts preloads the same URL. */
 const SPRITE_PACK_URL = `${import.meta.env.BASE_URL}game/sprites/pack.bin?v=${SPRITE_PACK_HASH}`;
 
 let loading: Promise<SpritePack> | null = null;
