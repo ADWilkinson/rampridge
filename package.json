@@ -35,7 +35,7 @@
     "bake": "cd scripts/bake && bun install && bun run bake",
     "setup:assets": "cd scripts/bake && bun install --frozen-lockfile && bun run setup",
     "assets:lock": "bun scripts/assets.ts lock",
-    "check": "bun run typecheck && bun run lint && bun run test && bun run build",
+    "check": "bun run typecheck && bun run lint && bun run test && vite build",
     "deploy:prod": "bash scripts/deploy.sh",
     "ops:status": "bun scripts/ops/status.mjs --watch 30",
     "ops:matrix": "bun scripts/ops/peer-matrix.ts"
@@ -68,7 +68,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "oxlint": "1.87.0",
     "typescript": "5.9.3",
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "vitest": "5.0.3"
   },
   "patchedDependencies": {

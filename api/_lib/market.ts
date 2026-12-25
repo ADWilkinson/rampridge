@@ -81,6 +81,10 @@ export function openOffer(row: OrderbookTableRow): Candidate | null {
 const byBestRate = (a: Candidate, b: Candidate) =>
   a.rate === b.rate ? (a.available > b.available ? -1 : a.available < b.available ? 1 : 0) : a.rate < b.rate ? -1 : 1;
 
+/** Largest first. */
+const byLiquidity = (a: { liquidityUnits: bigint }, b: { liquidityUnits: bigint }) =>
+  a.liquidityUnits === b.liquidityUnits ? 0 : a.liquidityUnits > b.liquidityUnits ? -1 : 1;
+
 export type CurrencyResult = { currency: string; rows: OrderbookTableRow[] } | { currency: string; error: unknown };
 
 export function buildMarket(results: readonly CurrencyResult[], now: number): MarketResponse {
@@ -124,7 +128,7 @@ export function buildMarket(results: readonly CurrencyResult[], now: number): Ma
         offers: sorted.slice(0, OFFERS_PER_BOOK).map((c) => c.offer),
       });
     }
-    currencyBooks.sort((a, b) => (a.liquidityUnits === b.liquidityUnits ? 0 : a.liquidityUnits > b.liquidityUnits ? -1 : 1));
+    currencyBooks.sort(byLiquidity);
     books.push(...currencyBooks);
 
     const bestRate = candidates.reduce<bigint | null>((min, c) => (min === null || c.rate < min ? c.rate : min), null);
@@ -138,24 +142,15 @@ export function buildMarket(results: readonly CurrencyResult[], now: number): Ma
     });
   }
 
-  const order = (currency: string, liquidity: bigint) => {
-    const coreIndex = (CORE_CURRENCIES as readonly string[]).indexOf(currency);
-    return { coreIndex: coreIndex === -1 ? CORE_CURRENCIES.length : coreIndex, liquidity };
+  // Core currencies in their own order, then the rest by liquidity.
+  const coreRank = (currency: string) => {
+    const index = (CORE_CURRENCIES as readonly string[]).indexOf(currency);
+    return index === -1 ? CORE_CURRENCIES.length : index;
   };
-  const compare = (a: { currency: string; liquidityUnits: bigint }, b: { currency: string; liquidityUnits: bigint }) => {
-    const oa = order(a.currency, a.liquidityUnits);
-    const ob = order(b.currency, b.liquidityUnits);
-    if (oa.coreIndex !== ob.coreIndex) return oa.coreIndex - ob.coreIndex;
-    return oa.liquidity === ob.liquidity ? a.currency.localeCompare(b.currency) : oa.liquidity > ob.liquidity ? -1 : 1;
-  };
-  currencies.sort(compare);
+  currencies.sort((a, b) => coreRank(a.currency) - coreRank(b.currency) || byLiquidity(a, b) || a.currency.localeCompare(b.currency));
+  // Each currency's books are already sorted, and sorting keeps their order.
   const currencyRank = new Map(currencies.map((c, i) => [c.currency, i]));
-  books.sort((a, b) => {
-    const ra = currencyRank.get(a.currency) ?? 0;
-    const rb = currencyRank.get(b.currency) ?? 0;
-    if (ra !== rb) return ra - rb;
-    return a.liquidityUnits === b.liquidityUnits ? 0 : a.liquidityUnits > b.liquidityUnits ? -1 : 1;
-  });
+  books.sort((a, b) => currencyRank.get(a.currency)! - currencyRank.get(b.currency)!);
 
   return {
     ok: true,

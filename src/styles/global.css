@@ -126,8 +126,7 @@ svg {
 /* Sprites and canvases stay crisp at every scale. */
 .rs-game img,
 .rs-game canvas,
-.rs-sprite,
-.rs-pixel {
+.rs-sprite {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }

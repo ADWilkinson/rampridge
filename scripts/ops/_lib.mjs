@@ -112,9 +112,12 @@ export function parseArgs(argv = process.argv.slice(2), booleans = []) {
   return { flags, positionals };
 }
 
+/** The number given with `--name`, or `fallback` when the flag is absent. A flag without a number is refused, never guessed. */
 export function numberFlag(flags, name, fallback) {
-  if (flags[name] === undefined) return fallback;
-  const value = Number(flags[name]);
+  const given = flags[name];
+  if (given === undefined) return fallback;
+  if (given === true || given.trim() === "") fail(`--${name} needs a number, for example --${name} ${fallback}.`);
+  const value = Number(given);
   if (!Number.isFinite(value) || value < 0) fail(`--${name} must be a non-negative number.`);
   return value;
 }

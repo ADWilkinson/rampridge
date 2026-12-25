@@ -6,7 +6,7 @@ import { useGame, type InterfaceId, type OpenInterface } from "@/ui/interfaces/c
 import { BUY_INTERFACES } from "./earlierWallet";
 import { BuyInterfaceContext } from "./gameContext";
 import { createInterfaceLoader, type AnyInterface, type LoadedModule, type WorldHook } from "./interfaceLoader";
-import { placementOf, registerChatboxInterfaces, useOpenInterface } from "./openInterface";
+import { placementOf, useOpenInterface } from "./openInterface";
 import { markIntroSeen } from "./settings";
 import { noteChunkFailure } from "./update";
 
@@ -95,7 +95,6 @@ async function loadModules(paths: readonly string[] | undefined): Promise<void> 
   const snapshot = await loader.load(paths);
   // Retries import the chunk URL directly, past Vite's preloadError event: check for a new release here too.
   if (snapshot.failed.length > 0) void noteChunkFailure();
-  registerChatboxInterfaces(snapshot.chatboxIds);
   useInterfaceRegistry.setState({
     ready: snapshot.complete,
     components: snapshot.components,

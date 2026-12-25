@@ -1,7 +1,7 @@
 import { Group, PerspectiveCamera, Scene, Vector3, WebGLRenderer, type Mesh, type Object3D } from "three";
 import type { Appearance } from "@shared/protocol";
 
-import { OsrsCharacterFactory } from "./factory";
+import type { OsrsCharacterFactory } from "./factory";
 import type { CharacterHandle } from "./types";
 
 export interface CharacterPreview {
@@ -11,8 +11,8 @@ export interface CharacterPreview {
 }
 
 export interface CharacterPreviewOptions {
-  /** Reuse an existing factory (its materials are not disposed with the preview). */
-  factory?: OsrsCharacterFactory;
+  /** Shared with the caller, so closing the preview leaves its materials alone. */
+  factory: OsrsCharacterFactory;
   /**
    * Seconds per sway cycle (left, back through the front, right and back).
    * Default {@link DESIGNER_SWAY_SECONDS}, the 2007 designer's rate; 0 holds
@@ -41,7 +41,7 @@ function isNpcSource(source: CharacterPreviewSource): source is { npcId: number 
 const CLIENT_CYCLE_SECONDS = 0.02;
 const SWAY_CYCLES = 40;
 /** One full sway of the 2007 design interface model: 2π × 40 cycles of 20 ms, about 5.03 s. */
-export const DESIGNER_SWAY_SECONDS = 2 * Math.PI * SWAY_CYCLES * CLIENT_CYCLE_SECONDS;
+const DESIGNER_SWAY_SECONDS = 2 * Math.PI * SWAY_CYCLES * CLIENT_CYCLE_SECONDS;
 /** ±256 of the client's 2048-unit circle: ±45 degrees either side of facing front. */
 const SWAY_RADIANS = (256 / 2048) * Math.PI * 2;
 /** The design interface's fixed model pitch, modelAngleX = 150 of 2048: about 26 degrees. */
@@ -226,7 +226,7 @@ interface HeadBox {
   front: number;
 }
 
-function headBox(object: Object3D): HeadBox | null {
+function headBox(object: Object3D): HeadBox {
   object.updateMatrixWorld(true);
   const v = new Vector3();
   const points: number[] = [];
@@ -235,14 +235,12 @@ function headBox(object: Object3D): HeadBox | null {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
     const position = mesh.geometry.getAttribute("position");
-    if (!position) return;
     for (let i = 0; i < position.count; i++) {
       v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
       points.push(v.x, v.y, v.z);
       if (v.y > top) top = v.y;
     }
   });
-  if (!Number.isFinite(top)) return null;
   const bottom = top - HEAD_SPAN;
   let minX = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -257,22 +255,7 @@ function headBox(object: Object3D): HeadBox | null {
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
   }
-  if (!Number.isFinite(minX)) return null;
   return { top, bottom, centreX: (minX + maxX) / 2, centreZ: (minZ + maxZ) / 2, halfWidth: (maxX - minX) / 2, front: maxZ };
-}
-
-/** The head box of a freshly built model, or one under its height when its vertices can't be read. */
-function measureHead(character: CharacterHandle): HeadBox {
-  return (
-    headBox(character.object) ?? {
-      top: character.height,
-      bottom: character.height - HEAD_SPAN,
-      centreX: 0,
-      centreZ: 0,
-      halfWidth: 0.2,
-      front: 0.15,
-    }
-  );
 }
 
 /** Camera for a chathead: in front of the face, pitched down slightly, with the head and shoulders filling the frame. */
@@ -307,10 +290,9 @@ function frameHead(camera: PerspectiveCamera, box: HeadBox): void {
 export function renderCharacterPreview(
   container: HTMLElement,
   source: CharacterPreviewSource,
-  options: CharacterPreviewOptions = {},
+  options: CharacterPreviewOptions,
 ): CharacterPreview {
-  const ownFactory = !options.factory;
-  const factory = options.factory ?? new OsrsCharacterFactory();
+  const { factory } = options;
   const head = options.framing === "head";
   const reducedMotion =
     typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -321,7 +303,7 @@ export function renderCharacterPreview(
       frameCamera(camera, character.height);
       return;
     }
-    if (headBoxOf?.character !== character) headBoxOf = { character, box: measureHead(character) };
+    if (headBoxOf?.character !== character) headBoxOf = { character, box: headBox(character.object) };
     frameHead(camera, headBoxOf.box);
   };
 
@@ -404,7 +386,6 @@ export function renderCharacterPreview(
       observer?.disconnect();
       view.character?.dispose();
       view.character = null;
-      if (ownFactory) factory.dispose();
       canvas.remove();
     },
   };

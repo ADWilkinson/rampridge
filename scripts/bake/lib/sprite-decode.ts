@@ -3,11 +3,9 @@
  * including the per-frame alpha channel (flag bit 2) that newer interface
  * sprites use and the vendored rs-map-viewer decoder ignores.
  */
-import { PNG } from "pngjs";
-
 import { IndexType } from "../vendor/rs-map-viewer/src/rs/cache/IndexType";
 import type { BakeCache } from "./cache";
-import { encodePng } from "./png";
+import { encodePng, fromArgb } from "./png";
 
 export interface SpriteFrame {
   /** Group (archive) id and frame index. */
@@ -116,13 +114,5 @@ export function decodeSpriteGroup(cache: BakeCache, id: number): SpriteFrame[] {
 
 /** PNG of the frame's drawn pixels (not padded to the canvas). */
 export function framePng(frame: { width: number; height: number; argb: Uint32Array }): Buffer {
-  const png = new PNG({ width: frame.width, height: frame.height });
-  for (let i = 0; i < frame.argb.length; i++) {
-    const c = frame.argb[i]!;
-    png.data[i * 4] = (c >>> 16) & 0xff;
-    png.data[i * 4 + 1] = (c >>> 8) & 0xff;
-    png.data[i * 4 + 2] = c & 0xff;
-    png.data[i * 4 + 3] = (c >>> 24) & 0xff;
-  }
-  return encodePng(png);
+  return encodePng(fromArgb(frame.argb, frame.width, frame.height));
 }

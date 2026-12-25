@@ -396,11 +396,7 @@ class Instrument {
 }
 
 export interface SoundEffect {
-  id: number;
   instruments: (Instrument | undefined)[];
-  /** Loop points in ms (unused for one-shot effects). */
-  start: number;
-  end: number;
 }
 
 export function loadSoundEffect(cache: BakeCache, id: number): SoundEffect {
@@ -418,9 +414,7 @@ export function loadSoundEffect(cache: BakeCache, id: number): SoundEffect {
       instruments.push(undefined);
     }
   }
-  const start = r.u16();
-  const end = r.u16();
-  return { id, instruments, start, end };
+  return { instruments };
 }
 
 /** SoundEffect.mix: signed 8-bit PCM at 22050 Hz. */
@@ -444,7 +438,7 @@ export function mixSoundEffect(fx: SoundEffect): Int8Array {
 }
 
 /** Mono 8-bit unsigned PCM WAV. */
-export function toWav(pcm: Int8Array, rate = SAMPLE_RATE): Buffer {
+export function toWav(pcm: Int8Array): Buffer {
   const b = Buffer.alloc(44 + pcm.length);
   b.write("RIFF", 0, "ascii");
   b.writeUInt32LE(36 + pcm.length, 4);
@@ -453,8 +447,8 @@ export function toWav(pcm: Int8Array, rate = SAMPLE_RATE): Buffer {
   b.writeUInt32LE(16, 16);
   b.writeUInt16LE(1, 20); // PCM
   b.writeUInt16LE(1, 22); // mono
-  b.writeUInt32LE(rate, 24);
-  b.writeUInt32LE(rate, 28); // byte rate
+  b.writeUInt32LE(SAMPLE_RATE, 24);
+  b.writeUInt32LE(SAMPLE_RATE, 28); // byte rate
   b.writeUInt16LE(1, 32); // block align
   b.writeUInt16LE(8, 34);
   b.write("data", 36, "ascii");

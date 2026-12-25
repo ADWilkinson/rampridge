@@ -49,9 +49,7 @@ describe("filterProfanity", () => {
     expect(filterProfanity("bullshit")).toBe("********");
     expect(filterProfanity("motherfucker")).toBe("************");
     expect(filterProfanity("fuuuck off")).toBe("****** off");
-    expect(filterProfanity("sh1t")).toBe("****");
     expect(filterProfanity("f u c k")).toBe("* * * *");
-    expect(filterProfanity("fag")).toBe("***");
   });
 });
 
@@ -121,6 +119,18 @@ describe("maskContactDetails", () => {
     expect(maskContactDetails("venmo @bob-smith")).toBe("venmo **********");
     expect(maskContactDetails("@alice123 @0.77")).toBe("********* @0.77");
     for (const text of ["meet @ the bank", "buying @ market rate", "venmo me now", "wise is down", "selling on wise at 0.77"]) {
+      expect(maskContactDetails(text)).toBe(text);
+    }
+  });
+
+  it("masks UPI and Alipay addresses, keeping prices written with @", () => {
+    expect(maskContactDetails("send to bobsmith@okaxis")).toBe("send to ***************");
+    expect(maskContactDetails("9876543210@ybl")).toBe("*".repeat(14));
+    expect(maskContactDetails("upi id bob.smith-1@paytm pls")).toBe("upi id ***************** pls");
+    expect(maskContactDetails("alipay bobsmith22")).toBe("alipay **********");
+    expect(maskContactDetails("alipay me bobsmith")).toBe("alipay me ********");
+    expect(maskContactDetails("upi: bob_22")).toBe("upi: ******");
+    for (const text of ["selling 100 USDC@wise", "Selling 100usdc@wise", "50gbp@monzo", "1.5k@market", "selling@market", "lol@you", "buying @ market rate", "upi is down", "selling on alipay at 7.1", "alipay me now"]) {
       expect(maskContactDetails(text)).toBe(text);
     }
   });

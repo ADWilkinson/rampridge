@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { SITE_URL, isShareId, sharePostText, shareUrl, siteUrlFor, xIntentUrl, type ShareSubject } from "@shared/share";
 import { track } from "@/lib/telemetry";
 import { BUTTON_TILES, NineSlice, TextButton } from "@/ui/kit/buttons";
-import { cx } from "@/ui/kit/cx";
+import { CopyFailed, copyText } from "./help";
 
 /**
  * Share a verified trade, or the bank itself, on X: a stone button that
@@ -23,16 +23,11 @@ export interface ShareButtonProps {
   shareId?: string | null;
   /** Stone button label. */
   label?: string;
-  /** Full-width stone button (side panel). */
-  wide?: boolean;
-  /** Hide the copy / share sheet option. */
-  primaryOnly?: boolean;
   /**
    * "text": a single yellow text option (the Account tab's "Invite a friend")
    * that opens the device's share sheet on phones and X elsewhere.
    */
   variant?: "stone" | "text";
-  className?: string;
 }
 
 /** How long after mounting the trade's record is looked for: about a minute, most often in the first seconds. */
@@ -82,17 +77,18 @@ function canNativeShare(): boolean {
 
 const LINK_STYLE: CSSProperties = { textDecoration: "none", cursor: "pointer" };
 
-export function ShareButton({ subject, shareId, label = "Share on X", wide = false, primaryOnly = false, variant = "stone", className }: ShareButtonProps) {
+export function ShareButton({ subject, shareId, label = "Share on X", variant = "stone" }: ShareButtonProps) {
   const linked = useShareRecord(subject.kind === "invite" ? null : shareId);
   // An invite asks for the inviter's world, so the friend lands beside them (when it has room).
   const url = linked && shareId ? shareUrl(shareId) : subject.kind === "invite" ? siteUrlFor(subject.world) : SITE_URL;
   const text = sharePostText(subject);
-  const [copied, setCopied] = useState(false);
+  // "failed" stays up: the player needs the link it shows.
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const [native] = useState(canNativeShare);
 
   useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1_800);
+    if (copied !== "yes") return;
+    const timer = window.setTimeout(() => setCopied(null), 1_800);
     return () => window.clearTimeout(timer);
   }, [copied]);
 
@@ -106,24 +102,19 @@ export function ShareButton({ subject, shareId, label = "Share on X", wide = fal
       }
       return;
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
+    setCopied((await copyText(url)) ? "yes" : "failed");
   };
 
   const intent = xIntentUrl(text, url);
 
   if (variant === "text") {
     return native ? (
-      <TextButton tone="yellow" onClick={() => void other()} className={className}>
+      <TextButton tone="yellow" onClick={() => void other()}>
         {label}
       </TextButton>
     ) : (
       <a
-        className={cx("rs-textbtn rs-p12 rs-textbtn--yellow", className)}
+        className="rs-textbtn rs-p12 rs-textbtn--yellow"
         href={intent}
         target="_blank"
         rel="noopener noreferrer"
@@ -136,25 +127,25 @@ export function ShareButton({ subject, shareId, label = "Share on X", wide = fal
   }
 
   return (
-    <span className={cx("rr-share", className)} style={{ display: "inline-flex", flexDirection: wide ? "column" : "row", alignItems: "center", gap: wide ? 6 : 12, width: wide ? "100%" : undefined }}>
-      <a
-        className={cx("rs-btn rs-p12", wide && "rs-btn--wide")}
-        href={intent}
-        target="_blank"
-        rel="noopener noreferrer"
-        style={LINK_STYLE}
-        onClick={() => track("share_click")}
-        data-share-url={url}
-        title={linked ? "Share this trade on X" : "Share RampRidge on X"}
-      >
-        <NineSlice tiles={BUTTON_TILES.grey} base="#50504c" light="#6e6c66" dark="#2e2d2a" />
-        <span className="rs-btn__label">{label}</span>
-      </a>
-      {!primaryOnly && (
+    <>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+        <a
+          className="rs-btn rs-p12"
+          href={intent}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={LINK_STYLE}
+          onClick={() => track("share_click")}
+          title={linked ? "Share this trade on X" : "Share RampRidge on X"}
+        >
+          <NineSlice tiles={BUTTON_TILES.grey} base="#50504c" light="#6e6c66" dark="#2e2d2a" />
+          <span className="rs-btn__label">{label}</span>
+        </a>
         <TextButton tone="yellow" onClick={() => void other()} aria-live="polite">
-          {native ? "More ways to share" : copied ? "Link copied" : "Copy link"}
+          {native ? "More ways to share" : copied === "yes" ? "Link copied" : "Copy link"}
         </TextButton>
-      )}
-    </span>
+      </span>
+      {copied === "failed" && <CopyFailed what="this link" text={url} className="rs-p12 rs-c-red rs-shadow" />}
+    </>
   );
 }

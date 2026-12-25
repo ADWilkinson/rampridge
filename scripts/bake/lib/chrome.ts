@@ -19,7 +19,6 @@ export interface CaptureOptions {
   transparent?: boolean;
   /** Fail when the page sets document.title to ERROR (default true). */
   strict?: boolean;
-  timeoutMs?: number;
 }
 
 export interface ChromeSession {
@@ -52,7 +51,6 @@ export async function openChrome(): Promise<ChromeSession> {
       "--num-raster-threads=1",
       "--disable-partial-raster",
       "--run-all-compositor-stages-before-draw",
-      ...(process.env.CHROME_EXTRA_FLAGS?.split(" ").filter(Boolean) ?? []),
       "about:blank",
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
@@ -109,7 +107,7 @@ export async function openChrome(): Promise<ChromeSession> {
           await send("Page.enable", {}, sessionId);
           await send("Page.navigate", { url }, sessionId);
           let title = "";
-          const deadline = started + (opts.timeoutMs ?? 120000);
+          const deadline = started + 120_000;
           while (Date.now() < deadline) {
             const r = await send<{ result: { value: string } }>("Runtime.evaluate", { expression: "document.title" }, sessionId);
             title = r.result.value;

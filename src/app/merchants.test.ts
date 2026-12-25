@@ -1,7 +1,7 @@
 import { formatUnits } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import type { MarketBook, MarketResponse } from "@shared/world";
-import { BUY_PLATFORMS, isBuyPlatformId, isFiatCode, isPlatformLive } from "@/peer/platforms";
+import * as platforms from "@/peer/platforms";
 import { formatUnitsTruncated } from "@/wallet/format";
 import {
   REQUOTE_MS,
@@ -16,6 +16,7 @@ import {
   selectQuotedBooks,
   shoutFiatAmount,
   shoutUsdc,
+  tradableWith,
   type CachedQuote,
   type ShoutQuote,
 } from "./merchants";
@@ -224,11 +225,12 @@ describe("buildMerchants", () => {
     ]);
     expect(merchants.map((m) => m.spec.name)).toEqual(["Wise trader", "Revolut EUR trader", "Revolut GBP trader"]);
     expect(merchants.map((m) => m.fiatAmount)).toEqual([102, 94, 79]);
-    for (const { spec } of merchants) {
-      expect(spec.seed).toBe(spec.id);
-      expect(spec.platform).toBe(spec.platform.toLowerCase());
-      expect(spec.currency).toBe(spec.currency.toUpperCase());
-    }
+    for (const { spec } of merchants) expect(spec.seed).toBe(spec.id);
+  });
+
+  it("writes platforms in lower case and currencies in capitals", () => {
+    const [merchant] = buildMerchants([{ book: book("Wise", "usd", 300), quote: quoted("1.02", 102) }]);
+    expect(merchant!.spec).toMatchObject({ platform: "wise", currency: "USD" });
   });
 
   it("builds the short shouts on request, keeping ids, names and amounts", () => {
@@ -306,12 +308,7 @@ describe("liquidCurrencies", () => {
 });
 
 describe("Alipay and UPI merchants", () => {
-  // The same rule useMerchants applies: only a live buy platform and a currency it takes get a merchant.
-  const tradable = (platform: string, currency: string) => {
-    const id = platform.toLowerCase();
-    const code = currency.toUpperCase();
-    return isBuyPlatformId(id) && isPlatformLive(id) && isFiatCode(code) && BUY_PLATFORMS[id].currencies.includes(code);
-  };
+  const tradable = tradableWith(platforms);
   const alipay = book("alipay", "CNY", 2_400, "7.1234");
   const upi = book("upi", "INR", 1_800, "88.4321");
 

@@ -441,12 +441,6 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
     const payeeFor = (order: BuyOrder | null) =>
       order?.payeeHandle ? BUY_PLATFORMS[order.platform].formatPayee(order.payeeHandle) : null;
 
-    /**
-     * Applies a chain recovery result without disturbing a flow already in
-     * progress. `evaluated` is the stored order the recovery started from; if
-     * storage has moved on since (an order was signalled, fulfilled or
-     * cancelled meanwhile) the result is stale and is dropped.
-     */
     const retainPayout = (order: BuyOrder, epoch: number) => {
       const cached = deps.storage.load(order.owner);
       if (cached && !sameHash(cached.intentHash, order.intentHash)) return;
@@ -459,6 +453,12 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
         error: null, errorReturnStep: null, notice: null, blockingIntent: null });
     };
 
+    /**
+     * Applies a chain recovery result without disturbing a flow already in
+     * progress. `evaluated` is the stored order the recovery started from; if
+     * storage has moved on since (an order was signalled, fulfilled or
+     * cancelled meanwhile) the result is stale and is dropped.
+     */
     const applyRecovery = (result: RecoveryResult, owner: Address, evaluated: Hex | null) => {
       const state = get();
       if (state.step === "signaling" || (busy() && inFlight?.action === "signal")) return;

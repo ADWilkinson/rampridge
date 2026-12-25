@@ -41,8 +41,6 @@ export interface NameFieldProps {
   value: string;
   onChange: (value: string) => void;
   onCheck: NameCheck;
-  /** Reports the latest status so the parent can enable its confirm button. */
-  onStatus?: (status: NameStatus) => void;
   /** Name the player already holds (shown as available without a check). */
   current?: string;
   label?: string;
@@ -55,23 +53,16 @@ export interface NameFieldProps {
 }
 
 /** Display-name input with "Check availability" and a coloured status line. */
-export function NameField({ value, onChange, onCheck, onStatus, current, label = "Display name:", autoFocus, onSubmit, controller, className }: NameFieldProps) {
+export function NameField({ value, onChange, onCheck, current, label = "Display name:", autoFocus, onSubmit, controller, className }: NameFieldProps) {
   const id = useId();
   const [status, setStatus] = useState<NameStatus>({ state: "idle" });
   const seq = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const onStatusRef = useRef(onStatus);
-  onStatusRef.current = onStatus;
-
-  const update = (s: NameStatus) => {
-    setStatus(s);
-    onStatusRef.current?.(s);
-  };
 
   useEffect(() => {
     seq.current++;
-    if (current && nameKey(value.trim()) === nameKey(current)) update({ state: "available", name: current });
-    else update({ state: "idle" });
+    if (current && nameKey(value.trim()) === nameKey(current)) setStatus({ state: "available", name: current });
+    else setStatus({ state: "idle" });
     // Status resets whenever the text changes.
   }, [value, current]);
 
@@ -80,11 +71,11 @@ export function NameField({ value, onChange, onCheck, onStatus, current, label =
     const v = validateName(value);
     if (!v.ok) {
       const s: NameStatus = { state: "invalid", message: v.message };
-      update(s);
+      setStatus(s);
       return s;
     }
     const n = ++seq.current;
-    update({ state: "checking" });
+    setStatus({ state: "checking" });
     let s: NameStatus;
     try {
       const res = await onCheck(v.name);
@@ -92,7 +83,7 @@ export function NameField({ value, onChange, onCheck, onStatus, current, label =
     } catch {
       s = { state: "error", message: "Could not check the name. Try again." };
     }
-    if (n === seq.current) update(s);
+    if (n === seq.current) setStatus(s);
     return s;
   };
 

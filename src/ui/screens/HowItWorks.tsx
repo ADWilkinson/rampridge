@@ -1,17 +1,11 @@
 import { ParchmentScroll } from "@/ui/kit/ParchmentScroll";
 import { HOW_IT_WORKS_STEPS } from "./howItWorksText";
 
-export interface HowItWorksProps {
-  onClose: () => void;
-  /** Link for "Learn more about Peer". */
-  learnMoreHref?: string;
-}
-
 /**
  * A parchment scroll explaining the Peer flow in five steps: the title
  * screen's version, shown until the in-game one (interfaces/info) loads.
  */
-export function HowItWorks({ onClose, learnMoreHref = "https://peer.xyz" }: HowItWorksProps) {
+export function HowItWorks({ onClose }: { onClose: () => void }) {
   return (
     <ParchmentScroll title="How it works" onClose={onClose} width={440} className="rs-howto">
       <ol className="rs-howto__steps">
@@ -28,7 +22,7 @@ export function HowItWorks({ onClose, learnMoreHref = "https://peer.xyz" }: HowI
       </ol>
       <p className="rs-howto__foot rs-p12">Trades settle on Base through the Peer protocol.</p>
       <p className="rs-howto__more rs-p12">
-        <a className="rs-textbtn rs-textbtn--blue rs-p12" href={learnMoreHref} target="_blank" rel="noreferrer">
+        <a className="rs-textbtn rs-textbtn--blue rs-p12" href="https://peer.xyz" target="_blank" rel="noreferrer">
           Learn more about Peer
         </a>
       </p>

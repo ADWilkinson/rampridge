@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "@/ui/kit/cx";
-import { useEscapeLayer, useLayoutMode } from "@/ui/kit/hooks";
+import { useEscapeLayer } from "@/ui/kit/hooks";
 import { Sprite } from "@/ui/kit/Sprite";
 import type { SpriteName } from "@/ui/kit/sprites";
 
@@ -58,9 +58,8 @@ export interface SidePanelProps {
   onChange: (tab: SideTabId | null) => void;
   /** Panel content per tab; tabs without content are not shown. */
   panels: Partial<Record<SideTabId, ReactNode>>;
-  /** Force the phone layout (tab strip and sheet); defaults to the screen's layout mode. */
-  mobile?: boolean;
-  className?: string;
+  /** The phone layout: a tab strip and a sheet. */
+  mobile: boolean;
 }
 
 /**
@@ -68,9 +67,7 @@ export interface SidePanelProps {
  * panel). On phones it becomes a row of tab icons that opens the panel as a
  * sheet.
  */
-export function SidePanel({ active, onChange, panels, mobile: mobileProp, className }: SidePanelProps) {
-  const autoMobile = useLayoutMode().sheet;
-  const mobile = mobileProp ?? autoMobile;
+export function SidePanel({ active, onChange, panels, mobile }: SidePanelProps) {
   const tabs = SIDE_TABS.filter((t) => panels[t.id] !== undefined);
   const strip = useRef<HTMLDivElement>(null);
   useEscapeLayer(() => onChange(null), mobile && active !== null);
@@ -89,7 +86,7 @@ export function SidePanel({ active, onChange, panels, mobile: mobileProp, classN
 
   if (mobile) {
     return (
-      <div className={cx("rs-side rs-side--mobile rs-game", className)}>
+      <div className="rs-side rs-side--mobile rs-game">
         {active && body !== null && (
           <div className="rs-side__sheet" role="tabpanel" aria-label={SIDE_TABS.find((t) => t.id === active)?.label}>
             <div className="rs-side__sheet-body">{body}</div>
@@ -117,7 +114,7 @@ export function SidePanel({ active, onChange, panels, mobile: mobileProp, classN
   }
 
   return (
-    <div className={cx("rs-side rs-game", !active && "rs-side--closed", className)}>
+    <div className={cx("rs-side rs-game", !active && "rs-side--closed")}>
       <span className="rs-side__top" aria-hidden="true" />
       {active && (
         <>

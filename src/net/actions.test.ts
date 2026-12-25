@@ -36,6 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -51,17 +52,36 @@ describe("postAct", () => {
   });
 
   it("retries network failures and 5xx, but not 4xx", async () => {
+    vi.useFakeTimers();
     replies["/api/session"]!.push(sessionReply("t1"));
     replies["/api/act"]!.push(new TypeError("offline"), json({ ok: false, error: "busy", code: "server", now: 0 }, 503));
     replies["/api/act"]!.push(json({ ok: true, now: 1 }));
-    await expect(postAct({ type: "heartbeat" })).resolves.toMatchObject({ ok: true });
+    const sent = postAct({ type: "heartbeat" });
+    // Both waits between attempts fit in 5 s.
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(calls.filter((c) => c.path === "/api/act")).toHaveLength(3);
+    await expect(sent).resolves.toMatchObject({ ok: true });
 
     replies["/api/act"]!.push(json({ ok: false, error: "You can't walk there.", code: "bad_request", now: 0 }, 400));
     const err = await postAct({ type: "move", path: [{ x: 1, y: 1 }], run: false }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 400, code: "bad_request", message: "You can't walk there." });
     expect(calls.filter((c) => c.path === "/api/act")).toHaveLength(4);
+  });
+
+  it("gives up after three attempts, with a wait before each retry", async () => {
+    vi.useFakeTimers();
+    replies["/api/session"]!.push(sessionReply("t1"));
+    for (const status of [502, 504, 503, 502]) replies["/api/act"]!.push(json({ ok: false, error: "busy", code: "server", now: 0 }, status));
+    const attempts = () => calls.filter((c) => c.path === "/api/act").length;
+    const sent = postAct({ type: "heartbeat" }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(attempts()).toBe(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(attempts()).toBe(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await sent).toMatchObject({ status: 503 });
+    expect(attempts()).toBe(3);
   });
 
   it("does not retry chat after an ambiguous failure", async () => {
@@ -168,17 +188,13 @@ describe("store", () => {
     expect(useWorldStore.getState().serverOffsetMs).toBe(42);
   });
 
-  it("adds a news line for each world event, once", () => {
+  it("keeps each world event once", () => {
     const store = useWorldStore.getState();
     store.resetWorld();
     const event = { kind: "bought", pid: "p", n: "Lynx", usdc: "125.4", fiat: "99.15", currency: "GBP", platform: "revolut", tx: "0x1", t: 5 } as const;
     store.addEvent("e1", event, true);
     store.addEvent("e1", event, true);
-    const state = useWorldStore.getState();
-    expect(state.events).toHaveLength(1);
-    expect(state.chat).toEqual([
-      expect.objectContaining({ kind: "news", text: "Lynx bought 125.4 USDC for 99.15 GBP with Revolut!", live: true }),
-    ]);
+    expect(useWorldStore.getState().events).toEqual([{ ...event, id: "e1", live: true }]);
   });
 
   it("sweeps players whose heartbeat has timed out", () => {

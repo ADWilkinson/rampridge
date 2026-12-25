@@ -1,5 +1,5 @@
+import { platformLabel } from "@shared/share";
 import type { MarketBook, MarketResponse } from "@shared/world";
-import { platformName } from "@/game/menu";
 import type { MerchantSpec } from "@/game/types";
 import type { MerchantTarget } from "@/ui/interfaces/context";
 // Not viem's formatUnits: importing viem here would put it in the title's download (same text, merchants.test.ts).
@@ -35,6 +35,17 @@ const RATE_DECIMALS = 18;
 const COLOURS = ["yellow", "red", "green", "cyan", "purple", "white", "glow1", "flash1"] as const;
 // Only the motions that keep a shout readable: "scroll" clips and "shake" breaks a long shout into fragments.
 const MOTIONS = ["wave", "wave2"] as const;
+
+type Platforms = typeof import("@/peer/platforms");
+
+/** Only platforms and currencies the buy flow can actually signal get a merchant. */
+export function tradableWith({ BUY_PLATFORMS, isBuyPlatformId, isFiatCode, isPlatformLive }: Platforms): (platform: string, currency: string) => boolean {
+  return (platform, currency) => {
+    const id = platform.toLowerCase();
+    const code = currency.toUpperCase();
+    return isBuyPlatformId(id) && isPlatformLive(id) && isFiatCode(code) && BUY_PLATFORMS[id].currencies.includes(code);
+  };
+}
 
 export function merchantId(platform: string, currency: string): string {
   return `${platform.toLowerCase()}:${currency.toUpperCase()}`;
@@ -212,9 +223,9 @@ export function createShoutQuoter(
   cache: Map<string, CachedQuote>,
   getQuote: (book: MarketBook, fiatAmount: number) => Promise<bigint | null>,
   options: { now?: () => number; log?: Pick<Console, "warn"> } = {},
-): { quote: (book: MarketBook) => Promise<ShoutQuote | null>; stats: { quoted: number; failed: number } } {
+): { quote: (book: MarketBook) => Promise<ShoutQuote | null>; stats: { failed: number } } {
   const { now = Date.now, log = console } = options;
-  const stats = { quoted: 0, failed: 0 };
+  const stats = { failed: 0 };
   const quote = async (book: MarketBook): Promise<ShoutQuote | null> => {
     const id = merchantId(book.platform, book.currency);
     const fiatAmount = shoutFiatAmount(book);
@@ -229,7 +240,6 @@ export function createShoutQuoter(
     try {
       const rate = await getQuote(book, fiatAmount);
       const result = rate !== null && rate > 0n ? { fiatAmount, rate: formatUnitsTruncated(rate, RATE_DECIMALS, { grouping: false }) } : null;
-      stats.quoted++;
       cache.set(id, { key, at: now(), quote: result });
       return result;
     } catch (err) {
@@ -258,7 +268,7 @@ export function merchantShout(book: MarketBook, rate: string, round = 0, options
   const colour = COLOURS[h % COLOURS.length]!;
   const motion = MOTIONS[(h >>> 8) % MOTIONS.length]!;
   const price = `${formatShoutRate(rate)} ${book.currency.toUpperCase()}`;
-  const platform = platformName(book.platform);
+  const platform = platformLabel(book.platform);
   const text = options.short ? `${price} ${platform}!` : `Selling USDC @ ${price} on ${platform}!`;
   return `${colour}:${motion}:${text}`;
 }
@@ -288,7 +298,7 @@ export function buildMerchants(quoted: readonly QuotedBook[], round = 0, options
   for (const { book } of quoted) platformCount.set(book.platform.toLowerCase(), (platformCount.get(book.platform.toLowerCase()) ?? 0) + 1);
   return quoted.map(({ book, quote }) => {
     const id = merchantId(book.platform, book.currency);
-    const label = platformName(book.platform);
+    const label = platformLabel(book.platform);
     const shared = (platformCount.get(book.platform.toLowerCase()) ?? 0) > 1;
     return {
       spec: {

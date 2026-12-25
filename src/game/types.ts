@@ -133,12 +133,12 @@ export interface EngineApi {
   resetCameraNorth(): void;
   /** Mute/unmute world sound effects. */
   setSoundEnabled(enabled: boolean): void;
+  /** Loudness of world sound effects as an output gain; 0 is silent. */
+  setSoundVolume(gain: number): void;
   /**
    * The player's reduced-motion setting. The engine reduces motion (still
    * overhead text, no fireworks, no title orbit) when this or the system's
    * prefers-reduced-motion is on, and follows later changes to either.
    */
   setReducedMotion(enabled: boolean): void;
-  /** Disable world input while a modal blocks (e.g. title screen dialogs). */
-  setInputEnabled(enabled: boolean): void;
 }

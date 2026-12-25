@@ -3,8 +3,6 @@
  * must only contain identifiers that are safe to expose.
  */
 
-export const SITE_URL = "https://www.rampridge.xyz";
-
 export const CHAIN_ID = 8453;
 export const USDC_ADDRESS = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
 export const USDC_DECIMALS = 6;
@@ -13,8 +11,7 @@ export const USDC_DECIMALS = 6;
  * Peer protocol contracts on Base (production), as `@zkp2p/sdk`'s
  * `getContracts(8453, "production")` lists them; a test keeps the two equal.
  * USDC transferred straight to any of them is stuck there, so Send refuses
- * them as recipients. EscrowV2, OrchestratorV3 and WhitelistPolicy (with
- * USDC) are also the gas sponsor's allowlist for smart wallets.
+ * them as recipients.
  */
 export const PEER_CONTRACTS = {
   EscrowV2: "0x777777779d229cdF3110e9de47943791c26300Ef",

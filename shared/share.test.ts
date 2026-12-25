@@ -127,8 +127,18 @@ describe("share wording", () => {
     expect(usdcFromUnits(130_470_000n)).toBe("130.47");
     expect(usdcFromUnits(5_000_000n)).toBe("5");
     expect(usdcFromUnits(1n)).toBe("0.000001");
-    expect(platformLabel("mercadopago")).toBe("Mercado Pago");
-    expect(platformLabel("newbank")).toBe("Newbank");
+  });
+
+  it("names every platform, and an unknown one by its id", () => {
+    const names = { alipay: "Alipay", upi: "UPI", monobank: "Monobank", xmoney: "X Money", cashapp: "Cash App", mercadopago: "Mercado Pago", newbank: "Newbank" };
+    for (const [id, name] of Object.entries(names)) expect(platformLabel(id)).toBe(name);
+  });
+
+  it("spells UPI in capitals on cards and in posts", () => {
+    expect(shareSentence({ ...bought, platform: "upi", currency: "INR", fiat: "11500" })).toBe("Zezima bought 130.47 USDC for 11,500.00 INR on UPI.");
+    expect(sharePostText({ kind: "listed", usdc: "250", platform: "upi", currency: "INR" })).toBe(
+      "Selling 250.00 USDC for INR on UPI in Varrock West Bank. Come and trade:",
+    );
   });
 
   it("writes posts in the player's voice", () => {

@@ -46,10 +46,21 @@ export function promptKeyAction(e: PromptKeyEvent, focus: PromptKeyFocus): Promp
 const ACTIVATABLE =
   'button, a[href], summary, select, input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"]';
 
-export function isTextField(el: Element | null): boolean {
+/** Somewhere typed characters go: a text input, not a checkbox or a button. */
+export function isTextField(el: EventTarget | null): boolean {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
   if (el instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image"].includes(el.type);
   return el instanceof HTMLElement && el.isContentEditable;
+}
+
+/**
+ * Whether a key typed with `active` focused belongs in the chat input. A
+ * control the player clicked (a button, a Settings checkbox) keeps focus but
+ * takes no text, so typing goes on to chat; Space still presses it.
+ */
+export function typingGoesToChat(key: string, active: Element | null): boolean {
+  if (key.length !== 1 || isTextField(active)) return false;
+  return !(key === " " && (active instanceof HTMLButtonElement || active instanceof HTMLInputElement));
 }
 
 let tracking = false;
@@ -90,12 +101,7 @@ export function trackKeyboardFocus(): void {
 
 /** True when `el` is an activatable control the player moved to with the keyboard. */
 export function isKeyboardFocusedControl(el: Element | null): boolean {
-  if (!(el instanceof HTMLElement) || el !== keyboardFocused) return false;
-  try {
-    return el.matches(ACTIVATABLE);
-  } catch {
-    return false;
-  }
+  return el instanceof HTMLElement && el === keyboardFocused && el.matches(ACTIVATABLE);
 }
 
 /** What submitting the prompt does with the typed value. */
@@ -116,4 +122,22 @@ export function promptOutcome(raw: string, kind: "amount" | "text", decimals = 0
   if (kind === "text") return { type: "submit", value: raw.trim(), amount: null };
   const amount = parseAmount(raw, { decimals });
   return amount === null ? { type: "invalid" } : { type: "submit", value: raw, amount };
+}
+
+/**
+ * Handles a prompt form's submit (OK, or a phone keyboard's Go) on the form
+ * itself. The prompt can open inside another form (the Sell offer), and
+ * browsers stop a nested form's submit event at the outer form, before
+ * React's listener on the page root: an onSubmit prop would never run, and
+ * the browser would submit the prompt by reloading the page. Returns a
+ * function that stops listening.
+ */
+export function listenForPromptSubmit(form: EventTarget, submit: () => void): () => void {
+  const onSubmit = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    submit();
+  };
+  form.addEventListener("submit", onSubmit);
+  return () => form.removeEventListener("submit", onSubmit);
 }

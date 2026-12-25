@@ -110,7 +110,7 @@ export interface ChatRecord {
 
 /** `worlds/{id}/events/{pushId}` — verified on-chain milestones, written to every open world. */
 export interface WorldEventRecord {
-  kind: "bought" | "listed" | "sold";
+  kind: "bought" | "listed";
   pid: string | null;
   n: string;
   usdc: string;
@@ -208,11 +208,11 @@ export const HEARTBEAT_MS = 15_000;
  * A player whose `ls` is older than this is gone: the server prunes them and
  * clients stop drawing them. The server rewrites `ls` at most every 20 s (on
  * every other heartbeat), so a live player's `ls` is up to ~30 s old and two
- * lost heartbeats still leave them in the world. Clients built before that
- * change used 45 s; they keep working and may briefly hide a player whose
- * heartbeat was lost.
+ * lost heartbeats still leave them in the world.
  */
 export const PLAYER_TIMEOUT_MS = 60_000;
+/** The server's prune deletes chat lines older than this; a tab that has shown one keeps it. */
+export const CHAT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 export const CHAT_MAX_LENGTH = 80;
 export const NAME_MAX_LENGTH = 12;
 

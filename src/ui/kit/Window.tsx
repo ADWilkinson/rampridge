@@ -8,8 +8,6 @@ import { needsUpright } from "./layout";
 import { UprightNotice } from "./UprightNotice";
 import { cssZoomOf } from "./zoom";
 
-export { Frame };
-
 export interface WindowProps {
   /** Orange title centred in the title bar. Omit for a frame without a title bar. */
   title?: ReactNode;
@@ -23,15 +21,10 @@ export interface WindowProps {
   children?: ReactNode;
   className?: string;
   bodyClassName?: string;
-  style?: CSSProperties;
-  /** Scale down to fit the host on small screens (default true). */
-  fit?: boolean;
   /** Allow dragging by the title bar on desktop. */
   draggable?: boolean;
   /** Element focused on open; defaults to the window itself. */
   initialFocus?: RefObject<HTMLElement | null>;
-  /** Keep Tab focus inside the window (default true). */
-  trapFocus?: boolean;
   /** Accessible label when there is no visible title. */
   ariaLabel?: string;
   closeLabel?: string;
@@ -41,10 +34,10 @@ export interface WindowProps {
  * An interface window drawn with the original border sprites: stone or steel
  * frame, tiled brown backing, orange title and the close button. Esc closes
  * the top-most window; Tab stays inside it. Place it inside a
- * `.rs-window-host` (or GameFrame's interface layer) to centre it.
+ * `.rs-window-host` to centre it.
  *
  * A chatbox prompt opened from inside the window closes when the window
- * closes. On small screens the window scales down to fit (`fit`); it
+ * closes. On small screens the window scales down to fit; it
  * publishes the scale as `--rs-fit-scale` and the kit's coarse-pointer hit
  * areas grow by its inverse, so touch targets stay at least 36px. Interfaces
  * that are dense on phones should still pass a mobile `width`/`height`
@@ -62,11 +55,8 @@ export function Window({
   children,
   className,
   bodyClassName,
-  style,
-  fit = true,
   draggable = false,
   initialFocus,
-  trapFocus = true,
   ariaLabel,
   closeLabel = "Close",
 }: WindowProps) {
@@ -74,13 +64,13 @@ export function Window({
   const titleId = useId();
   const layout = useLayoutMode();
   const finePointer = useMediaQuery("(pointer: fine)");
-  const scale = useFitScale(ref, fit);
+  const scale = useFitScale(ref);
   const upright = needsUpright(layout.compact, scale);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ px: number; py: number; ox: number; oy: number; zoom: number } | null>(null);
   useEscapeLayer(onClose, Boolean(onClose));
-  useFocusTrap(ref, trapFocus, initialFocus);
+  useFocusTrap(ref, true, initialFocus);
 
   const canDrag = draggable && !layout.mobile && finePointer;
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
@@ -124,7 +114,7 @@ export function Window({
       aria-labelledby={titled ? titleId : undefined}
       aria-label={titled ? undefined : ariaLabel}
       tabIndex={-1}
-      style={{ width, height, transform, ...fitScale, ...style }}
+      style={{ width, height, transform, ...fitScale }}
     >
       <Frame variant={variant} titled={titled} />
       {titled && (
@@ -140,9 +130,4 @@ export function Window({
     {upright && <UprightNotice onClose={onClose} />}
     </>
   );
-}
-
-/** Centres interface windows in the area it covers (absolute, inset 0). */
-export function WindowHost({ children, className }: { children?: ReactNode; className?: string }) {
-  return <div className={cx("rs-window-host", className)}>{children}</div>;
 }

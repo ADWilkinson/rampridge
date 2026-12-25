@@ -9,8 +9,6 @@
  * the same for screenshots:
  *   view=banker|merchant|merchant-none|intro|how-it-works|terms
  *   node=<dialogue node id>   login=0|1 (has a sender)   place=chat|centre
- *   wallet=0|1 (wallet service loaded, `walletReady`; default 1, and always
- *   1 when login=1). A first-visit guest is wallet=1&login=0.
  *   page=buy|sell (how-it-works)   ui=0 (hide the panel)   scene=0 (no 3D)
  *   heads=0 (no chatheads)   banker=<npc id> (the banker's chathead; default 2897)
  */
@@ -19,8 +17,7 @@ import "./harness.css";
 
 import { StrictMode, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { createWalletClient, custom, type Address, type Hex, type TransactionReceipt } from "viem";
-import { base } from "viem/chains";
+import type { Address, WalletClient } from "viem";
 import { createCharacterFactory, renderCharacterPreview } from "@/game/osrs";
 import { mountBankBackdrop } from "@/ui/dev/sceneBackdrop";
 import { GameFrame, appendLines, gameMessage, InventoryPanel, type ChatLine, type SideTabId } from "@/ui/frame";
@@ -57,49 +54,16 @@ type View = (typeof VIEWS)[number] | "closed";
 
 const MERCHANT: MerchantTarget = { kind: "merchant", merchantId: "revolut:GBP", name: "Revolut merchant", platform: "revolut", currency: "GBP" };
 const DEV_ADDRESS: Address = "0x2a9e8fa175F45b235efDdD97d2727741EF4Eee63";
-const DEV_TX: Hex = "0x5f0e0c6b6a5e1f6a0b7d4c3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a";
 
-/** A TxSender that never touches a wallet: sendCalls resolves a canned receipt after a delay. */
-function fakeSender(): TxSender {
-  const walletClient = createWalletClient({
-    account: DEV_ADDRESS,
-    chain: base,
-    transport: custom({
-      request: () => Promise.reject(new Error("The dev harness has no wallet.")),
-    }),
-  });
-  return {
-    address: DEV_ADDRESS,
-    kind: "smart",
-    sponsored: true,
-    walletClient,
-    sendCalls: (_calls, opts) =>
-      new Promise<TransactionReceipt>((resolve) => {
-        console.info("[harness] sendCalls", opts?.label ?? "");
-        window.setTimeout(
-          () =>
-            resolve({
-              blockHash: "0x".padEnd(66, "1") as Hex,
-              blockNumber: 1n,
-              contractAddress: null,
-              cumulativeGasUsed: 21_000n,
-              effectiveGasPrice: 1n,
-              from: DEV_ADDRESS,
-              gasUsed: 21_000n,
-              logs: [],
-              logsBloom: `0x${"0".repeat(512)}`,
-              status: "success",
-              to: DEV_ADDRESS,
-              transactionHash: DEV_TX,
-              transactionIndex: 0,
-              type: "eip1559",
-            }),
-          1200,
-        );
-      }),
-    signMessage: () => new Promise<Hex>((resolve) => window.setTimeout(() => resolve(`0x${"ab".repeat(65)}`), 600)),
-  };
-}
+/** A logged-in player. These interfaces only ask whether there is a sender; none of them sends. */
+const SENDER: TxSender = {
+  address: DEV_ADDRESS,
+  kind: "smart",
+  sponsored: true,
+  walletClient: {} as WalletClient,
+  sendCalls: () => Promise.reject(new Error("The dev harness has no wallet.")),
+  signMessage: () => Promise.reject(new Error("The dev harness has no wallet.")),
+};
 
 // Chatheads through the real character runtime and preview, as the shell draws them.
 const factory = createCharacterFactory();
@@ -182,9 +146,6 @@ function Harness() {
   const [view, setView] = useState<View>(initialView);
   const [node, setNode] = useState<string>(params.get("node") ?? "");
   const [loggedIn, setLoggedIn] = useState(params.get("login") === "1");
-  // The real shell: Privy loads (walletReady) before anyone logs in, so a guest has walletReady and no sender.
-  const [walletLoaded, setWalletLoaded] = useState(params.get("wallet") !== "0");
-  const walletReady = walletLoaded || loggedIn;
   const [place, setPlace] = useState<"chat" | "centre">(params.get("place") === "centre" ? "centre" : "chat");
   const [showUi, setShowUi] = useState(params.get("ui") !== "0");
   const [log, setLog] = useState<string[]>([]);
@@ -192,7 +153,7 @@ function Harness() {
   // Phones show the side panel as a sheet over the chatbox, so it starts closed there.
   const [tab, setTab] = useState<SideTabId | null>(() => (window.matchMedia("(max-width: 767px)").matches ? null : "inventory"));
   const [nonce, setNonce] = useState(0);
-  const sender = useMemo(() => (loggedIn ? fakeSender() : null), [loggedIn]);
+  const sender = loggedIn ? SENDER : null;
   const [headsReady, setHeadsReady] = useState(false);
   useEffect(() => {
     void factoryLoad?.then(() => setHeadsReady(true));
@@ -203,10 +164,10 @@ function Harness() {
   const game = useMemo<GameContextValue>(
     () => ({
       sender,
-      walletReady,
+      walletReady: true,
       login: () => {
         record("login()");
-        if (walletReady) window.setTimeout(() => setLoggedIn(true), 800);
+        window.setTimeout(() => setLoggedIn(true), 800);
       },
       publicClient,
       me: { pid: "dev-player", name: "Zezima", verifiedWallet: loggedIn ? DEV_ADDRESS : null },
@@ -236,7 +197,7 @@ function Harness() {
       stallDepositId: null,
       renderChathead: headsReady ? harnessChathead : undefined,
     }),
-    [sender, walletReady, loggedIn, headsReady],
+    [sender, loggedIn, headsReady],
   );
 
   const open = openFor(view);
@@ -311,9 +272,6 @@ function Harness() {
             </label>
           )}
           <label className="h-row">
-            <input type="checkbox" checked={walletReady} disabled={loggedIn} onChange={(e) => setWalletLoaded(e.target.checked)} /> Wallet service loaded (walletReady)
-          </label>
-          <label className="h-row">
             <input type="checkbox" checked={loggedIn} onChange={(e) => setLoggedIn(e.target.checked)} /> Logged in (sender)
           </label>
           <label className="h-row">
@@ -327,7 +285,7 @@ function Harness() {
           </ol>
         </aside>
       )}
-      <output id="h-state" hidden data-view={view} data-wallet-ready={String(walletReady)} data-logged-in={String(loggedIn)} data-log={log.join("|")} />
+      <output id="h-state" hidden data-view={view} data-logged-in={String(loggedIn)} data-log={log.join("|")} />
     </GameContext.Provider>
   );
 }

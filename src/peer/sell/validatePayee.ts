@@ -3,10 +3,10 @@
  * payee with the curator (`/v2/makers/create`) and builds the deposit
  * transactions without sending anything, so a success means the curator
  * accepts this handle. Only some rails prove the account exists:
- * live-validated rails (Venmo, Cash App, Revolut, Monzo) answer 404 for an
- * account the curator cannot find, and identity-attested rails (Wise, PayPal,
- * Alipay) answer "identityAttestation is required" for a handle never
- * registered with a signed attestation. Elsewhere (Zelle, Chime, UPI, X Money)
+ * live-validated rails (Cash App, Revolut, Monzo, Wise) answer 404 for an
+ * account the curator cannot find, and an identity-attested rail (Alipay)
+ * answers "identityAttestation is required" for a handle never registered
+ * with a signed attestation. Elsewhere (Zelle, Chime, UPI, X Money)
  * any well-formed handle is accepted, so a success there is `confirmed:
  * false`: a typo that belongs to someone else would let buyers pay that
  * person.

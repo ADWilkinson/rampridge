@@ -8,12 +8,8 @@ function request(headers: Record<string, string>, method = "GET"): Request {
 }
 
 describe("skewCookie (the root middleware.ts)", () => {
-  it("pins a page load's build chunks to the deployment that served it", () => {
+  it("pins a page load's build chunks to the deployment that served it, and only /assets, so reloads, API calls and game files reach the latest release", () => {
     expect(skewCookie(request({ "sec-fetch-dest": "document" }), ENABLED)).toBe("__vdpl=dpl_7hQx2Yb9; Path=/assets; HttpOnly; Secure; SameSite=Lax");
-  });
-
-  it("scopes the pin to /assets so reloads, API calls and game files reach the latest release", () => {
-    expect(skewCookie(request({ "sec-fetch-dest": "document" }), ENABLED)).toContain("Path=/assets;");
   });
 
   it("leaves fetches, subresources and non-GET requests alone", () => {
@@ -42,7 +38,7 @@ describe("middleware", () => {
     expect(pattern.test("/terms")).toBe(true);
     expect(pattern.test("/api/act")).toBe(false);
     expect(pattern.test("/assets/index-abc.js")).toBe(false);
-    expect(pattern.test("/game/world/varrock-west-bank.glb")).toBe(false);
+    expect(pattern.test("/game/world/varrock-west-bank-objects.glb")).toBe(false);
   });
 
   it("continues the request untouched when there is nothing to pin (Skew Protection off in tests)", () => {

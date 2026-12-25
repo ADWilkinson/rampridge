@@ -1,6 +1,6 @@
 /**
  * Pointer maths under CSS zoom. On big monitors frame.css draws the HUD,
- * interfaces, menus and tooltips at --rs-ui-zoom (UI_ZOOM_QUERY). Pointer
+ * interfaces, menus and tooltips at --rs-ui-zoom (styles/tokens.css). Pointer
  * events and getBoundingClientRect report screen (viewport) pixels, but an
  * element's own lengths (left, top, a translate, scrollTop) are in its zoomed
  * CSS pixels: `left: 10px` lands 20 screen pixels along at zoom 2. Code that

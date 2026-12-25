@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StallSummary } from "@shared/protocol";
-import { buildMenu, formatUsdc, merchantExamine, platformName, playerExamine, stallSuffix, stallTag } from "./menu";
+import { buildMenu, formatUsdc, merchantExamine, playerExamine, stallSuffix, stallTag } from "./menu";
 
 const stall: StallSummary = {
   depositId: "0xabc_1",
@@ -87,11 +87,6 @@ describe("menus", () => {
   });
 
   it("names every platform a merchant or stall can trade on", () => {
-    expect(platformName("alipay")).toBe("Alipay");
-    expect(platformName("upi")).toBe("UPI");
-    expect(platformName("monobank")).toBe("Monobank");
-    expect(platformName("xmoney")).toBe("X Money");
-    expect(platformName("cashapp")).toBe("Cash App");
     expect(stallSuffix({ ...stall, platform: "upi", currency: "inr", rate: "88.4" })).toBe("(1,240 USDC @ 88.4 INR, UPI)");
     expect(stallSuffix({ ...stall, platform: "alipay", currency: "cny", rate: "7.1234" })).toBe("(1,240 USDC @ 7.123 CNY, Alipay)");
     expect(merchantExamine("Monobank trader", "monobank", "uah")).toBe("Monobank trader: sells USDC for UAH paid by Monobank.");

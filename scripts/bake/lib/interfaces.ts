@@ -1,21 +1,18 @@
 /**
  * Minimal reader for OSRS "if3" interface components (cache index 3): enough
- * of the header plus the graphic (type 5) and model (type 6) payloads to
- * reproduce an interface's artwork. Layout follows the client's
+ * of the header plus the model (type 6) payload to reproduce the clue
+ * scroll's artwork. Layout follows the client's
  * Widget.decodeIf3 (model ids are 32-bit since build 237).
  */
 import { IndexType } from "../vendor/rs-map-viewer/src/rs/cache/IndexType";
 import type { BakeCache } from "./cache";
 
 export interface IfComponent {
-  group: number;
-  file: number;
   type: number;
   x: number;
   y: number;
   width: number;
   height: number;
-  sprite?: { id: number; tiled: boolean; flipH: boolean; flipV: boolean };
   model?: { id: number; offsetX: number; offsetY: number; xan: number; yan: number; zan: number; zoom: number };
 }
 
@@ -37,16 +34,8 @@ export function readInterface(cache: BakeCache, group: number): IfComponent[] {
     p += 4; // size and position modes
     p += 2; // parent
     p += 1; // hidden
-    const c: IfComponent = { group, file, type, x, y, width, height };
-    if (type === 5) {
-      const id = v.getInt32(p);
-      p += 4 + 2; // sprite, texture
-      const tiled = v.getUint8(p++) === 1;
-      p += 1 + 1 + 4; // opacity, border, shadow colour
-      const flipV = v.getUint8(p++) === 1;
-      const flipH = v.getUint8(p++) === 1;
-      c.sprite = { id, tiled, flipH, flipV };
-    } else if (type === 6) {
+    const c: IfComponent = { type, x, y, width, height };
+    if (type === 6) {
       const id = v.getInt32(p);
       const offsetX = v.getInt16(p + 4);
       const offsetY = v.getInt16(p + 6);
