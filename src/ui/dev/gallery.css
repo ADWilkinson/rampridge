@@ -156,10 +156,6 @@ html.rs-gallery #root {
   border: 1px solid #000;
   padding: 4px;
 }
-.g-boxed--parchment {
-  background: #c9b48a;
-  color: #000;
-}
 .g-list li {
   padding: 1px 4px;
 }

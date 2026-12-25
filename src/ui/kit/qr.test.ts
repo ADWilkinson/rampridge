@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { encodeQr, qrPath } from "./qr";
 
@@ -28,8 +29,51 @@ describe("encodeQr", () => {
     expect(q.modules[(q.size - 8) * q.size + 8]).toBe(true);
   });
 
-  it("is deterministic and rejects oversize input", () => {
-    expect(encodeQr("abc").modules).toEqual(encodeQr("abc").modules);
+  // Both codes below were read back by an independent scanner (Apple's Vision framework).
+  it("draws a code scanners read", () => {
+    const q = encodeQr("https://revolut.me/rampridge", "M");
+    const rows = Array.from({ length: q.size }, (_, y) => q.modules.slice(y * q.size, (y + 1) * q.size).map((m) => (m ? "#" : ".")).join(""));
+    expect(rows).toEqual([
+      "#######.###..###...##.#######",
+      "#.....#.#.#..#..##....#.....#",
+      "#.###.#...##....#..##.#.###.#",
+      "#.###.#.#..#..##.#.#..#.###.#",
+      "#.###.#..####.#.####..#.###.#",
+      "#.....#..##.##.###.##.#.....#",
+      "#######.#.#.#.#.#.#.#.#######",
+      "........####...###..#........",
+      "#.##.###..####.#.###..#..#.##",
+      "###....#..#.####.########...#",
+      "...####......#..##..###.#.##.",
+      "#.##...#..###...#.#...###...#",
+      "##...##.#..##.##.#..#....##..",
+      ".#.#.#..#.###.#.##.#.##...###",
+      ".##.#.###....#.##.#####.#.###",
+      "........#.###.#.#.###..##..#.",
+      "...######.#...###.####..##.#.",
+      ".....#.##.#.#.#.#....#.#.###.",
+      "#.##.##.###.######..#..##.#..",
+      "...#...#..#..##..##.......#..",
+      ".##.####.#.#.##.###########..",
+      "........###....##.#.#...#####",
+      "#######.#.#.#.##.####.#.##.#.",
+      "#.....#.########..#.#...##..#",
+      "#.###.#..##.....#.#.#####.#.#",
+      "#.###.#.#..#.#.....##..###.#.",
+      "#.###.#.##.......##.#..#..#.#",
+      "#.....#..#.###.#.##.#.#..#.#.",
+      "#######.#.#.##...####.##.#.#.",
+    ]);
+  });
+
+  it("draws a long code, with several error-correction blocks and version bits, that scanners read", () => {
+    const q = encodeQr(`https://www.rampridge.xyz/t/Ab3dE5gH9k?${"y".repeat(300)}`, "M");
+    expect([q.version, q.mask]).toEqual([14, 2]);
+    const bits = q.modules.map((m) => (m ? "1" : "0")).join("");
+    expect(createHash("sha256").update(bits).digest("hex")).toBe("fc0170cd568df16517a035ae533e47f3b54a43edae1d31bec8168e5bf1257969");
+  });
+
+  it("rejects oversize input", () => {
     expect(() => encodeQr("z".repeat(3000), "H")).toThrow();
   });
 

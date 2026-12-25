@@ -235,7 +235,7 @@ function CollectionRow({ row, detail, depositTx, busy, onCollect }: { row: SellO
         <p className="rs-p12 rs-shadow">
           <span className="rs-c-white">{usdcText(row.totalAmount)} USDC</span>
           {title && <span className="rs-c-orange"> {title}</span>}
-          <span className={cx(delivered ? "rs-c-green" : "rs-c-yellow")}> {stateLabel(row.state)}</span>
+          <span className={cx(delivered ? "rs-c-green" : "rs-c-yellow")}> {stateLabel(row)}</span>
         </p>
         <p className="rs-p11 rs-c-white rs-shadow">
           {orderSentence(row)}

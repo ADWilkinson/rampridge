@@ -42,8 +42,8 @@ export interface Scenario {
   draft?: { amount: string; legs: DraftLeg[]; spreadBps?: number };
   /** A pending deposit record from an earlier (interrupted) session. */
   pending?: (owner: Address) => PendingSellRecord;
-  /** Orders that exist on the chain for a recovery but were not in the list before. */
-  stall?: number | null;
+  /** The advertised offer, by order id. */
+  stall?: number;
   /** CSS selectors (or `selector|text`) clicked in order once each is enabled. */
   autoClick?: string[];
   verified?: boolean;
@@ -137,7 +137,7 @@ const SPREAD_ORDER: FakeOrderSpec = {
   legs: [{ platform: "revolut", currencies: ["GBP", "EUR"], spreadBps: 100 }],
   ageSeconds: 900,
 };
-const WISE_NEW = { amount: "400", legs: [{ platform: "wise", currencies: ["EUR"] as CurrencyType[], payee: "newseller" }] };
+const ALIPAY_NEW = { amount: "400", legs: [{ platform: "alipay", currencies: ["CNY"] as CurrencyType[], payee: "newseller@example.com" }] };
 const ZELLE_EMAIL = "zezima.banker@example.com";
 
 /** A buyer signalled for 80 of 300 USDC and let their time run out; nobody has pruned the intent yet. */
@@ -152,10 +152,6 @@ const EXPIRED_HOLD: FakeOrderSpec = {
 };
 
 const READY_DRAFT = { amount: "250", legs: [{ platform: "revolut", currencies: ["GBP"] as CurrencyType[], payee: "zezima" }] };
-/** A Venmo payout: only Peer Pay merchants can buy from it, so it is never advertised as a stall. */
-const VENMO_DRAFT = { amount: "150", legs: [{ platform: "venmo", currencies: ["USD"] as CurrencyType[], payee: "zezima" }] };
-/** A Zelle handle: the curator accepts any well-formed one without confirming the account exists. */
-const UNCONFIRMED_DRAFT = { amount: "250", legs: [{ platform: "zelle", currencies: ["USD"] as CurrencyType[], payee: "zezima.the.great.banker@example-mail.com" }] };
 /** Deposit opens the review; Confirm sends. */
 const REVIEW = ["[data-bank-deposit]"];
 const DEPOSIT = ["[data-bank-deposit]", "[data-bank-confirm]"];
@@ -181,7 +177,7 @@ export const SCENARIOS: Scenario[] = [
   { id: "bank-error", group: "Bank", label: "Bank: orders failed to load", open: { id: "bank" }, wallet: SMART, ordersMode: "error" },
   { id: "bank-empty", group: "Bank", label: "Bank: no offers", open: { id: "bank" }, wallet: SMART, orders: [] },
   { id: "bank-items", group: "Bank", label: "Bank: offers (one advertised)", open: { id: "bank" }, wallet: SMART, orders: MIXED_ORDERS, stall: 1201, verified: true },
-  { id: "bank-slow-wallet", group: "Bank", label: "Bank: slow wallet (actions wait)", open: { id: "bank" }, wallet: SMART, orders: MIXED_ORDERS, sendDelayMs: 6_000, stall: null },
+  { id: "bank-slow-wallet", group: "Bank", label: "Bank: slow wallet (actions wait)", open: { id: "bank" }, wallet: SMART, orders: MIXED_ORDERS, sendDelayMs: 6_000 },
   { id: "bank-reject", group: "Bank", label: "Bank: wallet rejects", open: { id: "bank" }, wallet: SMART, orders: MIXED_ORDERS, sendFailure: "reject" },
   { id: "bank-unknown", group: "Bank", label: "Bank: withdraw outcome unknown", open: { id: "bank" }, wallet: SMART, orders: MIXED_ORDERS, sendFailure: "unknown" },
   {
@@ -219,29 +215,7 @@ export const SCENARIOS: Scenario[] = [
   { id: "sell-empty", group: "Sell", label: "Sell: new offer", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY },
   { id: "sell-prefill", group: "Sell", label: "Sell: opened for Wise EUR", open: { id: "sell", platform: "wise", currency: "EUR" }, wallet: SMART, orders: LIVE_ONLY },
   { id: "sell-ready", group: "Sell", label: "Sell: ready (handle found)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: READY_DRAFT },
-  {
-    id: "sell-unconfirmed",
-    group: "Sell",
-    label: "Sell: ready, handle Peer can't confirm",
-    open: { id: "sell" },
-    wallet: SMART,
-    orders: LIVE_ONLY,
-    draft: UNCONFIRMED_DRAFT,
-  },
   { id: "sell-review", group: "Sell", label: "Sell: review before depositing", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: READY_DRAFT, autoClick: REVIEW },
-  { id: "sell-venmo", group: "Sell", label: "Sell: Venmo (Peer Pay merchants only)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: VENMO_DRAFT },
-  { id: "sell-review-venmo", group: "Sell", label: "Sell: review a Venmo offer", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: VENMO_DRAFT, autoClick: REVIEW },
-  {
-    id: "sell-listed-venmo",
-    group: "Sell",
-    label: "Sell: Venmo offer live (no Advertise)",
-    open: { id: "sell" },
-    wallet: SMART,
-    orders: LIVE_ONLY,
-    draft: VENMO_DRAFT,
-    sendDelayMs: 1_200,
-    autoClick: DEPOSIT,
-  },
   {
     id: "sell-review-multi",
     group: "Sell",
@@ -271,7 +245,7 @@ export const SCENARIOS: Scenario[] = [
     draft: { ...READY_DRAFT, spreadBps: 30 },
     autoClick: REVIEW,
   },
-  { id: "sell-verify-install", group: "Sell", label: "Sell: verification needs PeerAuth (not installed)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: WISE_NEW, extension: "missing", reveal: ".bk-leg__status" },
+  { id: "sell-verify-install", group: "Sell", label: "Sell: verification needs PeerAuth (not installed)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: ALIPAY_NEW, extension: "missing", reveal: ".bk-leg__status" },
   {
     id: "sell-verify-installing",
     group: "Sell",
@@ -279,7 +253,7 @@ export const SCENARIOS: Scenario[] = [
     open: { id: "sell" },
     wallet: SMART,
     orders: LIVE_ONLY,
-    draft: WISE_NEW,
+    draft: ALIPAY_NEW,
     extension: "missing",
     reveal: ".bk-leg__status",
     autoClick: [".bk-leg__status button|Install"],
@@ -291,13 +265,13 @@ export const SCENARIOS: Scenario[] = [
     open: { id: "sell" },
     wallet: SMART,
     orders: LIVE_ONLY,
-    draft: WISE_NEW,
+    draft: ALIPAY_NEW,
     extension: "installs",
     reveal: ".bk-leg__status",
     autoClick: [".bk-leg__status button|Install"],
     settleMs: 7_000,
   },
-  { id: "sell-verify-phone", group: "Sell", label: "Sell: verification on a phone (no PeerAuth)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: WISE_NEW, extension: "unsupported", reveal: ".bk-leg__status" },
+  { id: "sell-verify-phone", group: "Sell", label: "Sell: verification on a phone (no PeerAuth)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: ALIPAY_NEW, extension: "unsupported", reveal: ".bk-leg__status" },
   {
     id: "sell-zelle-unticked",
     group: "Sell",
@@ -359,7 +333,7 @@ export const SCENARIOS: Scenario[] = [
     open: { id: "sell" },
     wallet: SMART,
     orders: LIVE_ONLY,
-    draft: { amount: "400", legs: [{ platform: "wise", currencies: ["EUR"], payee: "newseller" }] },
+    draft: ALIPAY_NEW,
   },
   {
     id: "sell-check-error",
@@ -368,7 +342,7 @@ export const SCENARIOS: Scenario[] = [
     open: { id: "sell" },
     wallet: SMART,
     orders: LIVE_ONLY,
-    draft: { amount: "250", legs: [{ platform: "venmo", currencies: ["USD"], payee: "error-test" }] },
+    draft: { amount: "250", legs: [{ platform: "cashapp", currencies: ["USD"], payee: "errortest" }] },
   },
   {
     id: "sell-multi",
@@ -381,7 +355,7 @@ export const SCENARIOS: Scenario[] = [
       amount: "600",
       legs: [
         { platform: "revolut", currencies: ["GBP", "EUR", "USD"], payee: "zezima" },
-        { platform: "venmo", currencies: ["USD"], payee: "zezima-rs" },
+        { platform: "cashapp", currencies: ["USD"], payee: "zezimars" },
       ],
     },
   },
@@ -397,17 +371,6 @@ export const SCENARIOS: Scenario[] = [
   { id: "sell-no-gas", group: "Sell", label: "Sell: external wallet without ETH", open: { id: "sell" }, wallet: EXTERNAL_NO_GAS, orders: LIVE_ONLY, draft: READY_DRAFT },
   { id: "sell-external", group: "Sell", label: "Sell: external wallet with ETH", open: { id: "sell" }, wallet: EXTERNAL_GAS, orders: LIVE_ONLY, draft: READY_DRAFT },
   { id: "sell-submitting", group: "Sell", label: "Sell: depositing (steps)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: READY_DRAFT, sendDelayMs: 600_000, autoClick: DEPOSIT },
-  {
-    id: "sell-policy",
-    group: "Sell",
-    label: "Sell: Venmo (buyer access step)",
-    open: { id: "sell" },
-    wallet: SMART,
-    orders: LIVE_ONLY,
-    draft: { amount: "150", legs: [{ platform: "venmo", currencies: ["USD"], payee: "zezima-rs" }] },
-    sendDelayMs: 2_500,
-    autoClick: DEPOSIT,
-  },
   { id: "sell-listed", group: "Sell", label: "Sell: offer live", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: READY_DRAFT, sendDelayMs: 1_200, autoClick: DEPOSIT },
   { id: "sell-rejected", group: "Sell", label: "Sell: cancelled in wallet", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: READY_DRAFT, sendDelayMs: 800, sendFailure: "reject", autoClick: DEPOSIT },
   { id: "sell-unknown", group: "Sell", label: "Sell: outcome unknown (reconcile)", open: { id: "sell" }, wallet: SMART, orders: LIVE_ONLY, draft: READY_DRAFT, sendDelayMs: 800, sendFailure: "unknown", autoClick: DEPOSIT },

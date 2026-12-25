@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { splitWarning } from "@/ui/interfaces/dialogue/script";
+import type { TxSender } from "@/wallet/types";
 import { INTRO_SAFETY, introLoggedIn, introScript } from "./introScript";
 
 function npcLine(loggedIn: boolean, node: string) {
@@ -25,10 +26,14 @@ describe("intro script", () => {
   it("is two pages, then the options", () => {
     const script = introScript({ loggedIn: false });
     expect(Object.keys(script.nodes)).toEqual(["welcome", "safety", "done"]);
+    const { done } = script.nodes;
+    expect(done?.kind === "options" && done.options.map((o) => o.label)).toEqual(["Show me how it works", "Try a practice trade", "Got it"]);
   });
 
   it("only says the player can trade once a wallet can send", () => {
+    // A guest: the wallet service has loaded but there is no sender.
     expect(introLoggedIn({ sender: null })).toBe(false);
+    expect(introLoggedIn({ sender: {} as TxSender })).toBe(true);
     expect(npcLine(false, "safety").text).toMatch(/Log in with your email or wallet when you're ready to trade\.$/);
     expect(npcLine(true, "safety").text).toBe(`${INTRO_SAFETY} You're logged in, so you can trade whenever you're ready.`);
   });

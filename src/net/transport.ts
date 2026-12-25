@@ -40,7 +40,6 @@ export interface TransportSink {
 }
 
 export interface WorldTransport {
-  readonly kind: "firebase" | "sse";
   start(sink: TransportSink): void;
   stop(): void;
 }
@@ -81,7 +80,6 @@ export function createFirebaseTransport(config: FirebaseWorldConfig, world: numb
   let unsubscribes: Unsubscribe[] = [];
 
   return {
-    kind: "firebase",
     start(sink) {
       clearTimeout(goingOffline.get(db));
       goingOffline.delete(db);
@@ -283,7 +281,6 @@ export function createSseTransport(databaseURL: string, world: number): WorldTra
   let stopped = true;
 
   return {
-    kind: "sse",
     start(sink) {
       stopped = false;
       const ready = new Set<WorldStream>();

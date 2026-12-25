@@ -128,10 +128,10 @@ describe("Send interface", () => {
 
   it("waits while sending, then shows the result", () => {
     const sending = text(send({ initial: { amountText: "25", toText: TO, screen: { step: "sending", amount: 25_000_000n, to: TO } } }));
-    expect(sending).toContain("Sending 25.00 USDC to 0xd8dA…6045");
+    expect(sending).toContain("Sending 25.00 USDC to 0xd8dA...6045");
     expect(sending).toContain("Please wait");
     const successHtml = send({ initial: { amountText: "", toText: "", screen: { step: "success", sent: { hash: TX, amount: 25_000_000n, to: TO } } } });
-    expect(text(successHtml)).toContain("You sent 25.00 USDC to 0xd8dA…6045.");
+    expect(text(successHtml)).toContain("You sent 25.00 USDC to 0xd8dA...6045.");
     expect(successHtml).toContain(`href="https://basescan.org/tx/${TX}"`);
     expect(text(successHtml)).toContain("Done");
   });
@@ -155,7 +155,7 @@ describe("Send interface", () => {
     const html = send({ pending: record, initial: initialSendState({ amount: "5", to: TO }) });
     const t = text(html);
     expect(t).toContain("Your send hasn't been confirmed yet.");
-    expect(t).toContain("25.00 USDC to 0xd8dA…6045");
+    expect(t).toContain("25.00 USDC to 0xd8dA...6045");
     expect(t).toContain("Check again");
     expect(t).not.toContain("Continue");
     expect(html).toContain(`https://basescan.org/tx/${TX}`);

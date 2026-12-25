@@ -31,8 +31,6 @@ export const CARD_FILES = {
   fallback: "og.png",
 } as const;
 
-export type CardFile = keyof typeof CARD_FILES;
-
 export interface CardAssets {
   bold: ArrayBuffer;
   plain: ArrayBuffer;
@@ -125,8 +123,6 @@ function line(text: string, size: number, color: string, font: "RS Bold 12" | "R
   );
 }
 
-const SIZES = [80, 64, 48, 32] as const;
-
 /** The card for one trade. */
 export function shareCardTree(record: ShareRecord, assets: CardAssets): CardNode {
   const m = assets.boldMetrics;
@@ -136,7 +132,7 @@ export function shareCardTree(record: ShareRecord, assets: CardAssets): CardNode
   const detail = shareDetail(record);
   const nameSize = fitSize(m, record.name, SAFE_WIDTH, [80, 64, 48]);
   const actionSize = fitSize(m, action, SAFE_WIDTH, [64, 48, 32]);
-  const detailSize = Math.min(actionSize, fitSize(m, detail, SAFE_WIDTH, SIZES.slice(2)));
+  const detailSize = Math.min(actionSize, fitSize(m, detail, SAFE_WIDTH, [48, 32]));
 
   return h(
     "div",

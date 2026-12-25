@@ -16,12 +16,9 @@
 import { getDb } from "./db.js";
 import type { Db } from "./db.js";
 import { baseRpcUrl, ConfigError } from "./env.js";
+import { json } from "./http.js";
 import { isTelemetryOff } from "./log.js";
-
-/** Same values as chain.ts; duplicated so this function does not bundle the Peer SDK (a test keeps them equal). */
-export const HEALTH_PEER_API_URL = "https://api.zkp2p.xyz";
-export const HEALTH_CHAIN_ID = 8453;
-export const HEALTH_USDC_ADDRESS = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+import { CHAIN_ID, PEER_API_URL, USDC_ADDRESS } from "./peer.js";
 
 export const PROBE_TIMEOUT_MS = 4_000;
 export const MEMO_MS = 10_000;
@@ -192,12 +189,6 @@ export function createHealthHandler(probes: HealthProbes): () => Promise<Respons
   let memo: { at: number; result: HealthResponse } | null = null;
   let inflight: Promise<HealthResponse> | null = null;
 
-  const respond = (body: unknown, status: number) =>
-    new Response(JSON.stringify(body), {
-      status,
-      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-    });
-
   return async () => {
     try {
       const now = probes.now();
@@ -212,10 +203,10 @@ export function createHealthHandler(probes: HealthProbes): () => Promise<Respons
         memo = { at: result.checkedAt, result };
       }
       const body: HealthResponse = { ...result, now: probes.now() };
-      return respond(body, body.ok ? 200 : 503);
+      return json(body, body.ok ? 200 : 503);
     } catch (err) {
       console.error("Health check failed:", err instanceof Error ? err.name : "unknown");
-      return respond({ ok: false, error: "health_check_failed", now: Date.now() }, 503);
+      return json({ ok: false, error: "health_check_failed", now: Date.now() }, 503);
     }
   };
 }
@@ -233,12 +224,12 @@ async function fetchJson(url: string, init: RequestInit): Promise<unknown> {
 export const curatorProbeUrl = (): string => {
   const query = new URLSearchParams({
     currency: "USD",
-    chainId: String(HEALTH_CHAIN_ID),
-    token: HEALTH_USDC_ADDRESS,
+    chainId: String(CHAIN_ID),
+    token: USDC_ADDRESS,
     mode: "eligible",
     limit: "1",
   });
-  return `${HEALTH_PEER_API_URL}/v3/orderbook/table?${query.toString()}`;
+  return `${PEER_API_URL}/v3/orderbook/table?${query.toString()}`;
 };
 
 export function productionHealthProbes(): HealthProbes {

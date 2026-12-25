@@ -109,6 +109,25 @@ export class PeerRegistrationError extends Error {
   }
 }
 
+/** A payout row's registration attempt, and the handle it was for. */
+export interface RegistrationAttempt {
+  phase: PeerRegistrationPhase;
+  error: PeerRegistrationError | null;
+  platform: string;
+  offchainId: string;
+}
+
+/**
+ * The attempt to show on a payout row. A failure is only about the handle it
+ * was for, so it goes once the row's platform or handle changes. One still
+ * running stays, so the player can cancel it.
+ */
+export function attemptToShow(attempt: RegistrationAttempt | undefined, platform: string, offchainId: string | null): RegistrationAttempt | null {
+  if (!attempt) return null;
+  const sameHandle = attempt.platform === platform && attempt.offchainId === offchainId;
+  return attempt.phase === "failed" && !sameHandle ? null : attempt;
+}
+
 export interface PeerRegistrationServices {
   requestIdentityAttestation: typeof apiRequestIdentityAttestation;
   registerPayee: typeof apiPostDepositDetails;

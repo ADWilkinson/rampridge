@@ -1,13 +1,4 @@
 import type { Tile } from "@shared/protocol";
-import {
-  TILE_BLOCKED,
-  WALL_EAST,
-  WALL_NORTH,
-  WALL_SOUTH,
-  WALL_WEST,
-  decodeCollisionGrid,
-  type SerializedCollisionGrid,
-} from "@shared/world";
 
 /**
  * Collision flags exactly as the original client stores them per tile
@@ -67,9 +58,6 @@ export interface OsrsCollisionData {
   flags: ArrayLike<number>;
 }
 
-/** Either the client-bit grid or the server's compact grid from shared/world.ts. */
-export type CollisionSource = OsrsCollisionData | SerializedCollisionGrid;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -97,17 +85,9 @@ export class CollisionMap {
     this.flags = flags;
   }
 
-  /**
-   * Accepts the client-bit layout ({ originX, originY, width, height, flags })
-   * or the compact layout of shared/world.ts ({ baseX, baseY, ... }), whose
-   * walls are converted to the client's mirrored edge flags.
-   */
+  /** Reads the bake's collision.json. */
   static from(source: unknown): CollisionMap {
     if (!isRecord(source)) throw new Error("Collision data must be an object");
-    if ("baseX" in source) {
-      const grid = decodeCollisionGrid(source as unknown as SerializedCollisionGrid);
-      return CollisionMap.fromCompact(grid.baseX, grid.baseY, grid.width, grid.height, grid.flags);
-    }
     const { originX, originY, width, height, flags } = source as Partial<OsrsCollisionData>;
     for (const [key, value] of Object.entries({ originX, originY, width, height })) {
       if (!Number.isInteger(value)) throw new Error(`Collision ${key} must be an integer`);
@@ -118,43 +98,6 @@ export class CollisionMap {
     const out = new Int32Array(w * h);
     for (let i = 0; i < out.length; i++) out[i] = Number(flags[i] ?? 0) | 0;
     return new CollisionMap(originX as number, originY as number, w, h, out);
-  }
-
-  private static fromCompact(
-    baseX: number,
-    baseY: number,
-    width: number,
-    height: number,
-    compact: ArrayLike<number>,
-  ): CollisionMap {
-    const out = new Int32Array(width * height);
-    const mark = (dx: number, dy: number, bit: number) => {
-      if (dx < 0 || dy < 0 || dx >= width || dy >= height) return;
-      out[dy * width + dx]! |= bit;
-    };
-    for (let dy = 0; dy < height; dy++) {
-      for (let dx = 0; dx < width; dx++) {
-        const f = compact[dy * width + dx] ?? 0;
-        if (f & TILE_BLOCKED) mark(dx, dy, Flag.LOC);
-        if (f & WALL_NORTH) {
-          mark(dx, dy, Flag.WALL_NORTH);
-          mark(dx, dy + 1, Flag.WALL_SOUTH);
-        }
-        if (f & WALL_EAST) {
-          mark(dx, dy, Flag.WALL_EAST);
-          mark(dx + 1, dy, Flag.WALL_WEST);
-        }
-        if (f & WALL_SOUTH) {
-          mark(dx, dy, Flag.WALL_SOUTH);
-          mark(dx, dy - 1, Flag.WALL_NORTH);
-        }
-        if (f & WALL_WEST) {
-          mark(dx, dy, Flag.WALL_WEST);
-          mark(dx - 1, dy, Flag.WALL_EAST);
-        }
-      }
-    }
-    return new CollisionMap(baseX, baseY, width, height, out);
   }
 
   /** Restricts walking to a rectangle (the world's playable bounds). */

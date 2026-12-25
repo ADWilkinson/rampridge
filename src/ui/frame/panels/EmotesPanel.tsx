@@ -2,7 +2,6 @@ import { EMOTES, type EmoteId } from "@shared/protocol";
 import { Sprite } from "@/ui/kit/Sprite";
 import type { SpriteName } from "@/ui/kit/sprites";
 import { useHudHover } from "../hudHover";
-import type { MenuEntry } from "../menu";
 
 export const EMOTE_LABELS: Readonly<Record<EmoteId, string>> = {
   yes: "Yes",
@@ -40,15 +39,12 @@ const EMOTE_SPRITES: Readonly<Record<EmoteId, SpriteName>> = {
 
 export interface EmotesPanelProps {
   onEmote: (emote: EmoteId) => void;
-  /** Mouseover line ("Yes"); inside GameFrame it feeds the HUD automatically. */
-  onHover?: (entry: MenuEntry | null) => void;
   disabled?: boolean;
 }
 
 /** The emotes tab: the 14 emotes in the original order, as figure icons. */
-export function EmotesPanel({ onEmote, onHover: onHoverProp, disabled = false }: EmotesPanelProps) {
-  const hud = useHudHover();
-  const onHover = onHoverProp ?? hud;
+export function EmotesPanel({ onEmote, disabled = false }: EmotesPanelProps) {
+  const onHover = useHudHover();
   return (
     <div className="rs-panel rs-emotes" role="group" aria-label="Emotes">
       {EMOTES.map((id) => (

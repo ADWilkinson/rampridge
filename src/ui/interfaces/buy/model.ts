@@ -393,6 +393,20 @@ export function amountRules(platform: BuyPlatform | null, currency: FiatCode, gu
   return rules;
 }
 
+/** Why an accepted trade fell through: shown until the player changes the amount or an offer for it arrives. */
+export interface TradeNote {
+  text: string;
+  /** The amount it was about. */
+  amount: number;
+  /** When it was said (ms). */
+  at: number;
+}
+
+/** Whether a note still holds, given the amount now entered and when the offer on screen arrived (null without one). */
+export function noteHolds(note: TradeNote | null, amount: number, offerAt: number | null): note is TradeNote {
+  return note !== null && note.amount === amount && (offerAt === null || offerAt <= note.at);
+}
+
 /** The pad's number as a plain decimal string Curator accepts ("100", "99.50"). */
 export function fiatAmountText(value: number, currency: FiatCode): string {
   const decimals = fiatDisplayDecimals(currency);
@@ -467,7 +481,6 @@ export function rowMatchesOrder(row: Pick<PaymentRow, "amount" | "currency">, or
   return paid !== null && owed !== null && paid === owed;
 }
 
-/** A captured payment amount for display ("£101.50"), or the raw text when it does not parse. */
 /**
  * A captured payment's date for display ("Oct 11, 2:00 PM"), like Peer's
  * formatDateTime. The extension's rows carry raw platform values: Revolut's
@@ -499,6 +512,7 @@ export function paymentRowDate(date: string | null, platform: BuyPlatformId): st
   );
 }
 
+/** A captured payment amount for display ("£101.50"), or the raw text when it does not parse. */
 export function paymentRowAmount(row: Pick<PaymentRow, "amount" | "currency">, fallback: FiatCode): string {
   if (!row.amount) return "Unknown amount";
   const code = (row.currency ?? fallback).toUpperCase();

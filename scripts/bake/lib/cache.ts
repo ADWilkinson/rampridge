@@ -1,13 +1,13 @@
 /**
  * Opens the OSRS cache on disk with the vendored rs-map-viewer decoder and
- * exposes the loaders every bake step needs. One instance per process.
+ * exposes the loaders every bake step needs.
  */
 import fs from "node:fs";
 import path from "node:path";
 
 import type { XteaMap } from "../vendor/rs-map-viewer/src/mapviewer/Caches";
 import { CacheFiles } from "../vendor/rs-map-viewer/src/rs/cache/CacheFiles";
-import { type CacheInfo, getLatestCache } from "../vendor/rs-map-viewer/src/rs/cache/CacheInfo";
+import type { CacheInfo } from "../vendor/rs-map-viewer/src/rs/cache/CacheInfo";
 import { CacheSystem } from "../vendor/rs-map-viewer/src/rs/cache/CacheSystem";
 import { detectCacheType } from "../vendor/rs-map-viewer/src/rs/cache/CacheType";
 import {
@@ -19,20 +19,17 @@ import { ObjModelLoader } from "../vendor/rs-map-viewer/src/rs/config/objtype/Ob
 import { VarManager } from "../vendor/rs-map-viewer/src/rs/config/vartype/VarManager";
 import { SceneBuilder } from "../vendor/rs-map-viewer/src/rs/scene/SceneBuilder";
 import { CACHE_DIR } from "./paths";
+import { pickCache } from "./pick-cache";
 
 export interface BakeCache {
   info: CacheInfo;
-  dir: string;
   system: CacheSystem;
   factory: CacheLoaderFactory;
-  xteas: XteaMap;
   locModelLoader: LocModelLoader;
   objModelLoader: ObjModelLoader;
   sceneBuilder: SceneBuilder;
   varManager: VarManager;
 }
-
-let opened: BakeCache | undefined;
 
 export function readCacheInfos(): CacheInfo[] {
   const file = path.join(CACHE_DIR, "caches.json");
@@ -45,10 +42,7 @@ export function readCacheInfos(): CacheInfo[] {
 }
 
 export async function openCache(): Promise<BakeCache> {
-  if (opened) return opened;
-  const infos = readCacheInfos();
-  const info = getLatestCache(infos);
-  if (!info) throw new Error(`${CACHE_DIR}/caches.json lists no caches`);
+  const info = pickCache(readCacheInfos());
   const dir = path.join(CACHE_DIR, info.name);
 
   const files = new Map<string, ArrayBuffer>();
@@ -97,16 +91,13 @@ export async function openCache(): Promise<BakeCache> {
     locModelLoader,
     xteas,
   );
-  opened = {
+  return {
     info,
-    dir,
     system,
     factory,
-    xteas,
     locModelLoader,
     objModelLoader,
     sceneBuilder,
     varManager: new VarManager(factory.getVarBitTypeLoader()),
   };
-  return opened;
 }

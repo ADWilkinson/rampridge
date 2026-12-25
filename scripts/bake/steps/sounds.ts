@@ -18,19 +18,13 @@ import { loadSoundEffect, mixSoundEffect, toWav } from "../lib/synth";
 export const EFFECTS = [
   ["interface_select", 2266, "interface_select1"],
   ["ge_offer_placed", 3925, "ge_trade_ok"],
-  ["ge_offer_error", 3926, "ge_trade_error"],
   ["ge_place_item", 3927, "ge_place_item"],
   ["ge_collect_items", 3928, "ge_collect_items"],
   ["ge_collect_coins", 3924, "ge_collect_coins"],
-  ["ge_increment", 3929, "ge_up_amount"],
-  ["ge_decrement", 3930, "ge_down_amount"],
   ["interface_wrong", 2268, "interface_wrong"],
-  ["error", 2394, "errorsound"],
   ["bank_unlocking", 2027, "bank_unlocking"],
   ["bank_locking", 2024, "bank_locking"],
   ["coins", 2115, "coins"],
-  ["coins_pickup", 2582, "pick2"],
-  ["coins_drop", 2739, "put_down"],
   ["level_up_fireworks", 2396, "firework"],
 ] as const;
 
@@ -47,12 +41,6 @@ export const LOGICAL: Record<string, Stem> = {
   error: "interface_wrong",
   open: "bank_unlocking",
   close: "bank_locking",
-  // extras
-  tradeError: "ge_offer_error",
-  increment: "ge_increment",
-  decrement: "ge_decrement",
-  coinsPickup: "coins_pickup",
-  coinsDrop: "coins_drop",
 };
 
 export async function bakeSounds(cache: BakeCache): Promise<Record<string, string>> {

@@ -56,28 +56,14 @@ export function tilesGoal(tiles: readonly Tile[], rect: TileRect): PathGoal {
   };
 }
 
-export interface FindPathOptions {
-  /** Walk to the closest reachable tile when the goal is unreachable (default true). */
-  nearest?: boolean;
-  /** Maximum path length in tiles, including the start (default MAX_PATH_STEPS). */
-  maxTiles?: number;
-}
-
 /**
  * Finds a tile-by-tile path from `start` to `goal`, including `start` as the
- * first element. Returns `[start]` when the start already satisfies the
- * goal, and null when no movement is possible (unreachable and either the
- * fallback is disabled or the walker already stands on the closest tile).
+ * first element, of at most MAX_PATH_STEPS tiles. Returns `[start]` when the
+ * start already satisfies the goal, and null when no movement is possible
+ * (unreachable and the walker already stands on the closest tile).
  */
-export function findPath(
-  map: CollisionMap,
-  start: Tile,
-  goal: PathGoal | Tile,
-  options: FindPathOptions = {},
-): Tile[] | null {
+export function findPath(map: CollisionMap, start: Tile, goal: PathGoal | Tile): Tile[] | null {
   const target: PathGoal = "reached" in goal ? goal : tileGoal(goal);
-  const nearest = options.nearest ?? true;
-  const maxTiles = Math.max(1, options.maxTiles ?? MAX_PATH_STEPS);
 
   if (target.reached(start.x, start.y)) return [{ x: start.x, y: start.y }];
 
@@ -158,7 +144,6 @@ export function findPath(
   }
 
   if (!found) {
-    if (!nearest) return null;
     const { rect } = target;
     let bestDistSq = Infinity;
     let bestCost = MAX_FALLBACK_COST;
@@ -199,7 +184,7 @@ export function findPath(
     else if (dir & CAME_FROM_SOUTH) y--;
   }
   reversed.reverse();
-  return reversed.length > maxTiles ? reversed.slice(0, maxTiles) : reversed;
+  return reversed.slice(0, MAX_PATH_STEPS);
 }
 
 /** True when every consecutive pair in `path` is a legal step on `map`. */

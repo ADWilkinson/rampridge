@@ -17,11 +17,6 @@ export const FONTS = [
   { family: "RS Bold 12", file: "RuneScape-Bold-12.ttf", px: 16, client: "b12_full" },
   { family: "RS Quill 8", file: "RuneScape-Quill-8.ttf", px: 16, client: "q8_full" },
   { family: "RS Quill", file: "RuneScape-Quill.ttf", px: 32, client: "quill_oblique_large" },
-  { family: "RS Quill Caps", file: "RuneScape-Quill-Caps.ttf", px: 64, client: "quill_caps_large" },
-  { family: "RS Fairy", file: "RuneScape-Fairy.ttf", px: 32, client: "lunar_alphabet" },
-  { family: "RS Fairy Large", file: "RuneScape-Fairy-Large.ttf", px: 64, client: "lunar_alphabet_lrg" },
-  { family: "RS Barbarian Assault", file: "RuneScape-Barbarian-Assault.ttf", px: 32, client: "barbassault_font" },
-  { family: "RS Surok", file: "RuneScape-Surok.ttf", px: 16, client: "surok_font" },
 ] as const;
 
 export async function bakeFonts(): Promise<void> {

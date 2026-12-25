@@ -20,7 +20,7 @@ export const PEER_PAY_GROUPS: readonly Hex[] = ["0x174b8a29536721a3eae290bfd5565
 
 /**
  * The CDP paymaster allowlist for sponsored smart-wallet calls (USDC,
- * EscrowV2, OrchestratorV3, WhitelistPolicy). Every call the money paths
+ * EscrowV2, OrchestratorV3, LegacyWhitelistPolicy). Every call the money paths
  * build must target one of these, or a sponsored user operation is refused.
  */
 export const PAYMASTER_ALLOWLIST: ReadonlySet<string> = new Set(

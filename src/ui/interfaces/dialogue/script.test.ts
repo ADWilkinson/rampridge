@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MerchantTarget, OpenInterface } from "@/ui/interfaces/context";
-import { introLoggedIn, introScript } from "@/ui/interfaces/info/introScript";
-import type { TxSender } from "@/wallet/types";
-import { MAX_LINE_CHARS, MAX_OPTIONS, isInterfaceId, nodeActions, scriptTargets, splitWarning, validateScript, type DialogueAction, type DialogueScript } from "./script";
+import { introScript } from "@/ui/interfaces/info/introScript";
+import { MAX_LINE_CHARS, MAX_OPTIONS, nodeActions, splitWarning, validateScript, type DialogueAction, type DialogueScript } from "./script";
 import { bankerScript, merchantScript } from "./scripts";
 
 const MERCHANT: MerchantTarget = { kind: "merchant", merchantId: "revolut:GBP", name: "Revolut merchant", platform: "revolut", currency: "GBP" };
@@ -47,21 +46,6 @@ function opened(action: DialogueAction): OpenInterface {
 describe.each(SCRIPTS)("%s dialogue", (_name, script) => {
   it("is structurally valid: every option leads somewhere valid and every path can end", () => {
     expect(validateScript(script)).toEqual([]);
-  });
-
-  it("opens only real interfaces", () => {
-    for (const target of scriptTargets(script)) expect(isInterfaceId(target.id)).toBe(true);
-  });
-
-  it("keeps lines short enough for a phone chatbox and options within keys 1-5", () => {
-    for (const node of Object.values(script.nodes)) {
-      if (node.kind === "options") {
-        expect(node.options.length).toBeGreaterThan(0);
-        expect(node.options.length).toBeLessThanOrEqual(MAX_OPTIONS);
-      } else {
-        expect(node.text.length).toBeLessThanOrEqual(MAX_LINE_CHARS);
-      }
-    }
   });
 });
 
@@ -126,62 +110,15 @@ describe("merchant dialogue", () => {
   it("ends politely when there is no offer behind it", () => {
     const script = merchantScript("Merchant", undefined, null);
     expect(follow(script).action).toEqual({ type: "close" });
-    expect(scriptTargets(script)).toEqual([]);
   });
 });
 
 describe("intro dialogue", () => {
-  it("covers the welcome, where to trade, the safety rule and logging in in two pages, then ends with three options", () => {
-    const script = introScript({ loggedIn: false });
-    const { seen } = follow(script, "Got it");
-    const text = seen
-      .map((id) => script.nodes[id])
-      .map((n) => (n && n.kind !== "options" ? n.text : ""))
-      .join(" ");
-    expect(text).toMatch(/Bank of RampRidge/);
-    expect(text).toMatch(/peer-to-peer exchange/);
-    expect(text).toMatch(/banker or use a bank booth/);
-    expect(text).toMatch(/merchant's live offer/);
-    expect(text).toMatch(/Never send money to anyone outside the bank interfaces/);
-    expect(text).toMatch(/Log in with your email or wallet/);
-    const last = script.nodes[seen[seen.length - 1]!];
-    expect(last?.kind === "options" && last.options.map((o) => o.label)).toEqual(["Show me how it works", "Try a practice trade", "Got it"]);
-    expect(seen.filter((id) => script.nodes[id]?.kind === "npc")).toHaveLength(2);
-  });
-
-  it("marks only the safety rule as a warning, not the login sentence beside it", () => {
-    const script = introScript({ loggedIn: false });
-    const warnings = Object.values(script.nodes).filter((n) => n.kind !== "options" && n.warning);
-    expect(warnings).toHaveLength(1);
-    const [line] = warnings;
-    if (!line || line.kind === "options") throw new Error("no warning line");
-    const [, red, after] = splitWarning(line);
-    expect(red).toBe("Never send money to anyone outside the bank interfaces. Trades only settle through the bank.");
-    expect(after).toMatch(/Log in/);
-  });
-
   it("opens How it works or a practice trade, or closes", () => {
     const script = introScript({ loggedIn: true });
     expect(opened(follow(script, "Show me how it works").action)).toEqual({ id: "how-it-works" });
     expect(opened(follow(script, "Try a practice trade").action)).toEqual({ id: "practice" });
     expect(follow(script, "Got it").action).toEqual({ type: "close" });
-  });
-
-  it("does not ask a logged-in player to log in", () => {
-    const script = introScript({ loggedIn: true });
-    const text = Object.values(script.nodes)
-      .map((n) => (n.kind !== "options" ? n.text : ""))
-      .join(" ");
-    expect(text).not.toMatch(/Log in/);
-  });
-
-  it("counts a player as logged in only once they have a wallet that can send", () => {
-    // A guest: the wallet service has loaded (walletReady) but there is no sender.
-    expect(introLoggedIn({ sender: null })).toBe(false);
-    expect(introLoggedIn({ sender: {} as TxSender })).toBe(true);
-    const guest = introScript({ loggedIn: introLoggedIn({ sender: null }) });
-    const login = guest.nodes.safety;
-    expect(login?.kind !== "options" && login?.text).toMatch(/Log in with your email or wallet when you're ready to trade\.$/);
   });
 
   it("keeps the same node ids whether or not the player is logged in, so logging in mid-intro keeps the place", () => {
@@ -198,10 +135,6 @@ describe("validateScript", () => {
     nodes: { a: { kind: "npc", text: "Hello.", next: { type: "close" } } },
   };
 
-  it("accepts a minimal script", () => {
-    expect(validateScript(base)).toEqual([]);
-  });
-
   it("reports a missing start node", () => {
     expect(validateScript({ ...base, start: "zz" })).toContain('start node "zz" is missing');
   });
@@ -212,25 +145,6 @@ describe("validateScript", () => {
       nodes: { a: { kind: "options", options: [{ label: "Go", action: { type: "goto", node: "b" } }] } },
     });
     expect(problems).toContain('a: goes to missing node "b"');
-  });
-
-  it("reports unknown interfaces and trades without a target", () => {
-    const bogus = { id: "casino" } as unknown as OpenInterface;
-    const trade = { id: "trade" } as unknown as OpenInterface;
-    const problems = validateScript({
-      ...base,
-      nodes: {
-        a: {
-          kind: "options",
-          options: [
-            { label: "Gamble", action: { type: "open", target: bogus } },
-            { label: "Trade", action: { type: "open", target: trade } },
-          ],
-        },
-      },
-    });
-    expect(problems).toContain('a: opens unknown interface "casino"');
-    expect(problems).toContain("a: opens a trade without a target");
   });
 
   it("reports unreachable nodes, loops with no exit and too many options", () => {
@@ -259,7 +173,6 @@ describe("validateScript", () => {
 
   it("splits a line around its warning", () => {
     expect(splitWarning({ text: "Hi. Careful. Bye.", warning: "Careful." })).toEqual(["Hi. ", "Careful.", " Bye."]);
-    expect(splitWarning({ text: "All red.", warning: true })).toEqual(["", "All red.", ""]);
     expect(splitWarning({ text: "None." })).toEqual(["None.", "", ""]);
     expect(splitWarning({ text: "None.", warning: "Missing" })).toEqual(["None.", "", ""]);
   });

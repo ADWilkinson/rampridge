@@ -9,7 +9,6 @@ import type { EmoteId, Tile } from "@shared/protocol";
 import type { Engine, TargetRef } from "@/game";
 import type { LiveMerchant } from "@/app/merchants";
 import type { createBuyStore } from "@/peer/buy";
-import type { SideTabId } from "@/ui/frame";
 import type { OpenInterface } from "@/ui/interfaces/context";
 import type { Timing } from "@/ui/interfaces/buy/simulated";
 import type { TxSender } from "@/wallet/types";
@@ -20,39 +19,29 @@ export type BeatId = "walkin" | "exchange" | "trade" | "payverify" | "sell" | "s
 export interface Director {
   engine: Engine;
   phone: boolean;
-  local: { pid: string; name: string };
   merchants: LiveMerchant[];
   wait(ms: number): Promise<void>;
-  cue(name: string): void;
   still(name: string): void;
   moveTo(x: number, y: number, ms?: number): Promise<void>;
   moveToTarget(target: TargetRef, ms?: number, dy?: number): Promise<{ x: number; y: number }>;
   rightClick(): Promise<unknown[]>;
-  leftClickWorld(): Promise<void>;
   /** Clicks a floor tile: yellow cross and a walk there (no entity under the cursor can steal the click). */
   walkClick(tile: Tile, ms?: number): Promise<void>;
   choose(verb: string, ms?: number): Promise<void>;
   click(target: string, ms?: number): Promise<void>;
   type(selector: string, text: string, perChar?: number): Promise<void>;
   open(target: OpenInterface | null): void;
-  tab(tab: SideTabId | null): void;
-  hud(visible: boolean): void;
   game(text: string): void;
   news(text: string, name?: string): void;
   say(pid: string, text: string, fx?: string | null): void;
-  shout(merchantId: string, text: string): void;
   emote(pid: string, emote: EmoteId): void;
   celebrate(pid: string): void;
   placePlayer(pid: string, tile: Tile): void;
   walkPlayer(pid: string, to: Tile, run?: boolean): void;
   syncPlayers(): void;
   setLocal(tile: Tile): void;
-  walkLocal(tile: Tile): void;
   camera(yaw: number, pitch?: number, zoom?: number): void;
-  snapCamera(): void;
-  titleOrbit(enabled: boolean, angle?: number): void;
   buy: ReturnType<typeof createBuyStore>;
-  buyClock: { offset: number; now: () => number };
   buyTiming: Timing;
   sender: TxSender;
 }

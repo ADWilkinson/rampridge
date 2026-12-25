@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DESIGNER_COLOR_COUNTS, DESIGNER_KIT_COUNTS } from "../src/game/osrs/catalog.generated";
 import { encodePath, MAX_PATH_STEPS, TICK_MS } from "./protocol";
 import type { Tile } from "./protocol";
@@ -9,20 +9,14 @@ import {
   checkPath,
   collisionGridFromOsrs,
   currentTiles,
-  decodeCollisionGrid,
   FALLBACK_BOUNDS,
   FALLBACK_COLLISION_GRID,
-  getCollisionGrid,
   isWalkable,
-  loadCollisionGrid,
   parseOsrsCollisionRules,
   pickSpawnTile,
   reachableWithin,
-  setCollisionGrid,
   SPAWN_TILE,
   TILE_BLOCKED,
-  WALL_EAST,
-  WALL_NORTH,
   worldRulesFromBake,
 } from "./world";
 import type { CollisionGrid } from "./world";
@@ -38,14 +32,12 @@ function smallGrid(flags: Record<string, number> = {}): CollisionGrid {
     const [x, y] = key.split(",").map(Number) as [number, number];
     data[(y - 100) * width + (x - 100)] = value;
   }
-  return { plane: 0, baseX: 100, baseY: 100, width, height, flags: data };
+  return { baseX: 100, baseY: 100, width, height, flags: data };
 }
 
 function line(from: Tile, steps: number, dx: number, dy: number): Tile[] {
   return Array.from({ length: steps + 1 }, (_, i) => ({ x: from.x + dx * i, y: from.y + dy * i }));
 }
-
-afterEach(() => setCollisionGrid(FALLBACK_COLLISION_GRID));
 
 describe("fallback grid", () => {
   it("covers exactly the bank interior and doorway box", () => {
@@ -72,10 +64,6 @@ describe("fallback grid", () => {
       }
     }
   });
-
-  it("is the active grid until a baked one is loaded", () => {
-    expect(getCollisionGrid()).toBe(FALLBACK_COLLISION_GRID);
-  });
 });
 
 describe("canStep", () => {
@@ -88,21 +76,11 @@ describe("canStep", () => {
     expect(canStep(g, { x: 104, y: 104 }, { x: 105, y: 104 })).toBe(false);
   });
 
-  it("refuses blocked tiles and walls from either side", () => {
-    const g = smallGrid({ "103,102": TILE_BLOCKED, "101,101": WALL_NORTH, "101,103": WALL_EAST });
-    expect(canStep(g, { x: 102, y: 102 }, { x: 103, y: 102 })).toBe(false);
-    expect(canStep(g, { x: 101, y: 101 }, { x: 101, y: 102 })).toBe(false);
-    expect(canStep(g, { x: 101, y: 102 }, { x: 101, y: 101 })).toBe(false);
-    expect(canStep(g, { x: 102, y: 103 }, { x: 101, y: 103 })).toBe(false);
-    expect(canStep(g, { x: 101, y: 103 }, { x: 101, y: 104 })).toBe(true);
-  });
-
-  it("never cuts a corner diagonally", () => {
+  it("refuses blocked tiles and never cuts a corner diagonally", () => {
     const g = smallGrid({ "103,102": TILE_BLOCKED });
+    expect(canStep(g, { x: 102, y: 102 }, { x: 103, y: 102 })).toBe(false);
     expect(canStep(g, { x: 102, y: 102 }, { x: 103, y: 103 })).toBe(false);
     expect(canStep(g, { x: 102, y: 101 }, { x: 103, y: 101 })).toBe(true);
-    const walled = smallGrid({ "102,102": WALL_EAST });
-    expect(canStep(walled, { x: 102, y: 102 }, { x: 103, y: 103 })).toBe(false);
   });
 });
 
@@ -146,13 +124,6 @@ describe("checkPath", () => {
     expect(checkPath(grid, zigzag, [zigzag[0]!])).toBe("too_long");
   });
 
-  it("does not let a start tile hop through a wall", () => {
-    const g = smallGrid({ "102,102": WALL_EAST, "102,101": WALL_EAST, "102,103": WALL_EAST });
-    setCollisionGrid(g);
-    expect(checkPath(g, [{ x: 103, y: 102 }], [{ x: 102, y: 102 }])).toBe("too_far");
-    expect(checkPath(g, [{ x: 101, y: 102 }], [{ x: 102, y: 102 }])).toBeNull();
-  });
-
   it("lets a player stranded on a now-blocked tile step off it", () => {
     const g = smallGrid({ "102,102": TILE_BLOCKED });
     expect(checkPath(g, [{ x: 103, y: 102 }, { x: 104, y: 102 }], [{ x: 102, y: 102 }])).toBeNull();
@@ -172,26 +143,6 @@ describe("currentTiles", () => {
   it("runs two tiles per tick", () => {
     const record = { p: encodePath(path), t: 0, r: true };
     expect(currentTiles(record, TICK_MS * 2)).toEqual([path[4]]);
-  });
-});
-
-describe("decodeCollisionGrid", () => {
-  it("decodes array and base64 flags", () => {
-    const fromArray = decodeCollisionGrid({ plane: 0, baseX: 1, baseY: 2, width: 2, height: 1, flags: [0, 1] });
-    expect(isWalkable(fromArray, { x: 1, y: 2 })).toBe(true);
-    expect(isWalkable(fromArray, { x: 2, y: 2 })).toBe(false);
-    const fromBase64 = decodeCollisionGrid({ plane: 0, baseX: 1, baseY: 2, width: 2, height: 1, flags: btoa("\u0001\u0000") });
-    expect(isWalkable(fromBase64, { x: 1, y: 2 })).toBe(false);
-    expect(isWalkable(fromBase64, { x: 2, y: 2 })).toBe(true);
-  });
-
-  it("rejects a size mismatch", () => {
-    expect(() => decodeCollisionGrid({ plane: 0, baseX: 0, baseY: 0, width: 3, height: 3, flags: [0] })).toThrow();
-  });
-
-  it("installs the loaded grid", () => {
-    const loaded = loadCollisionGrid({ plane: 0, baseX: 0, baseY: 0, width: 1, height: 1, flags: [0] });
-    expect(getCollisionGrid()).toBe(loaded);
   });
 });
 
@@ -237,6 +188,13 @@ describe("grids in the original client's bits", () => {
     expect(canStep(osrsGrid({ "103,103": SW }), { x: 102, y: 102 }, { x: 103, y: 103 })).toBe(false);
     expect(canStep(osrsGrid({ "103,102": OBJECT }), { x: 102, y: 102 }, { x: 103, y: 103 })).toBe(false);
     expect(canStep(osrsGrid({}), { x: 102, y: 102 }, { x: 103, y: 103 })).toBe(true);
+  });
+
+  it("does not let a path start by hopping through a wall", () => {
+    // A wall three tiles long between x 102 and x 103.
+    const g = osrsGrid({ "102,101": E, "103,101": W, "102,102": E, "103,102": W, "102,103": E, "103,103": W });
+    expect(checkPath(g, [{ x: 103, y: 102 }], [{ x: 102, y: 102 }])).toBe("too_far");
+    expect(checkPath(g, [{ x: 101, y: 102 }], [{ x: 102, y: 102 }])).toBeNull();
   });
 
   it("validates its inputs", () => {

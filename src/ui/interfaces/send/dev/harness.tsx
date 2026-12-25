@@ -7,15 +7,15 @@
  * the 3D bank backdrop.
  */
 import "@/styles/index.css";
-import "./harness.css";
 
-import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { formatUnits } from "viem";
 import { walletQueryKeys } from "@/wallet/balances";
 import { publicClient } from "@/wallet/publicClient";
 import { createPendingSendStore, formatSendAmount } from "@/wallet/send";
+import { Backdrop } from "@/ui/dev/Backdrop";
 import { Sprite, coinsSpriteFor, ensureSprites, type ItemData } from "@/ui/kit";
 import {
   AccountPanel,
@@ -92,26 +92,6 @@ function useAutoClick(selectors: readonly string[] | undefined) {
     }, 250);
     return () => window.clearInterval(timer);
   }, [selectors]);
-}
-
-function Backdrop() {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !showScene) return;
-    let dispose: (() => void) | null = null;
-    let cancelled = false;
-    import("@/ui/dev/sceneBackdrop")
-      .then((m) => {
-        if (!cancelled) dispose = m.mountBankBackdrop(el, { orbit: false });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
-  }, []);
-  return <div ref={ref} className="sh-backdrop" />;
 }
 
 interface ItemOption extends MenuEntry {
@@ -220,7 +200,7 @@ function Harness() {
   return (
     <GameContext.Provider value={ctx}>
       <GameFrame
-        viewport={<Backdrop />}
+        viewport={<Backdrop scene={showScene} />}
         minimap={{
           runEnergy: 100,
           running: false,
@@ -254,8 +234,8 @@ function Harness() {
 function Switcher({ current, onOpen }: { current: Scenario; onOpen: (open: OpenInterface) => void }) {
   const groups = ["Form", "Review", "Send", "Receive", "Panels"] as const;
   return (
-    <div className="sh-switcher rs-game rs-p12">
-      <label className="sh-switcher__row">
+    <div className="bh-switcher rs-game rs-p12">
+      <label className="bh-switcher__row">
         <span>State</span>
         <select
           value={current.id}
@@ -276,7 +256,7 @@ function Switcher({ current, onOpen }: { current: Scenario; onOpen: (open: OpenI
           ))}
         </select>
       </label>
-      <div className="sh-switcher__row">
+      <div className="bh-switcher__row">
         <span>Open</span>
         <button type="button" onClick={() => onOpen({ id: "send" })}>
           Send
