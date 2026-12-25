@@ -55,6 +55,11 @@ describe("hslToCss", () => {
     expect(hslToCss(6798)).toBe("#41300f");
     expect(hslToCss(4550)).toBe("#c9966d");
   });
+
+  it("covers the ends and the middle of the client's palette", () => {
+    const swatches = { 0: "#000000", 127: "#fefdfd", 900: "#1a0300", 1023: "#fffcfc", 30000: "#569183", 45000: "#4a38fa", 64600: "#c1b9b9", 65535: "#fffcfc" };
+    for (const [hsl, css] of Object.entries(swatches)) expect(hslToCss(Number(hsl)), hsl).toBe(css);
+  });
 });
 
 describe.skipIf(!baked)("randomAppearance", () => {
