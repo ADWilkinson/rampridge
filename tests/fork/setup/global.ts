@@ -51,6 +51,13 @@ async function chainId(url: string): Promise<number | null> {
   }
 }
 
+/** Anvil repeats the upstream URL in some errors, sometimes with the host or trailing slash normalised; the key is in it. */
+function hideUpstream(message: string, upstream: string): string {
+  const { href, pathname, search } = new URL(upstream);
+  const secrets = [upstream, href, pathname + search].filter((s) => s.length > 1);
+  return secrets.reduce((text, secret) => text.split(secret).join("<upstream>"), message);
+}
+
 let child: ChildProcess | null = null;
 
 /** Re-forks a reused node at the upstream's latest block, so live quotes match the fork's state. */
@@ -62,7 +69,7 @@ async function refork(url: string, upstream: string): Promise<void> {
     signal: AbortSignal.timeout(60_000),
   });
   const body = (await res.json()) as { error?: { message?: string } };
-  if (body.error) throw new Error(`anvil_reset failed: ${body.error.message ?? "unknown error"}`);
+  if (body.error) throw new Error(`anvil_reset failed: ${hideUpstream(body.error.message ?? "unknown error", upstream)}`);
 }
 
 export async function setup(): Promise<void> {
@@ -107,8 +114,7 @@ export async function setup(): Promise<void> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
-      // anvil echoes its own arguments in some errors; never print the upstream key.
-      throw new Error(`anvil exited (${child.exitCode}): ${stderr.split(upstream).join("<upstream>").slice(0, 500)}`);
+      throw new Error(`anvil exited (${child.exitCode}): ${hideUpstream(stderr, upstream).slice(0, 500)}`);
     }
     if ((await chainId(url)) === BASE_CHAIN_ID) return;
     await new Promise((resolve) => setTimeout(resolve, 500));

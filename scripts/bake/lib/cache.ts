@@ -7,7 +7,7 @@ import path from "node:path";
 
 import type { XteaMap } from "../vendor/rs-map-viewer/src/mapviewer/Caches";
 import { CacheFiles } from "../vendor/rs-map-viewer/src/rs/cache/CacheFiles";
-import { type CacheInfo, getLatestCache } from "../vendor/rs-map-viewer/src/rs/cache/CacheInfo";
+import type { CacheInfo } from "../vendor/rs-map-viewer/src/rs/cache/CacheInfo";
 import { CacheSystem } from "../vendor/rs-map-viewer/src/rs/cache/CacheSystem";
 import { detectCacheType } from "../vendor/rs-map-viewer/src/rs/cache/CacheType";
 import {
@@ -19,6 +19,7 @@ import { ObjModelLoader } from "../vendor/rs-map-viewer/src/rs/config/objtype/Ob
 import { VarManager } from "../vendor/rs-map-viewer/src/rs/config/vartype/VarManager";
 import { SceneBuilder } from "../vendor/rs-map-viewer/src/rs/scene/SceneBuilder";
 import { CACHE_DIR } from "./paths";
+import { pickCache } from "./pick-cache";
 
 export interface BakeCache {
   info: CacheInfo;
@@ -46,9 +47,7 @@ export function readCacheInfos(): CacheInfo[] {
 
 export async function openCache(): Promise<BakeCache> {
   if (opened) return opened;
-  const infos = readCacheInfos();
-  const info = getLatestCache(infos);
-  if (!info) throw new Error(`${CACHE_DIR}/caches.json lists no caches`);
+  const info = pickCache(readCacheInfos());
   const dir = path.join(CACHE_DIR, info.name);
 
   const files = new Map<string, ArrayBuffer>();

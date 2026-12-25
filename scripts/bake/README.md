@@ -361,7 +361,8 @@ fireworks, so `scripts/og` makes them; see its README.
 
 ## Fetching the cache
 
-The bake always uses the newest entry in `.cache/osrs/caches/caches.json`.
+The bake uses the newest entry in `.cache/osrs/caches/caches.json`, or the one
+`RAMPRIDGE_OSRS_CACHE` names. `bun run setup:assets` always uses the pinned one.
 `assets.lock.json` pins the cache production was baked from (openrs2 2735,
 build 241, 2026-10-07); `fetch-cache` fetches that one unless told otherwise,
 and registers a cache already on disk without downloading it again.
