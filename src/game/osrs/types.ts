@@ -46,13 +46,6 @@ export interface DesignerCatalog {
   kits: Record<0 | 1, DesignerOption[][]>;
   /** Colour options per channel (hair, torso, legs, feet, skin). */
   colors: DesignerOption[][];
-  /**
-   * The client's default kits per body type: the look a new character starts
-   * with and the one the 2007 designer resets every slot to when the body
-   * type changes (body B gets the clean-shaven chin, never a beard). Optional
-   * so other catalogs stay compatible; the OSRS factory always provides it.
-   */
-  defaults?: Record<0 | 1, Appearance["kits"]>;
 }
 
 export interface CharacterFactory {

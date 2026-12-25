@@ -14,7 +14,7 @@ export { GameFrame, type GameFrameProps } from "./GameFrame";
 export { HUD_HIDE_SHORTCUT, HudVisibilityContext, hudKeyAction, useHudVisibility, type HudVisibility } from "./hud";
 export { HudHoverContext, useHudHover } from "./hudHover";
 export { TARGET_COLORS, entryText, type MenuEntry } from "./menu";
-export { COMPASS_CANVAS_SIZE, MINIMAP_SIZE, MinimapPanel, orbBalanceLabel, type MinimapPanelProps } from "./MinimapPanel";
+export { MINIMAP_SIZE, MinimapPanel, orbBalanceLabel, type MinimapPanelProps } from "./MinimapPanel";
 export { MouseoverText, type MouseoverTextProps } from "./MouseoverText";
 export { AccountPanel, type AccountPanelProps, type WalletKindLabel } from "./panels/AccountPanel";
 export { EMOTE_LABELS, EmotesPanel, type EmotesPanelProps } from "./panels/EmotesPanel";

@@ -26,9 +26,8 @@ function isIndexArray(value: unknown, limits: readonly number[]): boolean {
 
 /**
  * The designer's kit and colour options, with swatches for the colour
- * channels, and the default kits per body. The bake orders every kit list so
- * option 0 is the client's default for that slot (body B's jaw list starts
- * with the clean-shaven chin), so the defaults are option 0 throughout.
+ * channels. The bake orders every kit list so option 0 is the client's
+ * default for that slot (body B's jaw list starts with the clean-shaven chin).
  */
 export function buildDesignerCatalog(data: ActorData): DesignerCatalog {
   const kits = {
@@ -38,8 +37,7 @@ export function buildDesignerCatalog(data: ActorData): DesignerCatalog {
   const colors = data.colors.map((ch) =>
     ch.colors.slice(0, ch.designerCount).map((hsl, index) => ({ index, swatch: hslToCss(hsl) })),
   );
-  const firstOptions = (body: 0 | 1) => data.designer[body].map(() => 0) as Appearance["kits"];
-  return { kits, colors, defaults: { 0: firstOptions(0), 1: firstOptions(1) } };
+  return { kits, colors };
 }
 
 // ------------------------------------------------------------ random looks

@@ -246,11 +246,9 @@ async function buildSheet(set: string): Promise<void> {
 
 /** Design-screen sized preview boxes (150 x 196, as .rs-design__preview) on the interface stone. */
 function buildPreviews(): void {
-  const catalog = factory.designer();
-  const defaults = catalog.defaults ?? { 0: [0, 0, 0, 0, 0, 0, 0], 1: [0, 0, 0, 0, 0, 0, 0] };
   const looks: [string, Appearance][] = [
-    ["Male default", { body: 0, kits: [...defaults[0]] as Appearance["kits"], colors: [0, 0, 0, 0, 0] }],
-    ["Female default", { body: 1, kits: [...defaults[1]] as Appearance["kits"], colors: [0, 0, 0, 0, 0] }],
+    ["Male default", { body: 0, kits: [0, 0, 0, 0, 0, 0, 0], colors: [0, 0, 0, 0, 0] }],
+    ["Female default", { body: 1, kits: [0, 0, 0, 0, 0, 0, 0], colors: [0, 0, 0, 0, 0] }],
     ...randomLooks(2).map((a, i): [string, Appearance] => [`Random ${i + 1}`, a]),
   ];
   if (params.get("set") === "jaw") {

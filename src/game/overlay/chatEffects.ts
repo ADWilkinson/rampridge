@@ -17,8 +17,8 @@ export function loopCycle(elapsed: number): number {
 }
 
 /** 0..149: how far through its life the message is, in the client's text cycles. */
-export function textCycle(elapsed: number, lifetime = CHAT_LIFETIME_MS): number {
-  return Math.max(0, Math.min(TEXT_CYCLES - 1, Math.floor((elapsed / lifetime) * TEXT_CYCLES)));
+export function textCycle(elapsed: number): number {
+  return Math.max(0, Math.min(TEXT_CYCLES - 1, Math.floor((elapsed / CHAT_LIFETIME_MS) * TEXT_CYCLES)));
 }
 
 const STATIC: Partial<Record<ChatColor, number>> = {
@@ -31,12 +31,12 @@ const STATIC: Partial<Record<ChatColor, number>> = {
 };
 
 /** RGB colour (0xRRGGBB) of a chat colour effect at `elapsed` ms. */
-export function chatColour(color: ChatColor, elapsed: number, lifetime = CHAT_LIFETIME_MS): number {
+export function chatColour(color: ChatColor, elapsed: number): number {
   const fixed = STATIC[color];
   if (fixed !== undefined) return fixed;
   const cycle = loopCycle(elapsed);
   const firstHalf = cycle % 20 < 10;
-  const j = textCycle(elapsed, lifetime);
+  const j = textCycle(elapsed);
   switch (color) {
     case "flash1":
       return firstHalf ? 0xff0000 : 0xffff00;
@@ -67,7 +67,6 @@ export function glyphOffset(
   index: number,
   elapsed: number,
   out: { x: number; y: number },
-  lifetime = CHAT_LIFETIME_MS,
 ): { x: number; y: number } {
   out.x = 0;
   out.y = 0;
@@ -78,7 +77,7 @@ export function glyphOffset(
     out.x = Math.trunc(Math.sin(index / 5 + cycle / 5) * 5);
     out.y = Math.trunc(Math.sin(index / 3 + cycle / 5) * 5);
   } else if (motion === "shake") {
-    const amplitude = Math.max(0, 7 - textCycle(elapsed, lifetime) / 8);
+    const amplitude = Math.max(0, 7 - textCycle(elapsed) / 8);
     out.y = Math.trunc(Math.sin(index / 1.5 + cycle) * amplitude);
   }
   return out;
@@ -115,14 +114,14 @@ export const SCROLL_WINDOW = 100;
  * actor and leaves on the left. Returns the left x of the text relative to
  * the centre.
  */
-export function scrollLeft(textWidth: number, elapsed: number, lifetime = CHAT_LIFETIME_MS): number {
-  const travelled = Math.floor((textCycle(elapsed, lifetime) * (textWidth + SCROLL_WINDOW)) / TEXT_CYCLES);
+export function scrollLeft(textWidth: number, elapsed: number): number {
+  const travelled = Math.floor((textCycle(elapsed) * (textWidth + SCROLL_WINDOW)) / TEXT_CYCLES);
   return SCROLL_WINDOW / 2 - travelled;
 }
 
 /** Slide: the text drops in during the first sixth of its life and out during the last. */
-export function slideOffset(elapsed: number, lifetime = CHAT_LIFETIME_MS): number {
-  const j = textCycle(elapsed, lifetime);
+export function slideOffset(elapsed: number): number {
+  const j = textCycle(elapsed);
   if (j < 25) return j - 25;
   if (j > 125) return j - 125;
   return 0;
