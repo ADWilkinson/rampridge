@@ -176,6 +176,12 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new PeerRegistrationError("CANCELLED");
 }
 
+/** What PeerAuth posts when a provider tab is closed. Nothing in it says which attempt opened the tab. */
+const TAB_CLOSED = /^provider authentication was cancell?ed/i;
+
+/** Per platform, attempts that stopped waiting (cancelled, timed out) while their provider tab may still be open. */
+const abandonedTabs = new Map<string, number>();
+
 type AuthenticateWithAttempt = PeerAuthenticateParams & { captureAttemptId: string };
 
 /**
@@ -183,7 +189,9 @@ type AuthenticateWithAttempt = PeerAuthenticateParams & { captureAttemptId: stri
  * for this platform's capture. window.peer never forwards captureAttemptId
  * (Peer's injectScript rebuilds the message without it), so a missing id is
  * the normal case and is accepted, as in Peer's own web app. A message that
- * does carry a different id belongs to another attempt and is ignored. The
+ * does carry a different id belongs to another attempt and is ignored. So is
+ * one closed tab for each earlier attempt that was abandoned with its tab
+ * open: any other error ends this attempt. The
  * checks after capture (credential platform, offchainId, attestation bound to
  * the caller, curator validation) still tie the result to this handle.
  */
@@ -205,14 +213,23 @@ function awaitCapture(
       if (outcome instanceof PeerRegistrationError) reject(outcome);
       else resolve(outcome);
     };
-    const onAbort = () => finish(new PeerRegistrationError("CANCELLED"));
-    const timer = setTimeout(() => finish(new PeerRegistrationError("CAPTURE_TIMEOUT")), timeoutMs);
+    const abandon = (code: "CANCELLED" | "CAPTURE_TIMEOUT") => {
+      abandonedTabs.set(params.platform, (abandonedTabs.get(params.platform) ?? 0) + 1);
+      finish(new PeerRegistrationError(code));
+    };
+    const onAbort = () => abandon("CANCELLED");
+    const timer = setTimeout(() => abandon("CAPTURE_TIMEOUT"), timeoutMs);
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
       unsubscribe = extension.onMetadataMessage((message) => {
         if (message.platform !== params.platform) return;
         const echoed = (message as PeerMetadataMessage & { captureAttemptId?: unknown }).captureAttemptId;
         if (typeof echoed === "string" && echoed !== params.captureAttemptId) return;
+        const abandoned = abandonedTabs.get(params.platform) ?? 0;
+        if (abandoned > 0 && echoed === undefined && TAB_CLOSED.test(message.errorMessage ?? "")) {
+          abandonedTabs.set(params.platform, abandoned - 1);
+          return;
+        }
         if (message.errorMessage) {
           finish(new PeerRegistrationError("CAPTURE_FAILED", message.errorMessage));
           return;

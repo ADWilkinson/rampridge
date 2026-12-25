@@ -159,6 +159,40 @@ describe("registerPayeeWithPeerExtension", () => {
     await expect(failed).rejects.toMatchObject({ code: "CAPTURE_FAILED", message: "Login cancelled" });
   });
 
+  it("survives closing the tab of an attempt that was abandoned, but not its own", async () => {
+    const TAB_CLOSED = { platform: "alipay", errorMessage: "Provider authentication was cancelled." };
+    const attempt = async (signal?: AbortSignal) => {
+      const fake = fakeExtension();
+      const run = registerPayeeWithPeerExtension({ platform: "alipay", offchainId: "a@example.com", callerAddress: OWNER, extension: fake.extension, services: services(), ...(signal ? { signal } : {}) });
+      const outcome = code(run);
+      await vi.waitFor(() => expect(fake.subscribed()).toBe(true));
+      return { fake, outcome };
+    };
+    const controller = new AbortController();
+    const first = await attempt(controller.signal);
+    controller.abort();
+    expect(await first.outcome).toBe("CANCELLED");
+
+    // The first attempt's tab closes: the second goes on. Then its own tab closes, which ends it.
+    const second = await attempt();
+    second.fake.emit(TAB_CLOSED);
+    expect(second.fake.subscribed()).toBe(true);
+    second.fake.emit(TAB_CLOSED);
+    expect(await second.outcome).toBe("CAPTURE_FAILED");
+
+    // With no abandoned tab left, or for any other error, the first message ends the attempt.
+    const third = await attempt();
+    third.fake.emit(TAB_CLOSED);
+    expect(await third.outcome).toBe("CAPTURE_FAILED");
+    const again = new AbortController();
+    const fourth = await attempt(again.signal);
+    again.abort();
+    await fourth.outcome;
+    const fifth = await attempt();
+    fifth.fake.emit({ platform: "alipay", errorMessage: "Session expired" });
+    expect(await fifth.outcome).toBe("CAPTURE_FAILED");
+  });
+
   it("maps attestation and curator rejections, and supports cancel and timeout", async () => {
     const fake = fakeExtension();
     const svc = services();
