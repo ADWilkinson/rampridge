@@ -55,6 +55,11 @@ describe("hslToCss", () => {
     expect(hslToCss(6798)).toBe("#41300f");
     expect(hslToCss(4550)).toBe("#c9966d");
   });
+
+  it("covers the ends and the middle of the client's palette", () => {
+    const swatches = { 0: "#000000", 127: "#fefdfd", 900: "#1a0300", 1023: "#fffcfc", 30000: "#569183", 45000: "#4a38fa", 64600: "#c1b9b9", 65535: "#fffcfc" };
+    for (const [hsl, css] of Object.entries(swatches)) expect(hslToCss(Number(hsl)), hsl).toBe(css);
+  });
 });
 
 describe.skipIf(!baked)("randomAppearance", () => {
@@ -109,15 +114,6 @@ describe.skipIf(!baked)("designer catalog", () => {
     // Body A keeps the client's own order: the first selectable kit of every slot.
     expect(data.designer[0].map((slot) => data.kits[slot[0]!]!.id)).toEqual([0, 10, 18, 26, 33, 36, 42]);
     expect(data.designer[1].map((slot) => data.kits[slot[0]!]!.id)).toEqual([45, 296, 56, 61, 67, 70, 79]);
-  });
-
-  it("exposes the default kits per body as valid appearances", () => {
-    const { defaults } = factory.designer();
-    expect(defaults).toEqual({ 0: [0, 0, 0, 0, 0, 0, 0], 1: [0, 0, 0, 0, 0, 0, 0] });
-    for (const body of [0, 1] as const) {
-      expect(isValidAppearance({ body, kits: defaults![body], colors: [0, 0, 0, 0, 0] })).toBe(true);
-    }
-    expect(jawKit(1, defaults![1][1])).toBe(CLEAN_FEMALE_JAW);
   });
 });
 

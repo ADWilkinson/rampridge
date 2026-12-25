@@ -18,37 +18,29 @@ const kitId = (body: 0 | 1, slot: number, option: number) => data.kits[data.desi
 const CLEAN_FEMALE_JAW = 296;
 
 describe.skipIf(!baked)("switchBody", () => {
-  it("resets every kit to the new body's defaults and keeps the colours, like the 2007 designer", () => {
+  it("gives body B the clean-shaven chin and looks the designer offers", () => {
     const bearded: Appearance = { body: 0, kits: [5, 7, 3, 2, 1, 4, 1], colors: [3, 9, 2, 4, 1] };
     const female = switchBody(bearded, catalog, 1);
-    expect(female).toEqual({ body: 1, kits: catalog.defaults![1], colors: bearded.colors });
     expect(kitId(1, JAW_SLOT, female.kits[JAW_SLOT])).toBe(CLEAN_FEMALE_JAW);
     expect(factory.isValidAppearance(female)).toBe(true);
 
-    const male = switchBody(female, catalog, 0);
-    expect(male.kits).toEqual(catalog.defaults![0]);
-    expect(male.colors).toEqual(bearded.colors);
+    expect(factory.isValidAppearance(switchBody(female, catalog, 0))).toBe(true);
   });
 
   it("returns the same appearance when the body does not change", () => {
     const a: Appearance = { body: 1, kits: [2, 0, 1, 1, 0, 3, 0], colors: [0, 0, 0, 0, 0] };
     expect(switchBody(a, catalog, 1)).toBe(a);
   });
-
-  it("does not share the defaults array with the catalog", () => {
-    const a = switchBody({ body: 0, kits: [1, 1, 1, 1, 1, 1, 1], colors: [0, 0, 0, 0, 0] }, catalog, 1);
-    expect(a.kits).not.toBe(catalog.defaults![1]);
-  });
 });
 
-describe("switchBody without catalog defaults", () => {
-  it("falls back to each list's first option when a catalog has no defaults", () => {
-    const bare: DesignerCatalog = {
+describe("switchBody kits", () => {
+  it("resets every kit to the new body's first option and keeps the colours, like the 2007 designer", () => {
+    const small: DesignerCatalog = {
       kits: { 0: [[{ index: 0 }, { index: 1 }]], 1: [[{ index: 4 }, { index: 5 }]] } as unknown as DesignerCatalog["kits"],
       colors: [],
     };
-    const a = switchBody({ body: 0, kits: [1, 0, 0, 0, 0, 0, 0], colors: [0, 0, 0, 0, 0] }, bare, 1);
-    expect(a.kits).toEqual([4]);
+    const a = switchBody({ body: 0, kits: [1, 0, 0, 0, 0, 0, 0], colors: [3, 9, 2, 4, 1] }, small, 1);
+    expect(a).toEqual({ body: 1, kits: [4], colors: [3, 9, 2, 4, 1] });
   });
 });
 

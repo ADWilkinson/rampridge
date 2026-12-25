@@ -61,14 +61,17 @@ describe("chat motions", () => {
 
   it("never moves a glyph further than the amplitude stacking reserves", () => {
     for (const motion of [...CHAT_MOTIONS, null]) {
-      const amp = motionAmplitude(motion);
+      const furthest = { x: 0, y: 0 };
       for (let elapsed = 0; elapsed < CHAT_LIFETIME_MS; elapsed += 7) {
         for (let i = 0; i < 60; i++) {
           glyphOffset(motion, i, elapsed, o);
-          expect(Math.abs(o.x), `${motion} x`).toBeLessThanOrEqual(amp.x);
-          expect(Math.abs(o.y), `${motion} y`).toBeLessThanOrEqual(amp.y);
+          furthest.x = Math.max(furthest.x, Math.abs(o.x));
+          furthest.y = Math.max(furthest.y, Math.abs(o.y));
         }
       }
+      const amp = motionAmplitude(motion);
+      expect(furthest.x, `${motion} x`).toBeLessThanOrEqual(amp.x);
+      expect(furthest.y, `${motion} y`).toBeLessThanOrEqual(amp.y);
     }
     expect(motionAmplitude("scroll")).toEqual({ x: 0, y: 0 });
   });

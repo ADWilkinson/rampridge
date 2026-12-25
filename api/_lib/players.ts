@@ -10,9 +10,8 @@ export const playerPath = (world: number, pid: string) => `${playersPath(world)}
 /**
  * Heartbeats rewrite `ls` only once it is this old. Every write reaches every
  * connected client, so with 15 s heartbeats this halves the presence traffic
- * (a write every 30 s). Clients built before this treat a player as gone 45 s
- * after `ls`, so it must stay well under that: a live player's `ls` is at most
- * ~30 s old, or ~45 s after one lost heartbeat (a brief flicker there only).
+ * (a write every 30 s). It must stay well under `PLAYER_TIMEOUT_MS`: a live
+ * player's `ls` is at most ~30 s old, or ~45 s after one lost heartbeat.
  */
 export const PRESENCE_REFRESH_MS = 20_000;
 

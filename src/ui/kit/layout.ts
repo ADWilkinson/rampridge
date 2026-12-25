@@ -20,21 +20,6 @@ export const COMPACT_LANDSCAPE_QUERY = "(pointer: coarse) and (max-height: 500px
  */
 export const TOUCH_QUERY = "(any-pointer: coarse)";
 
-/**
- * Big monitors (2560x1440 and up): at 1x the Grand Exchange is a 488px
- * window with 11px text there, so the stylesheets draw the HUD, interfaces,
- * menus, tooltips and the title and loading screens at UI_ZOOM with CSS zoom
- * (the 3D view stays at 1x). styles/tokens.css repeats this query as
- * --rs-ui-zoom; frameLayout.test.ts keeps them in step.
- */
-export const UI_ZOOM_QUERY = "(min-width: 2200px) and (min-height: 1200px)";
-export const UI_ZOOM = 2;
-
-/** The interface zoom for a window of `width` x `height` CSS pixels (UI_ZOOM_QUERY as a function). */
-export function uiZoomFor(width: number, height: number): number {
-  return width >= 2200 && height >= 1200 ? UI_ZOOM : 1;
-}
-
 export interface LayoutMode {
   /**
    * The portrait phone layout: interfaces use their tall phone sizes. This is

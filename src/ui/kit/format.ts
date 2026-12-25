@@ -35,15 +35,6 @@ export function showsStack(quantity: number, stackable: boolean): boolean {
   return stackable || quantity !== 1;
 }
 
-/** "1,234,567" with grouping, used in examine text and interfaces. */
-export function formatNumber(value: number, fractionDigits = 0): string {
-  if (!Number.isFinite(value)) return "0";
-  return value.toLocaleString("en-US", {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  });
-}
-
 /**
  * Exact amount from a decimal string or number, grouped, with fixed decimals:
  * formatDecimal("125.4", 2) -> "125.40". Strings are handled without float
@@ -52,7 +43,7 @@ export function formatNumber(value: number, fractionDigits = 0): string {
 export function formatDecimal(value: string | number, decimals = 2): string {
   const raw = typeof value === "number" ? (Number.isFinite(value) ? value.toFixed(Math.max(decimals, 0) + 2) : "0") : value.trim();
   const m = /^(-)?(\d*)(?:\.(\d*))?$/.exec(raw);
-  if (!m) return formatNumber(0, decimals);
+  if (!m) return (0).toFixed(decimals);
   const sign = m[1] && /[1-9]/.test(`${m[2] ?? ""}${m[3] ?? ""}`) ? "-" : "";
   const whole = (m[2] ?? "").replace(/^0+(?=\d)/, "") || "0";
   const frac = (m[3] ?? "").padEnd(decimals, "0").slice(0, decimals);
@@ -77,20 +68,6 @@ export function formatCountdown(ms: number): string {
   const s = total % 60;
   const ss = String(s).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-}
-
-/** Remaining time in words: "2 hours", "14 minutes", "45 seconds". */
-export function formatDurationWords(ms: number): string {
-  const total = Math.max(0, Math.ceil((Number.isFinite(ms) ? ms : 0) / 1000));
-  if (total >= 3600) {
-    const h = Math.floor(total / 3600);
-    return `${h} hour${h === 1 ? "" : "s"}`;
-  }
-  if (total >= 60) {
-    const m = Math.floor(total / 60);
-    return `${m} minute${m === 1 ? "" : "s"}`;
-  }
-  return `${total} second${total === 1 ? "" : "s"}`;
 }
 
 /**

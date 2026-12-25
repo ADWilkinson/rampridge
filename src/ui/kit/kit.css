@@ -37,11 +37,8 @@
 .rs-c-orange { color: var(--rs-orange); }
 .rs-c-yellow { color: var(--rs-yellow); }
 .rs-c-white { color: var(--rs-white); }
-.rs-c-black { color: var(--rs-black); }
 .rs-c-red { color: var(--rs-red); }
 .rs-c-green { color: var(--rs-green); }
-.rs-c-cyan { color: var(--rs-cyan); }
-.rs-c-blue { color: var(--rs-chat-public); }
 .rs-c-darkred { color: var(--rs-dark-red); }
 .rs-c-grey { color: var(--rs-grey-text); }
 /* Errors and hints on stone (tokens.css): legible versions of red and grey. */
@@ -622,12 +619,6 @@ button.rs-slot:disabled {
   height: 5px;
   background-image: var(--spr-scrollThumbBottom, linear-gradient(#554a37, #2e281e));
 }
-.rs-scroll--parchment .rs-scrollbar__up { background-image: var(--spr-parchmentScrollUp, linear-gradient(#c9b48a, #95794f)); }
-.rs-scroll--parchment .rs-scrollbar__down { background-image: var(--spr-parchmentScrollDown, linear-gradient(#c9b48a, #95794f)); }
-.rs-scroll--parchment .rs-scrollbar__track { background-color: #95794f; background-image: var(--spr-parchmentTrack, none); }
-.rs-scroll--parchment .rs-scrollbar__thumb-top { background-image: var(--spr-parchmentThumbTop, linear-gradient(#8a6d42, #6d5634)); }
-.rs-scroll--parchment .rs-scrollbar__thumb-mid { background-image: var(--spr-parchmentThumbMiddle, linear-gradient(to right, #4f3d22, #8a6d42 40%, #6d5634)); }
-.rs-scroll--parchment .rs-scrollbar__thumb-bottom { background-image: var(--spr-parchmentThumbBottom, linear-gradient(#6d5634, #4f3d22)); }
 
 /* ---------- Chat-area surfaces (dialogue, prompts) ------------------------ */
 
@@ -933,30 +924,6 @@ button.rs-slot:disabled {
 }
 .rs-check--disabled .rs-check__box {
   filter: brightness(0.7);
-}
-
-.rs-toggle {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  background-image: var(--spr-optionBox, linear-gradient(#5a5650, #44423c));
-  background-repeat: no-repeat;
-}
-.rs-toggle[aria-pressed="true"] {
-  background-image: var(--spr-optionBoxActive, linear-gradient(#8f2a24, #6b1714));
-}
-.rs-toggle:hover:not(:disabled) {
-  filter: brightness(1.15);
-}
-.rs-toggle:disabled {
-  filter: saturate(0.3) brightness(0.7);
-}
-.rs-toggle__fallback {
-  color: var(--rs-orange);
-  text-shadow: var(--rs-shadow);
-  font-size: 16px;
 }
 
 .rs-slider {

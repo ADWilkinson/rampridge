@@ -3,6 +3,7 @@
  * survives exactly, including the colour of fully transparent pixels, in each
  * mode it can pick, and the same pixels always give the same bytes.
  */
+import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 
@@ -54,10 +55,10 @@ describe("encodeSmallestPng", () => {
     expect(roundTrip(image(40, 40, (x, y) => [x * 6, y * 6, (x * y) % 256, (x + y) % 256])).colourType).toBe(6);
   });
 
-  it("is deterministic and never larger than pngjs at level 9", () => {
+  it("writes the same bytes under every Node version, and none larger than pngjs at level 9", () => {
     const img = image(64, 48, (x, y) => [(x * 37) % 256, (y * 53) % 256, (x ^ y) % 256, x < 4 ? 0 : 255]);
     const a = encodeSmallestPng(img);
-    expect(encodeSmallestPng(img).equals(a)).toBe(true);
+    expect(createHash("sha256").update(a).digest("hex").slice(0, 12)).toBe("c572069aa602");
     const reference = new PNG({ width: img.width, height: img.height });
     reference.data = Buffer.from(img.data);
     expect(a.length).toBeLessThanOrEqual(PNG.sync.write(reference, { deflateLevel: 9 }).length);

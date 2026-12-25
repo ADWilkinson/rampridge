@@ -71,19 +71,19 @@ watch the swarm, open the dev server in a browser: with
   limits stay out of the way; `abuse.mjs` uses fresh `198.18.x.x` addresses
   per check and a random start, so reruns don't inherit rate-limit buckets.
 - `summarise.mjs` fits traffic per client as a straight line through the
-  origin in the size of the client's own world, one point per world per run
-  (reports from before worlds count as one world). It assumes the current
-  server, where only every other heartbeat writes `ls`, and places the
-  extrapolated players as the server does (fill the busiest world to 70% of
-  `--cap`, then spill) across `--open` worlds (default 14) under `--room-cap`
-  (default 2000), beside the default 3 worlds and one room.
+  origin in the size of the client's own world, one point per world per run.
+  It assumes the current server, where only every other heartbeat writes
+  `ls`, and places the extrapolated players as the server does (fill the
+  busiest world to 70% of `--cap`, then spill) across `--open` worlds
+  (default 14) under `--room-cap` (default 2000), beside the default 3 worlds
+  and one room.
 - Abuse check names for `--only`: `sessionFarmingIpv4`, `sessionFarmingIpv6`,
   `crossSiteSession`, `chatSpamOneSession`, `chatFloodManySessions`,
   `botsPerAddress`, `sameplayerConcurrency`, `roomCap`, `moderation`,
-  `oldClientCompat`, `fragments`, `oversizedAndMalformed`, `chatFilterEvasion`,
-  `teleportMoves`, `names`, `joinLeaveChurn`, `stalePlayers`, `forgery`,
-  `walletProofForgery`, `tokens`, `rules`, `buildsBeforeWorlds`, `worldHops`,
-  `tokenReplay`, `seatCounts`, `nameCheckEnumeration`.
+  `fragments`, `oversizedAndMalformed`, `chatFilterEvasion`, `teleportMoves`,
+  `names`, `joinLeaveChurn`, `stalePlayers`, `forgery`, `walletProofForgery`,
+  `tokens`, `rules`, `buildsBeforeWorlds`, `worldHops`, `tokenReplay`,
+  `seatCounts`, `nameCheckEnumeration`.
 
 Latency comes from the local emulator and one Vite process, so treat it as
 relative. Bytes and message counts are the protocol's own and carry over to

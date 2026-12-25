@@ -9,7 +9,7 @@ export { appendLines, chatLine, fromWorldEvent, gameMessage, type ChatLine } fro
 export { ContextMenu } from "./ContextMenu";
 export { GameFrame } from "./GameFrame";
 export type { MenuEntry } from "./menu";
-export { COMPASS_CANVAS_SIZE, MINIMAP_SIZE } from "./MinimapPanel";
+export { MINIMAP_SIZE } from "./MinimapPanel";
 export { AccountPanel } from "./panels/AccountPanel";
 export { EmotesPanel } from "./panels/EmotesPanel";
 export { InventoryPanel } from "./panels/InventoryPanel";
