@@ -1,7 +1,7 @@
 /**
  * RampRidge asset bake: regenerates every world asset from the OSRS cache on
- * disk (see README.md), then runs the actor bake (actors/index.ts) when it is
- * present, so one command bakes everything.
+ * disk (see README.md), then runs the actor bake (actors/index.ts), so one
+ * command bakes everything.
  *
  *   cd scripts/bake && bun run bake                 # everything
  *   bun run bake -- --only=world,collision          # selected steps
@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { type LockedCache, LOCK_FILE, readLock, writeLock } from "../assets";
+import { type LockedCache, LOCK_FILE, writeLock } from "../assets";
 import { openCache } from "./lib/cache";
 import { BAKE_DIR, ensureDir, FONTS_DIR, REPO_DIR, SOUNDS_DIR, SPRITES_DIR, UI_DIR, WORLD_DIR } from "./lib/paths";
 import { bakeCollision } from "./steps/collision";
@@ -52,11 +52,7 @@ function parseList(flag: string): Set<string> | undefined {
 
 /** The lock's record of the cache: caches.json carries the openrs2 id when fetch-cache registered it. */
 function lockedCache(info: Cache["info"]): LockedCache {
-  let openrs2 = (info as { openrs2Id?: number }).openrs2Id;
-  if (openrs2 === undefined && fs.existsSync(path.join(REPO_DIR, LOCK_FILE))) {
-    const previous = readLock(REPO_DIR).cache;
-    if (previous.name === info.name) openrs2 = previous.openrs2;
-  }
+  const openrs2 = (info as { openrs2Id?: number }).openrs2Id;
   if (openrs2 === undefined) {
     throw new Error(`caches.json does not say which openrs2 cache ${info.name} is: register it with \`bun run fetch-cache -- --id=<openrs2 id>\``);
   }
@@ -80,17 +76,11 @@ async function main() {
     console.log(`  done in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
 
-  const actors = path.join(BAKE_DIR, "actors/index.ts");
-  if (runActors && fs.existsSync(actors)) {
+  if (runActors) {
     console.log("[actors] actors/index.ts");
     const tsx = path.join(BAKE_DIR, "node_modules/.bin/tsx");
-    const r = spawnSync(fs.existsSync(tsx) ? tsx : "tsx", [actors, ...process.argv.slice(2).filter((a) => !a.startsWith("--"))], {
-      cwd: BAKE_DIR,
-      stdio: "inherit",
-    });
+    const r = spawnSync(fs.existsSync(tsx) ? tsx : "tsx", ["actors/index.ts"], { cwd: BAKE_DIR, stdio: "inherit" });
     if (r.status !== 0) throw new Error(`actors/index.ts exited with ${r.status ?? r.signal}`);
-  } else if (runActors) {
-    console.log("[actors] actors/index.ts not present, skipped");
   }
   if (!process.argv.includes("--no-lock")) {
     const { lock, added, removed, changed } = writeLock(REPO_DIR, lockedCache(cache.info));

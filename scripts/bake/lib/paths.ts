@@ -17,7 +17,6 @@ export const WORLD_DIR = path.join(GAME_DIR, "world");
 export const SPRITES_DIR = path.join(GAME_DIR, "sprites");
 export const FONTS_DIR = path.join(GAME_DIR, "fonts");
 export const SOUNDS_DIR = path.join(GAME_DIR, "sounds");
-export const MUSIC_DIR = path.join(GAME_DIR, "music");
 export const UI_DIR = path.join(GAME_DIR, "ui");
 export const SHARED_DIR = path.join(REPO_DIR, "shared");
 
