@@ -420,7 +420,7 @@ function SpreadPicker({ flow }: { flow: SellFlow }) {
               {preciseRate(market)} {currency}
             </span>
           ) : (
-            <span className="rs-c-grey">{estimate.isLoadingRate ? "checking the live rate..." : "choose a payout method"}</span>
+            <span className="rs-c-grey">{!currency ? "choose a payout method" : estimate.isLoadingRate ? "checking the live rate..." : "unavailable right now"}</span>
           )}
         </span>
         {bps !== 0 && (

@@ -24,6 +24,7 @@ import {
   feeView,
   inFlightText,
   initialSendState,
+  mayStillBeTyping,
   releaseHint,
   sendFailure,
   sendReducer,
@@ -37,6 +38,16 @@ const TO = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045" as Address;
 const FROM = "0x5555555555555555555555555555555555555555" as Address;
 const TX = `0x${"12".repeat(32)}` as Hash;
 const RECORD: PendingSend = { from: FROM, to: TO, amount: 25_000_000n, startedAt: 0, fromBlock: 1n, balanceBefore: 50_000_000n, hash: null, userOpHash: null };
+
+describe("address entry", () => {
+  it("doesn't call an address wrong while it is still being typed", () => {
+    for (const typed of ["", "0", "0x", "0X", "0x1", " 0x12 ab", `0x${"a".repeat(39)}`]) expect(mayStillBeTyping(typed)).toBe(true);
+  });
+
+  it("knows at once that anything else is not an address, and when one is complete", () => {
+    for (const typed of ["1", "x", "00", "0y", "0xg", "vitalik.eth", `0x${"a".repeat(40)}`]) expect(mayStillBeTyping(typed)).toBe(false);
+  });
+});
 
 describe("amount entry", () => {
   it("keeps digits and one decimal point, reading a comma as the point", () => {

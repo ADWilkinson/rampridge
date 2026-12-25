@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EmoteId, PlayerRecord, StallSummary } from "@shared/protocol";
 import type { Engine, EngineEvents, InteractVerb, RemotePlayerView, TargetRef } from "@/game";
-import { platformName } from "@/game/menu";
 import { postAct } from "@/net/actions";
 import { ApiError } from "@/net/http";
 import { getSession } from "@/net/session";
@@ -315,7 +314,7 @@ export function World({ runtime, session, merchants, buy, onLogout }: WorldProps
   const confirming = useConfirm((s) => s.request !== null);
   const chatInterface = useHasInterface("chat");
   // Server time dates the backlog news, which only shows when recent (chatLines.showsNews).
-  const lines = useMemo(() => toChatboxLines(chat, events, platformName, serverNow()), [chat, events]);
+  const lines = useMemo(() => toChatboxLines(chat, events, serverNow()), [chat, events]);
   const [hover, setHover] = useState<EngineEvents["hover"]>(null);
   const [worldMenu, setWorldMenu] = useState<EngineEvents["menu"] | null>(null);
   const [itemMenu, setItemMenu] = useState<{ x: number; y: number; options: ItemAction[] } | null>(null);
@@ -564,7 +563,7 @@ export function World({ runtime, session, merchants, buy, onLogout }: WorldProps
         inputDisabledReason,
         overlay: elsewhereDialogue ?? (confirming ? <ConfirmDialogue /> : chatInterface ? <InterfaceSlot placement="chat" /> : undefined),
       }}
-      side={{ active: tab, onChange: setTab, panels, mobile }}
+      side={{ active: tab, onChange: setTab, panels }}
       interfaces={
         <>
           {renaming && me && <RenameWindow name={me.name} onDone={() => setRenaming(false)} />}

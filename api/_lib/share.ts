@@ -17,7 +17,6 @@ import type { Db } from "./db.js";
  * record; a database failure is the caller's to handle.
  */
 export async function saveShare(db: Db, event: WorldEventRecord, pid: string, world: number | null = null): Promise<string | null> {
-  if (event.kind !== "bought" && event.kind !== "listed") return null;
   const record = toShareRecord({ ...event, world });
   if (!record) return null;
   const id = shareIdFor(event.kind satisfies ShareKind, event.tx, pid);

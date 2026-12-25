@@ -11,10 +11,12 @@ import { useGasBalance, useUsdcBalance } from "./balance";
 import { findPlatform, getCashClient, preferredCurrency, sellCapabilities, type SellCapabilities, type SellPlatform } from "./cash";
 import { toSellFlowError, type SellFlowError } from "./errors";
 import {
+  attemptToShow,
   peerRegistrationKind,
   registerPayeeWithPeerExtension,
   PeerRegistrationError,
   type PeerRegistrationPhase,
+  type RegistrationAttempt,
 } from "./identity";
 import {
   checkCurrencies,
@@ -231,7 +233,7 @@ export function useSellFlow(options: UseSellFlowOptions): SellFlow {
   const extensionSupported = useMemo(() => (options.extension ?? DEFAULT_EXTENSION).canInstall, [options.extension]);
   const extensionRef = useRef(options.extension ?? DEFAULT_EXTENSION);
   extensionRef.current = options.extension ?? DEFAULT_EXTENSION;
-  const [registrations, setRegistrations] = useState<Record<string, LegRegistration>>({});
+  const [registrations, setRegistrations] = useState<Record<string, RegistrationAttempt>>({});
   const registrationAborts = useRef(new Map<string, AbortController>());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const onListedRef = useRef(options.onListed);
@@ -526,7 +528,8 @@ export function useSellFlow(options: UseSellFlowOptions): SellFlow {
       registrationAborts.current.get(id)?.abort();
       const controller = new AbortController();
       registrationAborts.current.set(id, controller);
-      const update = (registration: LegRegistration) => setRegistrations((prev) => ({ ...prev, [id]: registration }));
+      const update = (registration: LegRegistration) =>
+        setRegistrations((prev) => ({ ...prev, [id]: { ...registration, platform: leg.platform, offchainId: format.offchainId } }));
       try {
         await registerPayeeWithPeerExtension({
           platform: leg.platform,
@@ -612,15 +615,16 @@ export function useSellFlow(options: UseSellFlowOptions): SellFlow {
   const legs: SellLegView[] = store.legs.map((leg) => {
     const platformInfo = findPlatform(capabilities, leg.platform);
     const format = leg.platform ? normalizePayee(leg.platform, leg.payee) : null;
+    const offchainId = format?.ok ? format.offchainId : null;
     const check = store.checks[leg.id] ?? { status: "unchecked" };
     const flagged = check.status === "done" && (check.result.kind === "needsIdentityAttestation" || check.result.kind === "notFound");
     return {
       ...leg,
       platformInfo,
-      offchainId: format?.ok ? format.offchainId : null,
+      offchainId,
       check,
       issues: evaluation.issues.filter((issue) => issue.legId === leg.id),
-      registration: registrations[leg.id] ?? null,
+      registration: attemptToShow(registrations[leg.id], leg.platform, offchainId),
       canRegister: Boolean(sender && format?.ok && flagged && platformInfo?.registration),
       enrollmentRequired: Boolean(platformInfo?.payeeEnrollment),
       enrollmentConfirmed: Boolean(platformInfo?.payeeEnrollment) && enrollmentConfirmed(leg, platformInfo),

@@ -55,16 +55,6 @@ export interface ExtensionSimOptions {
   now: () => number;
 }
 
-export interface ExtensionSimHandle {
-  options: ExtensionSimOptions;
-  /** Every page -> content message seen, for assertions. */
-  received: Array<{ type: string; [key: string]: unknown }>;
-  /** Every metadata message posted to the page. */
-  posted: unknown[];
-  /** Changes how later requests behave (e.g. ready -> outdated) without reinstalling the page API. */
-  setMode(mode: ExtensionMode): void;
-}
-
 const PageToContentAction = {
   CHECK_CONNECTION_STATUS: "check_connection_status",
   FETCH_EXTENSION_VERSION: "fetch_extension_version",
@@ -129,23 +119,12 @@ function trustedAttestationOrigin(value: unknown): string | null {
   return url.origin;
 }
 
-export function installPeerExtensionSim(options: ExtensionSimOptions): ExtensionSimHandle {
-  const handle: ExtensionSimHandle = {
-    options,
-    received: [],
-    posted: [],
-    setMode(mode) {
-      options.mode = mode;
-    },
-  };
-  if (options.mode === "missing") return handle;
+export function installPeerExtensionSim(options: ExtensionSimOptions): void {
+  if (options.mode === "missing") return;
 
   let connection: "connected" | "disconnected" | "pending" = options.mode === "needs_connection" || options.mode === "decline" ? "disconnected" : "connected";
 
-  const postToPage = (message: Record<string, unknown>) => {
-    if (message.type === ContentToPageAction.METADATA_MESSAGES_RESPONSE) handle.posted.push(message);
-    window.postMessage(message, "*");
-  };
+  const postToPage = (message: Record<string, unknown>) => window.postMessage(message, "*");
 
   const postMetadataError = (platform: string, errorMessage: string) =>
     postToPage({
@@ -246,7 +225,6 @@ export function installPeerExtensionSim(options: ExtensionSimOptions): Extension
     const data = event.data as { type?: string } & Record<string, unknown>;
     if (!data || typeof data.type !== "string") return;
     if (!(Object.values(PageToContentAction) as string[]).includes(data.type)) return;
-    handle.received.push({ ...data, type: data.type });
     void (async () => {
       switch (data.type) {
         case PageToContentAction.REQUEST_PEER_CONNECTION: {
@@ -350,5 +328,4 @@ export function installPeerExtensionSim(options: ExtensionSimOptions): Extension
   Object.defineProperty(window, "peer", { value: peer, writable: false, configurable: false });
   window.dispatchEvent(new Event("peer#initialized"));
   document.documentElement.setAttribute("data-peer-injected", "true");
-  return handle;
 }

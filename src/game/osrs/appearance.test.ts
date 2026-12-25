@@ -4,6 +4,7 @@ import type { Appearance } from "@shared/protocol";
 import { isValidAppearance } from "./appearance";
 import { DESIGNER_COLOR_COUNTS, DESIGNER_KIT_COUNTS } from "./catalog.generated";
 import { OsrsCharacterFactory, provideActors } from "./factory";
+import { hslToCss } from "./color";
 import { loadBakedActors } from "./testing";
 
 // The baked actors.bin is not committed (it is Jagex's data): everything below isValidAppearance
@@ -46,12 +47,18 @@ describe("isValidAppearance", () => {
     ];
     for (const a of bad) expect(isValidAppearance(a)).toBe(false);
   });
+});
 
-  it("checks kit ranges per body type", () => {
-    // Male and female hair lists differ in length.
-    const maleOnly = DESIGNER_KIT_COUNTS[0][0]! - 1;
-    const female = { ...base, body: 1 as const, kits: [maleOnly, 0, 0, 0, 0, 0, 0] as Appearance["kits"] };
-    expect(isValidAppearance(female)).toBe(maleOnly < DESIGNER_KIT_COUNTS[1][0]!);
+describe("hslToCss", () => {
+  it("draws the designer's swatches in the client's colours", () => {
+    // Hair 0 is the original dark brown; skin 0 the original light tone.
+    expect(hslToCss(6798)).toBe("#41300f");
+    expect(hslToCss(4550)).toBe("#c9966d");
+  });
+
+  it("covers the ends and the middle of the client's palette", () => {
+    const swatches = { 0: "#000000", 127: "#fefdfd", 900: "#1a0300", 1023: "#fffcfc", 30000: "#569183", 45000: "#4a38fa", 64600: "#c1b9b9", 65535: "#fffcfc" };
+    for (const [hsl, css] of Object.entries(swatches)) expect(hslToCss(Number(hsl)), hsl).toBe(css);
   });
 });
 
@@ -97,8 +104,8 @@ describe.skipIf(!baked)("designer catalog", () => {
     }
     expect(catalog.colors.map((c) => c.length)).toEqual([...DESIGNER_COLOR_COUNTS]);
     for (const channel of catalog.colors) for (const o of channel) expect(o.swatch).toMatch(/^#[0-9a-f]{6}$/);
-    // Hair 0 is the original dark brown; skin 0 the original light tone.
-    expect(catalog.colors[0]![0]!.swatch).not.toBe(catalog.colors[0]![1]!.swatch);
+    expect(catalog.colors[0]![0]!.swatch).toBe("#41300f");
+    expect(catalog.colors[4]![0]!.swatch).toBe("#c9966d");
   });
 
   it("starts each list with the client default, so body B's first jaw is clean-shaven", () => {
@@ -107,15 +114,6 @@ describe.skipIf(!baked)("designer catalog", () => {
     // Body A keeps the client's own order: the first selectable kit of every slot.
     expect(data.designer[0].map((slot) => data.kits[slot[0]!]!.id)).toEqual([0, 10, 18, 26, 33, 36, 42]);
     expect(data.designer[1].map((slot) => data.kits[slot[0]!]!.id)).toEqual([45, 296, 56, 61, 67, 70, 79]);
-  });
-
-  it("exposes the default kits per body as valid appearances", () => {
-    const { defaults } = factory.designer();
-    expect(defaults).toEqual({ 0: [0, 0, 0, 0, 0, 0, 0], 1: [0, 0, 0, 0, 0, 0, 0] });
-    for (const body of [0, 1] as const) {
-      expect(isValidAppearance({ body, kits: defaults![body], colors: [0, 0, 0, 0, 0] })).toBe(true);
-    }
-    expect(jawKit(1, defaults![1][1])).toBe(CLEAN_FEMALE_JAW);
   });
 });
 

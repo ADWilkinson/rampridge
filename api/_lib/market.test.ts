@@ -124,23 +124,29 @@ describe("buildMarket", () => {
 });
 
 describe("GET /api/market", () => {
+  let calls = 0;
+  let down = false;
+  const fetchTable: TableFetcher = async (currency) => {
+    calls++;
+    if (down) throw new Error("Curator throttled");
+    return {
+      chainId: 8453,
+      token: "USDC",
+      currency,
+      paymentPlatform: null,
+      mode: "eligible",
+      takerAddress: null,
+      sortBy: "price",
+      sortDirection: "asc",
+      sellerAutomatedRelease: "include",
+      generatedAt: "",
+      pagination: { limit: 100, offset: 0, total: currency === "USD" ? 1 : 0, hasMore: false },
+      rows: currency === "USD" ? [row({ id: 1, currency: "USD", rate: String(E18) })] : [],
+    };
+  };
+
   it("serves an edge-cacheable book", async () => {
-    const deps = testDeps({
-      fetchTable: async (currency) => ({
-        chainId: 8453,
-        token: "USDC",
-        currency,
-        paymentPlatform: null,
-        mode: "eligible",
-        takerAddress: null,
-        sortBy: "price",
-        sortDirection: "asc",
-        sellerAutomatedRelease: "include",
-        generatedAt: "",
-        pagination: { limit: 100, offset: 0, total: currency === "USD" ? 1 : 0, hasMore: false },
-        rows: currency === "USD" ? [row({ id: 1, currency: "USD", rate: String(E18) })] : [],
-      }),
-    });
+    const deps = testDeps({ fetchTable });
     const response = await createMarketHandler(deps)(new Request("https://www.rampridge.xyz/api/market"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(MARKET_CACHE_CONTROL);
@@ -159,42 +165,13 @@ describe("GET /api/market", () => {
 
   describe("server-side cache", () => {
     const MARKET_URL = "https://www.rampridge.xyz/api/market";
-    let calls = 0;
-    let down = false;
-    const fetchTable: TableFetcher = async (currency) => {
-      calls++;
-      if (down) throw new Error("Curator throttled");
-      return {
-        chainId: 8453,
-        token: "USDC",
-        currency,
-        paymentPlatform: null,
-        mode: "eligible",
-        takerAddress: null,
-        sortBy: "price",
-        sortDirection: "asc",
-        sellerAutomatedRelease: "include",
-        generatedAt: "",
-        pagination: { limit: 100, offset: 0, total: currency === "USD" ? 1 : 0, hasMore: false },
-        rows: currency === "USD" ? [row({ id: 1, currency: "USD", rate: String(E18) })] : [],
-      };
-    };
-    const currencyCount = async () => {
-      const before = calls;
-      await createMarketHandler(testDeps({ fetchTable }))(new Request(MARKET_URL));
-      return calls - before;
-    };
-
     it("builds once, then serves the stored copy to every instance until it is stale", async () => {
       calls = 0;
       down = false;
-      const perBuild = await currencyCount();
-      expect(perBuild).toBe(MARKET_CURRENCIES.length);
-
+      const perBuild = MARKET_CURRENCIES.length;
       const deps = testDeps({ fetchTable });
       const first = createMarketHandler(deps);
       const second = createMarketHandler(deps);
-      calls = 0;
       expect((await first(new Request(MARKET_URL))).status).toBe(200);
       expect(calls).toBe(perBuild);
       expect(deps.memory.read(MARKET_CACHE_PATH)).toMatchObject({ at: deps.clock.now, partial: false });

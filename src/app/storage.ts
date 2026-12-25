@@ -21,11 +21,3 @@ export function writeStored(key: string, value: unknown): void {
     // Storage unavailable: keep the value for this tab only.
   }
 }
-
-export function removeStored(key: string): void {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // Nothing to remove.
-  }
-}

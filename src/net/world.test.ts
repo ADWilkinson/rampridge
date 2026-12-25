@@ -1,4 +1,4 @@
-import type { ChatRecord } from "@shared/protocol";
+import { CHAT_MAX_AGE_MS, type ChatRecord } from "@shared/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useWorldStore } from "./store";
 import { CHAT_HISTORY } from "./transport";
@@ -38,7 +38,6 @@ function history(from: number, to: number, pidOf: (i: number) => string = () => 
 beforeEach(() => {
   useWorldStore.getState().resetWorld();
   const transport: WorldTransport = {
-    kind: "sse",
     start: (s) => {
       sink = s;
     },
@@ -150,8 +149,23 @@ describe("chat removals", () => {
     for (const i of [1, 9, 11, 59]) expect(left).toContain(key(i));
   });
 
+  it("keeps lines the age prune takes from a quiet world, but not a moderated line behind them", async () => {
+    history(0, 4, (i) => (i === 3 ? "spammer" : "talker"));
+    // The server's clock when lines 0 and 1 have just passed the age limit.
+    sink.offset(line(1).t + CHAT_MAX_AGE_MS + 1 - Date.now());
+    removed(0);
+    removed(1);
+    await settle();
+    expect(ids()).toEqual([key(0), key(1), key(2), key(3), key(4)]);
+    expect(events.some((e) => e.type === "chatPurged")).toBe(false);
+    removed(3, "spammer");
+    await settle();
+    expect(ids()).toEqual([key(0), key(1), key(2), key(4)]);
+  });
+
   it("treats a removal from a window that is not full as moderation", async () => {
     history(0, 4, (i) => (i < 2 ? "spammer" : "talker"));
+    sink.offset(line(4).t - Date.now());
     removed(0, "spammer");
     removed(1, "spammer");
     await settle();
@@ -170,7 +184,7 @@ describe("chat removals", () => {
   });
 
   it("keeps world events when their window slides", async () => {
-    const event = { kind: "sold", pid: "p", n: "Lynx", usdc: "10", fiat: null, currency: null, platform: "wise", tx: "0x1", t: 5 };
+    const event = { kind: "bought", pid: "p", n: "Lynx", usdc: "10", fiat: null, currency: null, platform: "wise", tx: "0x1", t: 5 };
     sink.child("events", "added", "e1", event, true);
     sink.child("events", "removed", "e1", event, true);
     await settle();

@@ -9,7 +9,6 @@
 
 export const PALETTE_BRIGHTNESS = 0.8;
 
-let rgbTable: Int32Array | null = null;
 let linearTable: Float32Array | null = null;
 let linearReady: Uint8Array | null = null;
 
@@ -20,35 +19,6 @@ function brighten(rgb: number, brightness: number): number {
   return (((r * 256) | 0) << 16) | (((g * 256) | 0) << 8) | ((b * 256) | 0);
 }
 
-function buildPalette(brightness: number): Int32Array {
-  const palette = new Int32Array(0x10000);
-  let index = 0;
-  for (let hs = 0; hs < 512; hs++) {
-    const hue = (hs >> 3) / 64 + 0.0078125;
-    const saturation = (hs & 7) / 8 + 0.0625;
-    for (let l = 0; l < 128; l++) {
-      const lightness = l / 128;
-      let r = lightness;
-      let g = lightness;
-      let b = lightness;
-      if (saturation !== 0) {
-        const q = lightness < 0.5 ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation;
-        const p = 2 * lightness - q;
-        let tr = hue + 1 / 3;
-        if (tr > 1) tr--;
-        let tb = hue - 1 / 3;
-        if (tb < 0) tb++;
-        r = channel(p, q, tr);
-        g = channel(p, q, hue);
-        b = channel(p, q, tb);
-      }
-      const rgb = (((r * 256) | 0) << 16) + (((g * 256) | 0) << 8) + ((b * 256) | 0);
-      palette[index++] = brighten(rgb, brightness);
-    }
-  }
-  return palette;
-}
-
 function channel(p: number, q: number, t: number): number {
   if (6 * t < 1) return p + (q - p) * 6 * t;
   if (2 * t < 1) return q;
@@ -56,10 +26,17 @@ function channel(p: number, q: number, t: number): number {
   return p;
 }
 
-/** Packed 0xRRGGBB (sRGB) for an HSL16 colour. */
+/** Packed 0xRRGGBB (sRGB) for an HSL16 colour. Worked out one at a time: the game draws a small part of the 65,536. */
 export function hslToRgb(hsl: number): number {
-  rgbTable ??= buildPalette(PALETTE_BRIGHTNESS);
-  return rgbTable[hsl & 0xffff]!;
+  const hue = ((hsl >> 10) & 63) / 64 + 0.0078125;
+  const saturation = ((hsl >> 7) & 7) / 8 + 0.0625;
+  const lightness = (hsl & 127) / 128;
+  const q = lightness < 0.5 ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation;
+  const p = 2 * lightness - q;
+  const r = channel(p, q, hue + 1 / 3 > 1 ? hue + 1 / 3 - 1 : hue + 1 / 3);
+  const g = channel(p, q, hue);
+  const b = channel(p, q, hue < 1 / 3 ? hue - 1 / 3 + 1 : hue - 1 / 3);
+  return brighten((((r * 256) | 0) << 16) + (((g * 256) | 0) << 8) + ((b * 256) | 0), PALETTE_BRIGHTNESS);
 }
 
 /** CSS hex for an HSL16 colour, e.g. for designer swatches. */

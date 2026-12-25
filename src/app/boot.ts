@@ -1,7 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import type { Engine } from "@/game";
 import type { OsrsCharacterFactory, renderCharacterPreview } from "@/game/osrs";
-import { SPRITES, ensureSprites, spriteState, type SpriteName } from "@/ui/kit/sprites";
+import { ensureSprites } from "@/ui/kit/sprites";
 import { installMobileGuards } from "./mobile";
 
 /**
@@ -57,24 +57,19 @@ function loadFonts(): Promise<void> {
   return withTimeout(Promise.all(FONT_FACES.map((face) => document.fonts.load(face))), FONT_TIMEOUT_MS);
 }
 
-/** Loads every registered sprite, reporting the share settled (loaded or missing). */
-function loadSprites(onProgress: (fraction: number) => void): Promise<void> {
-  const names = Object.keys(SPRITES) as SpriteName[];
-  const settled = () => names.reduce((n, name) => n + (spriteState(name).status === "pending" ? 0 : 1), 0) / Math.max(1, names.length);
-  const timer = setInterval(() => onProgress(settled()), 120);
-  return ensureSprites().finally(() => {
-    clearInterval(timer);
-    onProgress(1);
-  });
-}
-
 let running: Promise<GameRuntime> | null = null;
 let failedEngine: Engine | null = null;
 
-async function boot(): Promise<GameRuntime> {
+/** One try at loading. Once it has failed, what it still had loading no longer reports: its error stays up, and a retry has the bar to itself. */
+interface Attempt {
+  failed: boolean;
+}
+
+async function boot(attempt: Attempt): Promise<GameRuntime> {
   const parts = { code: 0, engine: 0, sprites: 0, fonts: 0 };
   let engineLabel = "Loading world";
   const publish = () => {
+    if (attempt.failed) return;
     const fraction = parts.code * 0.06 + parts.engine * 0.74 + parts.sprites * 0.14 + parts.fonts * 0.06;
     const label =
       parts.code < 1 ? "Loading game" : parts.engine < 1 ? engineLabel : parts.sprites < 1 ? "Loading interfaces" : "Loading fonts";
@@ -86,8 +81,8 @@ async function boot(): Promise<GameRuntime> {
     parts.fonts = 1;
     publish();
   });
-  const sprites = loadSprites((f) => {
-    parts.sprites = f;
+  const sprites = ensureSprites().then(() => {
+    parts.sprites = 1;
     publish();
   });
 
@@ -138,7 +133,8 @@ async function boot(): Promise<GameRuntime> {
 export function startBoot(): Promise<GameRuntime> {
   installMobileGuards();
   if (!running) {
-    running = boot().then(
+    const attempt: Attempt = { failed: false };
+    running = boot(attempt).then(
       (runtime) => {
         bootStore.setState({ fraction: 1, label: "Ready", error: null, runtime });
         return runtime;
@@ -146,6 +142,7 @@ export function startBoot(): Promise<GameRuntime> {
       (err: unknown) => {
         console.error("[boot] failed to load the game", err);
         running = null;
+        attempt.failed = true;
         bootStore.setState({
           error: "The bank could not be loaded. Check your connection and try again.",
         });

@@ -3,9 +3,7 @@
  * Dev only: open http://localhost:<port>/dev/ui.html. `?only=<section>`
  * renders one section full-window (used for screenshots); the frame section
  * also takes `tab`, `dialogue`, `window`, `menu`, `prompt`, `closed`,
- * `yaw` (radians), `blocking` and `compass=canvas` (the engine's compass
- * canvas slot, drawn here the way Engine.attachCompass draws it); the design
- * screen takes `body`.
+ * `yaw` (radians) and `blocking`; the design screen takes `body`.
  */
 import "@/styles/index.css";
 import "./gallery.css";
@@ -35,12 +33,10 @@ import {
   StoneButton,
   Tabs,
   TextButton,
-  Toggle,
   TooltipBox,
   VolumeSlider,
   Window,
   coinsSpriteFor,
-  SPRITE_BASE,
   ensureSprites,
   formatDecimal,
   useChatPrompt,
@@ -54,7 +50,6 @@ import {
   GameFrame,
   InventoryPanel,
   LogoutPanel,
-  COMPASS_CANVAS_SIZE,
   MINIMAP_SIZE,
   SettingsPanel,
   appendLines,
@@ -152,9 +147,7 @@ const SWATCHES = ["#5a3a1a", "#2a2a2a", "#d8b04a", "#8a2a1a", "#c0c0b0", "#3a5a8
 function demoCatalog(): DesignerCatalog {
   const kits = ([0, 1] as const).map((body) => DEMO_KIT_COUNTS[body].map((n) => Array.from({ length: n }, (_, i): DesignerOption => ({ index: i })))) as unknown as Record<0 | 1, DesignerOption[][]>;
   const colors = DEMO_COLOR_COUNTS.map((n, c) => Array.from({ length: n }, (_, i): DesignerOption => ({ index: i, swatch: SWATCHES[(i + c * 3) % SWATCHES.length] })));
-  // Like CharacterFactory.designer(): option 0 is the client default of every slot.
-  const defaults = { 0: [0, 0, 0, 0, 0, 0, 0], 1: [0, 0, 0, 0, 0, 0, 0] } as Record<0 | 1, Appearance["kits"]>;
-  return { kits, colors, defaults };
+  return { kits, colors };
 }
 
 const DEMO_APPEARANCE: Appearance = { body: params.get("body") === "1" ? 1 : 0, kits: [0, 0, 0, 0, 0, 0, 0], colors: [0, 3, 5, 0, 0] };
@@ -232,34 +225,6 @@ function useDemoMinimap(canvas: RefObject<HTMLCanvasElement | null>, yaw: number
       ctx.fillRect(el.width / 2 - 1.5 * s, el.height / 2 - 1.5 * s, 3 * s, 3 * s);
     };
   }, [canvas, yaw]);
-}
-
-/** Draws the compass the way Engine.attachCompass does: the whole sprite fitted to the canvas, turned by the yaw. */
-function useDemoCompass(canvas: RefObject<HTMLCanvasElement | null>, yaw: number, enabled: boolean) {
-  useEffect(() => {
-    const el = canvas.current;
-    if (!enabled || !el) return;
-    const img = new Image();
-    img.src = `${SPRITE_BASE}compass.png`;
-    img.onload = () => {
-      const ctx = el.getContext("2d");
-      if (!ctx) return;
-      const w = el.width;
-      const h = el.height;
-      const scale = Math.min(w / COMPASS_CANVAS_SIZE, h / COMPASS_CANVAS_SIZE);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.translate(w / 2, h / 2);
-      ctx.rotate(yaw);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, (-img.width / 2) * scale, (-img.height / 2) * scale, img.width * scale, img.height * scale);
-      ctx.restore();
-    };
-  }, [canvas, yaw, enabled]);
 }
 
 function BankWindowDemo({ onClose, children }: { onClose?: () => void; children?: ReactNode }) {
@@ -407,7 +372,6 @@ function WindowsSection() {
 
 function ControlsSection() {
   const [check, setCheck] = useState(true);
-  const [toggle, setToggle] = useState(true);
   const [vol, setVol] = useState(3);
   const [tab, setTab] = useState("buy");
   return (
@@ -445,13 +409,11 @@ function ControlsSection() {
           <ArrowButton direction="right" label="Next" disabled />
         </div>
       </Demo>
-      <Demo label="Checkbox, settings toggle, volume bar">
+      <Demo label="Checkbox, volume bar">
         <div className="g-row">
           <Checkbox checked={check} onChange={setCheck} label="Accept trades" />
           <Checkbox checked={false} onChange={() => undefined} label="Disabled" disabled />
-          <Toggle label="Chat effects" icon="optionIconChatEffects" fallbackText="Abc" pressed={toggle} onChange={setToggle} />
-          <Toggle label="Reduced motion" icon="optionIconWalk" fallbackText="RM" pressed={false} onChange={() => undefined} />
-          <VolumeSlider label="Music" icon="optionIconMusic" mutedIcon="optionIconMusicOff" value={vol} onChange={setVol} />
+          <VolumeSlider label="Sound effects" icon="optionIconSound" mutedIcon="optionIconSoundOff" value={vol} onChange={setVol} />
         </div>
       </Demo>
       <Demo label="Tabs">
@@ -510,17 +472,6 @@ function ScrollSection() {
                 <li key={r} className="rs-c-orange rs-shadow">
                   {r}
                 </li>
-              ))}
-            </ul>
-          </ScrollArea>
-        </div>
-      </Demo>
-      <Demo label="Parchment list">
-        <div className="g-boxed g-boxed--parchment">
-          <ScrollArea style={{ height: 160, width: 300 }} variant="parchment" label="Rules">
-            <ul className="g-list rs-p12">
-              {rows.map((r) => (
-                <li key={r}>{r}</li>
               ))}
             </ul>
           </ScrollArea>
@@ -627,7 +578,7 @@ function MiscSection() {
           <PleaseWait />
         </p>
       </Demo>
-      <Demo label="Countdowns: normal, under 5 minutes, expired, words">
+      <Demo label="Countdowns: normal, under 5 minutes, expired, hours">
         <div className="g-stack rs-p12 rs-c-orange rs-shadow">
           <span>
             Expires in <CountdownText until={NOW + 14 * 60_000 + 59_000} />
@@ -639,7 +590,7 @@ function MiscSection() {
             Order: <CountdownText until={NOW - 1000} />
           </span>
           <span>
-            About <CountdownText until={NOW + 3 * 3_600_000} format="words" /> left
+            Expires in <CountdownText until={NOW + 3 * 3_600_000} />
           </span>
         </div>
       </Demo>
@@ -651,12 +602,6 @@ function MiscSection() {
           <p className="rs-p12">Send exactly £101.50 to @revtag on Revolut.</p>
           <p className="rs-p12 g-red">Only pay the exact amount shown, to this handle, from your own account.</p>
         </ParchmentScroll>
-      </Demo>
-      <Demo label="Missing sprite falls back">
-        <div className="g-row">
-          <Sprite id={99999} fallback={<span className="rs-p11 rs-c-grey rs-shadow">(missing sprite)</span>} />
-          <Sprite name="optionBox" />
-        </div>
       </Demo>
     </Section>
   );
@@ -717,10 +662,7 @@ function FrameDemo({ contained }: { contained: boolean }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(params.get("menu") ? { x: 620, y: 330 } : null);
   const [yaw] = useState(() => Number(params.get("yaw") ?? 0.35));
   const canvas = useRef<HTMLCanvasElement>(null);
-  const compassCanvas = useRef<HTMLCanvasElement>(null);
-  const compassOnCanvas = params.get("compass") === "canvas";
   useDemoMinimap(canvas, yaw);
-  useDemoCompass(compassCanvas, yaw, compassOnCanvas);
 
   const panels = useMemo(
     () => ({
@@ -756,7 +698,6 @@ function FrameDemo({ contained }: { contained: boolean }) {
       hover={{ first: { verb: "Bank", targetName: "Banker", kind: "npc" }, more: 3 }}
       minimap={{
         canvasRef: canvas,
-        compassCanvasRef: compassOnCanvas ? compassCanvas : undefined,
         compassAngle: yaw,
         onCompassClick: () => undefined,
         runEnergy: 87,

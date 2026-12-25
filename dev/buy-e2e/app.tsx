@@ -8,8 +8,8 @@
  *   window.peer installed by main.ts,
  * - quotes, guide prices and payee lookups: the live Curator API,
  * - chain: VITE_BASE_RPC_URL is the anvil fork for every SDK client.
- * The game shell's world-side effects (chat, sounds, fireworks, announce) are
- * recorded on window.__e2e for the driver.
+ * The game shell's chat lines and announcements are recorded on window.__e2e
+ * for the driver.
  */
 import "@/lib/polyfills";
 import "@/styles/index.css";
@@ -26,7 +26,6 @@ import { Window, ensureSprites, useIsMobile } from "@/ui/kit";
 import { GameContext, type GameContextValue, type OpenInterface } from "@/ui/interfaces/context";
 import { BuyUiDepsProvider } from "@/ui/interfaces/buy/deps";
 import { interfaces } from "@/ui/interfaces/buy";
-import type { ExtensionSimHandle } from "./extensionSim";
 import { createForkSender, type ForkSenderLog } from "./forkSender";
 import type { GuardLog } from "./guard";
 
@@ -37,23 +36,17 @@ export interface HarnessOptions {
   forkRpcUrl: string;
   guard: GuardLog;
   clock: { offset: number; now: () => number };
-  ext: ExtensionSimHandle;
   open: string;
 }
 
 export interface E2eWindow {
   ready: boolean;
-  buyer: Address;
-  store: ReturnType<typeof createBuyStore>;
   state(): BuyFlowStore;
   clock: HarnessOptions["clock"];
-  ext: ExtensionSimHandle;
   guard: GuardLog;
   sender: ForkSenderLog;
   chat: string[];
-  sounds: string[];
   announced: Array<{ kind: string; tx: string }>;
-  celebrated: number;
   current: OpenInterface | null;
   open(target: OpenInterface | null): void;
   errors: string[];
@@ -86,17 +79,12 @@ export function mountHarness(options: HarnessOptions): void {
 
   const e2e: E2eWindow = {
     ready: false,
-    buyer: options.buyer,
-    store,
     state: () => store.getState(),
     clock: options.clock,
-    ext: options.ext,
     guard: options.guard,
     sender: senderLog,
     chat: [],
-    sounds: [],
     announced: [],
-    celebrated: 0,
     current: interfaceFor(options.open),
     open: () => undefined,
     errors: [],
@@ -127,13 +115,8 @@ export function mountHarness(options: HarnessOptions): void {
           e2e.chat.push(text);
           say(gameMessage(text));
         },
-        playSound: (name) => {
-          e2e.sounds.push(name);
-        },
-        celebrate: () => {
-          e2e.celebrated += 1;
-          setFireworks((n) => n + 1);
-        },
+        playSound: () => undefined,
+        celebrate: () => setFireworks((n) => n + 1),
         announce: async (kind, tx) => {
           e2e.announced.push({ kind, tx });
           say(chatLine("news", `Fork Buyer bought USDC at the Bank of RampRidge. (${tx.slice(0, 10)}...)`));

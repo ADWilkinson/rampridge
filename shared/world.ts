@@ -12,22 +12,11 @@ import type { Appearance, PlayerRecord, Tile } from "./protocol.js";
 // ---------------------------------------------------------------------------
 // Collision
 
-/** The bank sits on the ground floor; every tile the game uses is plane 0. */
-export const WORLD_PLANE = 0;
-
-/**
- * Per-tile flags, a subset of the original client's clipping flags. A wall
- * flag blocks movement across that edge of the tile; the opposite tile does
- * not need the mirrored flag (either side blocks).
- */
+/** Set on a tile nobody can stand on, in a grid without the bake's rules (FALLBACK_COLLISION_GRID). */
 export const TILE_BLOCKED = 0x1;
-export const WALL_NORTH = 0x2;
-export const WALL_EAST = 0x4;
-export const WALL_SOUTH = 0x8;
-export const WALL_WEST = 0x10;
 
+/** Collision for plane 0, where the whole bank is. */
 export interface CollisionGrid {
-  plane: number;
   /** South-west corner of the grid (inclusive). */
   baseX: number;
   baseY: number;
@@ -37,8 +26,7 @@ export interface CollisionGrid {
   flags: ArrayLike<number>;
   /**
    * When set, `flags` hold the original client's clipping bits and steps are
-   * checked with these masks (the bake's exact rules) instead of the compact
-   * TILE_BLOCKED / WALL_* bits above.
+   * checked with these masks (the bake's exact rules) instead of TILE_BLOCKED.
    */
   osrs?: OsrsCollisionRules;
 }
@@ -76,75 +64,19 @@ export interface OsrsCollisionGrid {
   flags: ArrayLike<number>;
 }
 
-/** The shape the asset bake writes; `flags` is a plain array or base64 of a Uint8Array. */
-export interface SerializedCollisionGrid {
-  plane: number;
-  baseX: number;
-  baseY: number;
-  width: number;
-  height: number;
-  flags: number[] | string;
-}
-
 /**
- * Conservative fallback until the baked grid is installed: the bounding box of
+ * Conservative fallback for a bake that can't be read: the bounding box of
  * Varrock West Bank's interior and its doorway, all open.
  */
-export const FALLBACK_BOUNDS = { minX: 3178, maxX: 3194, minY: 3430, maxY: 3448, plane: WORLD_PLANE } as const;
+export const FALLBACK_BOUNDS = { minX: 3178, maxX: 3194, minY: 3430, maxY: 3448 } as const;
 
 function openGrid(bounds: typeof FALLBACK_BOUNDS): CollisionGrid {
   const width = bounds.maxX - bounds.minX + 1;
   const height = bounds.maxY - bounds.minY + 1;
-  return {
-    plane: bounds.plane,
-    baseX: bounds.minX,
-    baseY: bounds.minY,
-    width,
-    height,
-    flags: new Uint8Array(width * height),
-  };
+  return { baseX: bounds.minX, baseY: bounds.minY, width, height, flags: new Uint8Array(width * height) };
 }
 
 export const FALLBACK_COLLISION_GRID: CollisionGrid = openGrid(FALLBACK_BOUNDS);
-
-let activeGrid: CollisionGrid = FALLBACK_COLLISION_GRID;
-
-/** The grid every path check uses unless one is passed explicitly. */
-export function getCollisionGrid(): CollisionGrid {
-  return activeGrid;
-}
-
-export function setCollisionGrid(grid: CollisionGrid): void {
-  activeGrid = grid;
-}
-
-function decodeBase64(text: string): Uint8Array {
-  const binary = atob(text);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-  return out;
-}
-
-/** Validates and decodes the baked grid. Throws on a malformed payload. */
-export function decodeCollisionGrid(data: SerializedCollisionGrid): CollisionGrid {
-  const { plane, baseX, baseY, width, height } = data;
-  for (const [key, value] of Object.entries({ plane, baseX, baseY, width, height })) {
-    if (!Number.isInteger(value)) throw new Error(`Collision grid ${key} must be an integer`);
-  }
-  if (width <= 0 || height <= 0) throw new Error("Collision grid must not be empty");
-  const flags = typeof data.flags === "string" ? decodeBase64(data.flags) : Uint8Array.from(data.flags);
-  if (flags.length !== width * height) {
-    throw new Error(`Collision grid has ${flags.length} tiles, expected ${width * height}`);
-  }
-  return { plane, baseX, baseY, width, height, flags };
-}
-
-/** Decodes the baked grid and makes it the active grid for every later check. */
-export function loadCollisionGrid(data: SerializedCollisionGrid): CollisionGrid {
-  const grid = decodeCollisionGrid(data);
-  setCollisionGrid(grid);
-  return grid;
-}
 
 const STEP_DIRECTIONS: readonly StepDirection[] = [
   "north",
@@ -186,11 +118,7 @@ export function parseOsrsCollisionRules(value: unknown): OsrsCollisionRules {
 }
 
 /** Wraps the bake's client-bit grid so every check uses the bake's own step masks. */
-export function collisionGridFromOsrs(
-  data: OsrsCollisionGrid,
-  rules: OsrsCollisionRules,
-  plane: number = WORLD_PLANE,
-): CollisionGrid {
+export function collisionGridFromOsrs(data: OsrsCollisionGrid, rules: OsrsCollisionRules): CollisionGrid {
   const baseX = requireInt(data.originX, "collision originX");
   const baseY = requireInt(data.originY, "collision originY");
   const width = requireInt(data.width, "collision width");
@@ -205,13 +133,13 @@ export function collisionGridFromOsrs(
     if (!Number.isInteger(flag)) throw new Error("Collision flags must be integers");
     flags[i] = flag as number;
   }
-  return { plane, baseX, baseY, width, height, flags, osrs: rules };
+  return { baseX, baseY, width, height, flags, osrs: rules };
 }
 
 /** Collision plus where new players appear. */
 export interface WorldRules {
   grid: CollisionGrid;
-  /** Spawn tiles; empty means "the arrival area, else near SPAWN_TILE". */
+  /** Spawn tiles; empty means "the arrival area". */
   spawn: readonly Tile[];
 }
 
@@ -297,20 +225,6 @@ function osrsStep(grid: CollisionGrid, rules: OsrsCollisionRules, from: Tile, dx
   return passes(grid, from.x + dx, from.y, mask.x ?? rules.blocked) && passes(grid, from.x, from.y + dy, mask.y ?? rules.blocked);
 }
 
-/** True when a wall separates two orthogonally adjacent tiles. */
-function edgeBlocked(grid: CollisionGrid, from: Tile, to: Tile): boolean {
-  const a = flagsAt(grid, from.x, from.y) ?? 0;
-  const b = flagsAt(grid, to.x, to.y) ?? 0;
-  if (to.y === from.y + 1) return (a & WALL_NORTH) !== 0 || (b & WALL_SOUTH) !== 0;
-  if (to.y === from.y - 1) return (a & WALL_SOUTH) !== 0 || (b & WALL_NORTH) !== 0;
-  if (to.x === from.x + 1) return (a & WALL_EAST) !== 0 || (b & WALL_WEST) !== 0;
-  return (a & WALL_WEST) !== 0 || (b & WALL_EAST) !== 0;
-}
-
-function orthogonalStep(grid: CollisionGrid, from: Tile, to: Tile): boolean {
-  return isWalkable(grid, to) && !edgeBlocked(grid, from, to);
-}
-
 /**
  * Whether a single 8-neighbour step is legal. Diagonals follow the original
  * game: both orthogonal detours must be open, so players never cut a corner
@@ -321,16 +235,8 @@ export function canStep(grid: CollisionGrid, from: Tile, to: Tile): boolean {
   const dy = to.y - from.y;
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || (dx === 0 && dy === 0)) return false;
   if (grid.osrs) return osrsStep(grid, grid.osrs, from, dx, dy);
-  if (dx === 0 || dy === 0) return orthogonalStep(grid, from, to);
-  const viaX = { x: from.x + dx, y: from.y };
-  const viaY = { x: from.x, y: from.y + dy };
-  return (
-    isWalkable(grid, to) &&
-    orthogonalStep(grid, from, viaX) &&
-    orthogonalStep(grid, viaX, to) &&
-    orthogonalStep(grid, from, viaY) &&
-    orthogonalStep(grid, viaY, to)
-  );
+  if (!isWalkable(grid, to)) return false;
+  return dx === 0 || dy === 0 || (isWalkable(grid, { x: to.x, y: from.y }) && isWalkable(grid, { x: from.x, y: to.y }));
 }
 
 /** Chebyshev distance: the number of 8-neighbour steps on an open floor. */
@@ -452,12 +358,10 @@ export function arrivalTiles(grid: CollisionGrid, reserved: readonly Tile[] = []
  * arrives can still walk from where the server has them.
  */
 export const SPAWN_TILE: Tile = { x: 3183, y: 3436 };
-export const SPAWN_RADIUS = 2;
 
 /**
  * A random walkable spawn tile so arrivals do not stack: one of `spawnTiles`
- * (the world rules' list) when any are walkable, else an arrival-area tile,
- * else a tile near SPAWN_TILE.
+ * (the world rules' list) when any are walkable, else an arrival-area tile.
  */
 export function pickSpawnTile(
   grid: CollisionGrid,
@@ -466,14 +370,6 @@ export function pickSpawnTile(
 ): Tile {
   let options = spawnTiles.filter((tile) => isWalkable(grid, tile));
   if (options.length === 0) options = arrivalTiles(grid);
-  if (options.length === 0) {
-    for (let dx = -SPAWN_RADIUS; dx <= SPAWN_RADIUS; dx++) {
-      for (let dy = -SPAWN_RADIUS; dy <= SPAWN_RADIUS; dy++) {
-        const tile = { x: SPAWN_TILE.x + dx, y: SPAWN_TILE.y + dy };
-        if (isWalkable(grid, tile)) options.push(tile);
-      }
-    }
-  }
   if (options.length === 0) return SPAWN_TILE;
   return options[Math.min(options.length - 1, Math.floor(random() * options.length))]!;
 }

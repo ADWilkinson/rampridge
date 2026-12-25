@@ -1,9 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { getContracts, resolveFiatCurrencyBytes32, resolvePaymentMethodHash } from "@zkp2p/sdk";
-import { erc20Abi } from "viem";
-import type { Abi } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActResponse, SessionResponse } from "../../shared/protocol";
 import { shareIdFor, toShareRecord } from "../../shared/share";
@@ -18,7 +15,7 @@ import type { CardNode } from "./shareCard";
 import { fitSize, readFontMetrics, textWidth } from "./shareFont";
 import { createShareImageHandler, createSharePageHandler } from "./shareHandlers";
 import { isPreviewBot, renderSharePage } from "./sharePage";
-import { encodeLog, jsonRequest, testDeps } from "./testing";
+import { boughtReceipt, jsonRequest, TEST_WALLET as wallet, testDeps } from "./testing";
 import type { TestDeps } from "./testing";
 
 // The card is drawn from the RuneScape fonts and the captured link previews, which are Jagex's art and
@@ -47,9 +44,7 @@ const publicFile = (name: string) => path.join(process.cwd(), "public", name);
 const realFonts = [CARD_FILES.bold, CARD_FILES.plain].every((f) => existsSync(publicFile(f)));
 const realPreviews = [CARD_FILES.fallback, CARD_FILES.backdrop, CARD_FILES.coins, "og-square.png"].every((f) => existsSync(publicFile(f)));
 
-const wallet = "0x4068d180e4051c7abc91bc17b897738622f1cbbb";
 const tx = `0x${"ab".repeat(32)}`;
-const { abis } = getContracts(8453, "production");
 
 let deps: TestDeps;
 let session: (body: unknown) => Promise<Response>;
@@ -72,40 +67,6 @@ async function verifiedPlayer(name: string) {
   return player;
 }
 
-function boughtReceipt() {
-  const { orchestrators, usdc, verifiers } = deps.chainStub.contracts;
-  const intentHash = `0x${"11".repeat(32)}`;
-  return {
-    status: "success" as const,
-    blockTimestampMs: deps.clock.now - 10_000,
-    logs: [
-      encodeLog(
-        abis.unifiedPaymentVerifier as Abi,
-        "PaymentVerified",
-        {
-          intentHash,
-          method: resolvePaymentMethodHash("revolut", { env: "production" }),
-          currency: resolveFiatCurrencyBytes32("GBP"),
-          amount: 10_000n,
-          timestamp: 0n,
-          paymentId: `0x${"22".repeat(32)}`,
-          payeeId: `0x${"33".repeat(32)}`,
-        },
-        verifiers[0]!,
-        5,
-      ),
-      encodeLog(erc20Abi, "Transfer", { from: orchestrators[0]!, to: wallet, value: 130_470_000n }, usdc, 6),
-      encodeLog(
-        abis.orchestratorV3 as Abi,
-        "IntentFulfilled",
-        { intentHash, fundsTransferredTo: wallet, amount: 130_470_000n, isManualRelease: false },
-        orchestrators[0]!,
-        7,
-      ),
-    ],
-  };
-}
-
 const zezima: ShareRecord = {
   kind: "bought",
   name: "Zezima",
@@ -120,7 +81,7 @@ const zezima: ShareRecord = {
 describe("announce share records", () => {
   it("saves a durable record for a verified purchase and returns its id", async () => {
     const player = await verifiedPlayer("Zezima");
-    deps.chainStub.getReceipt = async (hash) => (hash === tx ? boughtReceipt() : null);
+    deps.chainStub.getReceipt = async (hash) => (hash === tx ? boughtReceipt(deps, wallet, 130_470_000n, 10_000n) : null);
     const response = await act(player.token, { type: "announce", kind: "bought", tx });
     expect(response.status).toBe(200);
     const body = (await response.json()) as ActResponse;
@@ -145,7 +106,7 @@ describe("announce share records", () => {
 
   it("keeps the first record and returns no id for a refused announcement", async () => {
     const player = await verifiedPlayer("Zezima");
-    deps.chainStub.getReceipt = async () => boughtReceipt();
+    deps.chainStub.getReceipt = async () => boughtReceipt(deps, wallet, 130_470_000n, 10_000n);
     const first = (await (await act(player.token, { type: "announce", kind: "bought", tx })).json()) as ActResponse;
     deps.clock.now += 1_000;
     const again = await act(player.token, { type: "announce", kind: "bought", tx });
@@ -156,7 +117,7 @@ describe("announce share records", () => {
 
   it("still announces when the record can't be saved", async () => {
     const player = await verifiedPlayer("Zezima");
-    deps.chainStub.getReceipt = async () => boughtReceipt();
+    deps.chainStub.getReceipt = async () => boughtReceipt(deps, wallet, 130_470_000n, 10_000n);
     const transaction = deps.memory.transaction.bind(deps.memory);
     deps.memory.transaction = (async (p: string, update: never) => {
       if (p.startsWith("shares/")) throw new Error("database down");
@@ -236,7 +197,8 @@ describe("GET /api/share", () => {
       expect(tags["og:url"]).toBe("https://www.rampridge.xyz/");
       expect(tags["og:image"]).toBe("https://www.rampridge.xyz/og.png");
       expect(tags.robots).toBeUndefined();
-      expect(html).not.toContain("<script>alert");
+      // The only script is the fixed redirect.
+      expect(html.match(/<script\b/g)).toHaveLength(1);
       expect(html).not.toContain("<img");
     }
   });
@@ -298,8 +260,9 @@ describe("GET /api/og", () => {
     const response = await image("?id=Zz9Zz9Zz9Z");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    expect(bytes).toEqual(new Uint8Array(await readFile(publicFile(CARD_FILES.fallback))));
+    // equals, not toEqual, which takes vitest half a second on a 500 KB image.
+    const served = Buffer.from(await response.arrayBuffer());
+    expect(served.equals(await readFile(publicFile(CARD_FILES.fallback)))).toBe(true);
   });
 });
 
@@ -334,14 +297,10 @@ describe("share card", () => {
   });
 
   it.skipIf(!realPreviews)("ships the link preview images at the sizes scripts/og makes them", () => {
-    const pngSize = (name: string) => {
-      const b = readFileSync(publicFile(name));
-      expect(b.subarray(1, 4).toString("ascii")).toBe("PNG");
-      return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
-    };
-    expect(pngSize(CARD_FILES.fallback)).toEqual({ w: 1200, h: 630 });
-    expect(pngSize(CARD_FILES.backdrop)).toEqual({ w: 1200, h: 630 });
-    expect(pngSize(CARD_FILES.coins)).toEqual({ w: 108, h: 96 });
-    expect(pngSize("og-square.png")).toEqual({ w: 1200, h: 1200 });
+    const size = (name: string) => pngSize(readFileSync(publicFile(name)));
+    expect(size(CARD_FILES.fallback)).toEqual({ width: 1200, height: 630 });
+    expect(size(CARD_FILES.backdrop)).toEqual({ width: 1200, height: 630 });
+    expect(size(CARD_FILES.coins)).toEqual({ width: 108, height: 96 });
+    expect(size("og-square.png")).toEqual({ width: 1200, height: 1200 });
   });
 });

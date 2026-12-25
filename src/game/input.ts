@@ -92,7 +92,6 @@ export function keyBelongsToUi(target: EventTarget | null, key: CameraKey): bool
 }
 
 export class InputController {
-  enabled = true;
   private readonly el: HTMLElement;
   private readonly h: InputHandlers;
   private dragging = false;
@@ -142,7 +141,6 @@ export class InputController {
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     this.h.gesture();
-    if (!this.enabled) return;
     const [x, y] = this.local(e);
     if (e.pointerType === "touch") {
       e.preventDefault();
@@ -179,7 +177,6 @@ export class InputController {
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
-    if (!this.enabled) return;
     const [x, y] = this.local(e);
     if (e.pointerType === "touch") {
       const t = this.touches.get(e.pointerId);
@@ -209,7 +206,7 @@ export class InputController {
     if (e.pointerType === "touch") {
       const t = this.touches.get(e.pointerId);
       this.touches.delete(e.pointerId);
-      if (t && this.touches.size === 0 && this.tapCandidate && this.enabled) {
+      if (t && this.touches.size === 0 && this.tapCandidate) {
         this.cancelLongPress();
         this.tapCandidate = false;
         if (e.type === "pointerup") this.h.click(t.x, t.y);
@@ -232,7 +229,6 @@ export class InputController {
 
   private readonly onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    if (!this.enabled) return;
     const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
     const delta = e.deltaY * unit;
     this.h.zoom(Math.max(-3, Math.min(3, delta / 100)));
@@ -240,7 +236,7 @@ export class InputController {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     const key = KEY_MAP[e.key];
-    if (!key || !this.enabled) return;
+    if (!key) return;
     // A control that handled the key, or a shortcut chord, keeps it.
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (keyBelongsToUi(e.target, key)) return;

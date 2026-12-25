@@ -191,7 +191,7 @@ describe("describeAccount", () => {
         id: "w",
         linkedAccounts: [{ type: "wallet", address: METAMASK, walletClientType: "metamask" }],
       }),
-    ).toMatchObject({ loginMethod: "wallet", displayName: "0x7777…7777" });
+    ).toMatchObject({ loginMethod: "wallet", displayName: "0x7777...7777" });
   });
 
   it("prefers the Google email when there is no email login", () => {

@@ -15,7 +15,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.ts", "shared/**/*.test.ts", "api/**/*.test.ts", "scripts/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "shared/**/*.test.ts", "api/**/*.test.ts", "scripts/**/*.test.ts", "tests/fork/setup/**/*.test.ts"],
     exclude: ["**/node_modules/**", "scripts/bake/vendor/**"],
     environment: "node",
   },

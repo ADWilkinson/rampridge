@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { SHARE_WELCOME, WELCOME, parseArrival, takeWelcome, takeWorldRequest, worldWelcome } from "./arrival";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SHARE_WELCOME, WELCOME, parseArrival, requestedWorld, takeWelcome, worldWelcome } from "./arrival";
 
 describe("share arrivals", () => {
   it("spots the marker and removes only it", () => {
@@ -33,7 +33,25 @@ describe("world requests", () => {
   });
 
   it("asks the server to choose when the visit named no world", () => {
-    expect(takeWorldRequest()).toBe("auto");
+    expect(requestedWorld()).toBe("auto");
+  });
+
+  describe("from a link", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    });
+
+    it("asks for the link's world until the player is in, then lets the server choose", async () => {
+      vi.stubGlobal("window", { location: { search: "?world=302", pathname: "/", hash: "" }, history: { state: null, replaceState: () => undefined } });
+      vi.resetModules();
+      const visit = await import("./arrival");
+      expect(visit.requestedWorld()).toBe(302);
+      // The first join failed: the next try still asks for it.
+      expect(visit.requestedWorld()).toBe(302);
+      visit.clearWorldRequest();
+      expect(visit.requestedWorld()).toBe("auto");
+    });
   });
 
   it("names the world in the welcome", () => {

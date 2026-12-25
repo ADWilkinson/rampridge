@@ -1,8 +1,8 @@
 /**
  * Maps SDK, Curator, attestation, wallet and contract failures to short
  * plain-English messages a player can act on. Contract reverts are decoded
- * against the real OrchestratorV3 and EscrowV2 ABIs, not string-matched,
- * whenever revert data is present.
+ * against the real OrchestratorV4, OrchestratorV3 and EscrowV2 ABIs, not
+ * string-matched, whenever revert data is present.
  */
 
 import { APIError, NetworkError, ValidationError } from "@zkp2p/sdk";

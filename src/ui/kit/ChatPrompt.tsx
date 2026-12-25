@@ -1,9 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { filterAmountKeystrokes } from "./amount";
 import { StoneButton } from "./buttons";
 import { cx } from "./cx";
 import { useEscapeLayer, useTouch } from "./hooks";
-import { isKeyboardFocusedControl, isTextField, promptKeyAction, promptOutcome, trackKeyboardFocus } from "./promptKeys";
+import { isKeyboardFocusedControl, isTextField, listenForPromptSubmit, promptKeyAction, promptOutcome, trackKeyboardFocus } from "./promptKeys";
 
 export interface ChatPromptRequest {
   /** e.g. "Enter amount:" */
@@ -123,7 +123,7 @@ let nextPromptId = 1;
  * With touch input it also shows OK and Cancel: phone number keypads have no
  * Enter key, and their "Done" only hides the keyboard, which keeps the typed
  * value for OK. The input sits in a form so a keyboard's Go/Done action key
- * submits too.
+ * submits too (see listenForPromptSubmit for why the form has no onSubmit).
  */
 export function ChatboxPrompt({ request, onDone, className }: ChatboxPromptProps) {
   const kind = request.kind ?? "amount";
@@ -133,6 +133,7 @@ export function ChatboxPrompt({ request, onDone, className }: ChatboxPromptProps
   const [invalid, setInvalid] = useState(false);
   const touch = useTouch();
   const titleId = useId();
+  const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const valueRef = useRef(value);
 
@@ -163,9 +164,12 @@ export function ChatboxPrompt({ request, onDone, className }: ChatboxPromptProps
     onDone();
   };
 
-  // Latest handlers for the window listener, which is bound once.
+  // Latest handlers for the form and window listeners, which are bound once.
   const handlers = useRef({ submit, setValue });
   handlers.current = { submit, setValue };
+
+  // Before the prompt is painted, so no submit can come first and reload the page.
+  useLayoutEffect(() => (form.current ? listenForPromptSubmit(form.current, () => handlers.current.submit()) : undefined), []);
 
   useEffect(() => {
     trackKeyboardFocus();
@@ -199,14 +203,7 @@ export function ChatboxPrompt({ request, onDone, className }: ChatboxPromptProps
   }, []);
 
   return (
-    <form
-      className={cx("rs-prompt rs-game", touch && "rs-prompt--touch", className)}
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-    >
+    <form ref={form} className={cx("rs-prompt rs-game", touch && "rs-prompt--touch", className)} noValidate>
       <p className="rs-p12" id={titleId}>
         {request.title}
       </p>

@@ -1,6 +1,6 @@
-import { getContracts, resolveFiatCurrencyBytes32, resolvePaymentMethodHash } from "@zkp2p/sdk";
-import { erc20Abi, getAddress, verifyMessage } from "viem";
-import type { Abi, Hex } from "viem";
+import { resolveFiatCurrencyBytes32, resolvePaymentMethodHash } from "@zkp2p/sdk";
+import { getAddress, verifyMessage } from "viem";
+import type { Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { parseSiweMessage, validateSiweMessage } from "viem/siwe";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ import { PRESENCE_REFRESH_MS } from "./players";
 import { CHAT_KEEP, EVENTS_KEEP, LIGHT_PRUNE_INTERVAL_MS } from "./prune";
 import { ACTION_BUCKET, CHAIN_BUCKET, CHAT_LIMIT, ROOM_CHAT_LIMIT, SESSION_CREATE_BUCKET } from "./ratelimit";
 import { STALL_INDEX_IDLE_MS, STALL_RECHECK_MS, STALL_SWEEP_INTERVAL_MS } from "./stallSweep";
-import { encodeLog, jsonRequest, readBody, TEST_CRON_SECRET, testDeps } from "./testing";
+import { boughtReceipt, jsonRequest, readBody, recordWrites, TEST_CRON_SECRET, TEST_WALLET as wallet, testDeposit as deposit, testDeps } from "./testing";
 import type { TestDeps } from "./testing";
 import { verifySession } from "./token";
 import { TEST_SECRET } from "./testing";
@@ -338,24 +338,7 @@ describe("POST /api/act", () => {
     expect((await act(player.token, { type: "heartbeat" })).status).toBe(200);
     expect(record(player.pid)).toEqual(before);
 
-    const writes: string[] = [];
-    const memory = deps.memory;
-    const transaction = memory.transaction.bind(memory);
-    const set = memory.set.bind(memory);
-    const update = memory.update.bind(memory);
-    memory.transaction = (path, change) => {
-      writes.push(`transaction ${path}`);
-      return transaction(path, change);
-    };
-    memory.set = (path, value) => {
-      writes.push(`set ${path}`);
-      return set(path, value);
-    };
-    memory.update = (updates) => {
-      writes.push(...Object.keys(updates).map((path) => `update ${path}`));
-      return update(updates);
-    };
-
+    const writes = recordWrites(deps);
     deps.clock.now += HEARTBEAT_MS;
     expect(deps.clock.now - before.ls).toBeGreaterThanOrEqual(PRESENCE_REFRESH_MS);
     expect((await act(player.token, { type: "heartbeat" })).status).toBe(200);
@@ -477,21 +460,6 @@ describe("POST /api/act", () => {
 });
 
 describe("stalls", () => {
-  const wallet = "0x4068d180e4051c7abc91bc17b897738622f1cbbb";
-  const revolut = resolvePaymentMethodHash("revolut", { env: "production" });
-  const gbp = resolveFiatCurrencyBytes32("GBP");
-  const deposit = (overrides: Partial<DepositRead> = {}): DepositRead => ({
-    depositId: 5559n,
-    depositor: wallet,
-    token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-    acceptingIntents: true,
-    available: 9_966_326n,
-    paymentMethods: [
-      { hash: revolut, active: true, currencies: [{ code: gbp, minConversionRate: 750_000_000_000_000_000n }] },
-    ],
-    ...overrides,
-  });
-
   async function verifiedPlayer(name = "Seller") {
     const player = await joined(name);
     deps.memory.write(`profiles/${player.pid}/w`, wallet);
@@ -675,48 +643,12 @@ describe("stalls", () => {
 });
 
 describe("announcements", () => {
-  const wallet = "0x4068d180e4051c7abc91bc17b897738622f1cbbb";
-  const { abis } = getContracts(8453, "production");
   const tx = `0x${"ab".repeat(32)}`;
-
-  function boughtReceipt(to: string) {
-    const { orchestrators, usdc, verifiers } = deps.chainStub.contracts;
-    const intentHash = `0x${"11".repeat(32)}`;
-    return {
-      status: "success" as const,
-      blockTimestampMs: deps.clock.now - 10_000,
-      logs: [
-        encodeLog(
-          abis.unifiedPaymentVerifier as Abi,
-          "PaymentVerified",
-          {
-            intentHash,
-            method: resolvePaymentMethodHash("revolut", { env: "production" }),
-            currency: resolveFiatCurrencyBytes32("GBP"),
-            amount: 3_950n,
-            timestamp: 0n,
-            paymentId: `0x${"22".repeat(32)}`,
-            payeeId: `0x${"33".repeat(32)}`,
-          },
-          verifiers[0]!,
-          5,
-        ),
-        encodeLog(erc20Abi, "Transfer", { from: orchestrators[0]!, to, value: 50_000_000n }, usdc, 6),
-        encodeLog(
-          abis.orchestratorV3 as Abi,
-          "IntentFulfilled",
-          { intentHash, fundsTransferredTo: to, amount: 50_000_000n, isManualRelease: false },
-          orchestrators[0]!,
-          7,
-        ),
-      ],
-    };
-  }
 
   it("broadcasts a verified purchase once", async () => {
     const player = await joined("Buyer");
     deps.memory.write(`profiles/${player.pid}/w`, wallet);
-    deps.chainStub.getReceipt = async (hash) => (hash === tx ? boughtReceipt(wallet) : null);
+    deps.chainStub.getReceipt = async (hash) => (hash === tx ? boughtReceipt(deps, wallet, 50_000_000n, 3_950n) : null);
     expect((await act(player.token, { type: "announce", kind: "bought", tx })).status).toBe(200);
     const events = Object.values(deps.memory.read(`${W}/events`) as Record<string, Body>);
     expect(events).toEqual([
@@ -741,7 +673,7 @@ describe("announcements", () => {
     const player = await joined();
     await expectError(await act(player.token, { type: "announce", kind: "bought", tx }), 403);
     deps.memory.write(`profiles/${player.pid}/w`, wallet);
-    deps.chainStub.getReceipt = async () => boughtReceipt("0x00000000000000000000000000000000000000aa");
+    deps.chainStub.getReceipt = async () => boughtReceipt(deps, "0x00000000000000000000000000000000000000aa", 50_000_000n, 3_950n);
     deps.clock.now += 1_000;
     await expectError(await act(player.token, { type: "announce", kind: "bought", tx }), 403, "forbidden");
     expect(deps.memory.read(`${W}/events`)).toBeNull();

@@ -1,5 +1,5 @@
 /**
- * Varrock West Bank scene -> public/game/world/varrock-west-bank.glb.
+ * Varrock West Bank scene -> public/game/world/varrock-west-bank-objects.glb.
  *
  * Geometry comes from rs-map-viewer's SceneBuilder (the client's floor
  * blending, loc placement, ground contouring and Gouraud lighting), so the
@@ -18,12 +18,17 @@
  *   faces would z-fight, so higher-priority faces and floor decorations are
  *   nudged a fraction of a unit towards their front.
  * - Back faces are culled (single-sided materials), as in the client.
+ *
+ * The untextured surface (all but 0.9% of the triangles) holds each distinct
+ * object once, with a node `placements` that says where the copies stand
+ * (lib/world-pack.ts). Load it with the game's loadWorld, which lays them out.
  */
+import fs from "node:fs";
 import path from "node:path";
 
-import { Document, NodeIO, type Primitive } from "@gltf-transform/core";
+import { Document, NodeIO, type Primitive, type TypedArray } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMaterialsUnlit, KHRMeshQuantization } from "@gltf-transform/extensions";
-import { dedup, meshopt, prune, quantize, weld } from "@gltf-transform/functions";
+import { dedup, prune, quantize, reorder, weld } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
 import { PNG } from "pngjs";
 
@@ -37,6 +42,10 @@ import type { BakeCache } from "../lib/cache";
 import { WORLD_DIR, rel, writeIfChanged } from "../lib/paths";
 import { encodePng } from "../lib/png";
 import { ORIGIN, SURROUNDINGS, TILE, buildAreaScene, inRect } from "../lib/region";
+import { type SurfaceObject, STEPS_PER_UNIT, packSurface, toSteps } from "../lib/world-pack";
+
+/** A model of another shape gets another name: browsers keep the old file for a day, and old pages can't read the new one. */
+const WORLD_FILE = "varrock-west-bank-objects.glb";
 
 /** The client's default brightness setting. */
 export const BRIGHTNESS = 0.8;
@@ -49,10 +58,11 @@ const FLOOR_DECORATION_LIFT = 0.75;
 /** The only map level exported: the one the hall and street stand on, and the only one the engine shows. */
 const LEVEL = 0;
 
+/** Faces that share a texture or are see-through; the rest are the surface's objects. */
 type Bucket = {
-  level: number;
   textureId: number;
   blend: boolean;
+  /** RS units. */
   pos: number[];
   col: number[];
   uv: number[];
@@ -60,37 +70,42 @@ type Bucket = {
 
 const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
-export interface WorldStats {
-  file: string;
-  bytes: number;
-  rawBytes: number;
-  triangles: number;
-  levels: number[];
-  textures: number[];
-}
-
-export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
+export async function bakeWorld(cache: BakeCache): Promise<void> {
   const area = SURROUNDINGS;
   const { scene, baseX, baseY } = buildAreaScene(cache, area, true);
   const textureLoader = cache.factory.getTextureLoader();
   const locTypes = cache.factory.getLocTypeLoader();
 
   const buckets = new Map<string, Bucket>();
-  const bucket = (level: number, textureId: number, blend: boolean): Bucket => {
-    const key = `${level}:${textureId}:${blend ? 1 : 0}`;
+  const bucket = (textureId: number, blend: boolean): Bucket => {
+    const key = `${textureId}:${blend ? 1 : 0}`;
     let b = buckets.get(key);
     if (!b) {
-      b = { level, textureId, blend, pos: [], col: [], uv: [] };
+      b = { textureId, blend, pos: [], col: [], uv: [] };
       buckets.set(key, b);
     }
     return b;
   };
 
-  // scene units -> output frame
-  const ox = (ORIGIN.x - baseX) * TILE;
-  const oz = (ORIGIN.y - baseY) * TILE;
-  const push = (b: Bucket, x: number, y: number, z: number, hsl: number, alpha: number, u: number, v: number) => {
-    b.pos.push((x - ox) / TILE, -y / TILE, -(z - oz) / TILE);
+  // The model's own frame: RS units from the middle of the area, so that every coordinate fits 16 bits.
+  const middle = { x: ((area.minX + area.maxX + 1) / 2) * TILE, y: ((area.minY + area.maxY + 1) / 2) * TILE };
+  const ox = middle.x - baseX * TILE;
+  const oz = middle.y - baseY * TILE;
+  const ground: SurfaceObject = { x: 0, z: 0, pos: [], hsl: [] };
+  const surface = [ground];
+  /** The object whose faces are being added. */
+  let object = ground;
+
+  const push = (textureId: number, x: number, y: number, z: number, hsl: number, alpha: number, u: number, v: number) => {
+    const blend = alpha < 0xff;
+    const at = [x - ox, -y, -(z - oz)];
+    if (textureId === -1 && !blend) {
+      object.pos.push(...at);
+      object.hsl.push(hsl);
+      return;
+    }
+    const b = bucket(textureId, blend);
+    b.pos.push(...at);
     const a = alpha / 255;
     if (b.textureId !== -1) {
       const l = srgbToLinear((hsl & 0x7f) / 127);
@@ -115,15 +130,14 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
       for (const face of tm.faces) {
         const v0 = face.vertices[0]!;
         if (v0.hsl === INVALID_HSL_COLOR) continue;
-        const b = bucket(LEVEL, v0.textureId, false);
-        for (const v of face.vertices) push(b, v.x, v.y, v.z, v.hsl, 0xff, v.u, v.v);
+        for (const v of face.vertices) push(v0.textureId, v.x, v.y, v.z, v.hsl, 0xff, v.u, v.v);
         triangles++;
       }
     }
   }
 
   // ---- locs ------------------------------------------------------------------
-  const addModel = (model: Model, level: number, sceneX: number, height: number, sceneZ: number, lift: number) => {
+  const addModel = (model: Model, sceneX: number, height: number, sceneZ: number, lift: number) => {
     const vy = model.contourVerticesY ?? model.verticesY;
     const uvs = model.uvs;
     for (const face of getModelFaces(model)) {
@@ -132,8 +146,6 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
       let b = model.faceColors2[i]!;
       let c = model.faceColors3[i]!;
       if (c === -1) c = b = a;
-      const transparent = face.alpha < 0xff;
-      const bk = bucket(level, face.textureId, transparent);
       const idx = [model.indices1[i]!, model.indices2[i]!, model.indices3[i]!];
       const xs = idx.map((k) => sceneX + model.verticesX[k]!);
       const ys = idx.map((k) => height + vy[k]! - lift);
@@ -156,7 +168,7 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
       for (let k = 0; k < 3; k++) {
         const u = uvs ? uvs[i * 6 + k * 2]! : 0;
         const v = uvs ? uvs[i * 6 + k * 2 + 1]! : 0;
-        push(bk, xs[k]!, ys[k]!, zs[k]!, cols[k]!, face.alpha, u, v);
+        push(face.textureId, xs[k]!, ys[k]!, zs[k]!, cols[k]!, face.alpha, u, v);
       }
       triangles++;
     }
@@ -175,7 +187,6 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
   const emit = (
     entity: unknown,
     sceneLoc: SceneLoc,
-    level: number,
     offX: number,
     offY: number,
     lift: number,
@@ -187,27 +198,29 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
     if (entity instanceof ModelClass) model = entity;
     else if (entity instanceof LocEntity) model = resolveEntity(entity);
     if (!model) return;
+    object = { x: (sceneLoc.x >> 7) * TILE - ox, z: -((sceneLoc.y >> 7) * TILE - oz), pos: [], hsl: [] };
+    surface.push(object);
     // Multiloc entities were stored without contouring; their sceneLoc.height is the tile centre.
-    addModel(model, level, sx, sceneLoc.height, sz, lift);
+    addModel(model, sx, sceneLoc.height, sz, lift);
   };
 
   for (let tx = 0; tx < scene.sizeX; tx++) {
     for (let ty = 0; ty < scene.sizeY; ty++) {
       const tile = scene.tiles[LEVEL]![tx]![ty];
       if (!tile) continue;
-      if (tile.floorDecoration) emit(tile.floorDecoration.entity, tile.floorDecoration, LEVEL, 0, 0, FLOOR_DECORATION_LIFT);
+      if (tile.floorDecoration) emit(tile.floorDecoration.entity, tile.floorDecoration, 0, 0, FLOOR_DECORATION_LIFT);
       if (tile.wall) {
-        emit(tile.wall.entity0, tile.wall, LEVEL, 0, 0, 0);
-        emit(tile.wall.entity1, tile.wall, LEVEL, 0, 0, 0);
+        emit(tile.wall.entity0, tile.wall, 0, 0, 0);
+        emit(tile.wall.entity1, tile.wall, 0, 0, 0);
       }
       if (tile.wallDecoration) {
         const d = tile.wallDecoration;
-        emit(d.entity0, d, LEVEL, d.offsetX, d.offsetY, 0);
-        emit(d.entity1, d, LEVEL, 0, 0, 0);
+        emit(d.entity0, d, d.offsetX, d.offsetY, 0);
+        emit(d.entity1, d, 0, 0, 0);
       }
       for (const loc of tile.locs) {
         if (loc.startX !== tx || loc.startY !== ty) continue;
-        emit(loc.entity, loc, LEVEL, 0, 0, 0);
+        emit(loc.entity, loc, 0, 0, 0);
       }
     }
   }
@@ -258,45 +271,69 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
     return m;
   };
 
-  const levels = [...new Set([...buckets.values()].map((b) => b.level))].sort();
+  const accessor = (type: "SCALAR" | "VEC2" | "VEC3" | "VEC4", array: TypedArray) =>
+    doc.createAccessor().setType(type).setArray(array).setBuffer(buf);
+  const step = 1 / (TILE * STEPS_PER_UNIT);
   const mesh = doc.createMesh(`plane${LEVEL}`);
-  const node = doc.createNode(`plane${LEVEL}`);
+  const node = doc
+    .createNode(`plane${LEVEL}`)
+    .setTranslation([middle.x / TILE - ORIGIN.x, 0, -(middle.y / TILE - ORIGIN.y)])
+    .setScale([step, step, step])
+    .setMesh(mesh);
   root.addChild(node);
   const list = [...buckets.values()]
-    .filter((b) => b.pos.length > 0)
-    // opaque first, then masked, then blended, each by texture id: stable draw order
+    // opaque and masked, then blended, each by texture id: stable draw order
     .sort((a, b) => Number(a.blend) - Number(b.blend) || a.textureId - b.textureId);
   for (const b of list) {
     const prim: Primitive = doc
       .createPrimitive()
-      .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(b.pos)).setBuffer(buf))
-      .setAttribute("COLOR_0", doc.createAccessor().setType("VEC4").setArray(new Float32Array(b.col)).setBuffer(buf))
+      .setAttribute("POSITION", accessor("VEC3", Int16Array.from(b.pos, toSteps)))
+      .setAttribute("COLOR_0", accessor("VEC4", new Float32Array(b.col)))
       .setMaterial(materialFor(b.textureId, b.blend));
-    if (b.textureId !== -1) {
-      prim.setAttribute("TEXCOORD_0", doc.createAccessor().setType("VEC2").setArray(new Float32Array(b.uv)).setBuffer(buf));
-    }
+    if (b.textureId !== -1) prim.setAttribute("TEXCOORD_0", accessor("VEC2", new Float32Array(b.uv)));
     mesh.addPrimitive(prim);
   }
-  if (mesh.listPrimitives().length === 0) throw new Error("plane 0 exported no geometry");
-  node.setMesh(mesh);
-
-  const io = new NodeIO().registerExtensions([KHRMaterialsUnlit, KHRMeshQuantization, EXTMeshoptCompression]).registerDependencies({
-    "meshopt.encoder": MeshoptEncoder,
-  });
-  const rawBytes = (await io.writeBinary(doc)).byteLength;
   await MeshoptEncoder.ready;
+  // Not the bundled meshopt() step: it rounds positions to 14 bits, off the client's grid.
   await doc.transform(
     dedup(),
     weld(),
-    quantize({ quantizePosition: 14, quantizeColor: 8, quantizeTexcoord: 12 }),
-    meshopt({ encoder: MeshoptEncoder, level: "high" }),
+    quantize({ pattern: /^(COLOR|TEXCOORD)_0$/, quantizeColor: 8, quantizeTexcoord: 12 }),
+    reorder({ encoder: MeshoptEncoder, target: "size" }),
     prune({ keepLeaves: true, keepAttributes: true }),
   );
+
+  // Added last: reordering across objects would mix their faces.
+  const packed = packSurface(surface, (index) => MeshoptEncoder.reorderMesh(index, true, true));
+  if (packed.index.length === 0) throw new Error("plane 0 exported no geometry");
+  const others = mesh.listPrimitives();
+  for (const prim of others) mesh.removePrimitive(prim);
+  mesh.addPrimitive(
+    doc
+      .createPrimitive()
+      .setAttribute("POSITION", accessor("VEC3", packed.position))
+      .setAttribute("_HSL", accessor("SCALAR", packed.hsl))
+      .setIndices(accessor("SCALAR", packed.index))
+      .setMaterial(materialFor(-1, false)),
+  );
+  for (const prim of others) mesh.addPrimitive(prim);
+  const placements = doc
+    .createPrimitive()
+    .setMode(0)
+    .setAttribute("POSITION", accessor("VEC3", packed.placement))
+    .setAttribute("_OBJECT", accessor("VEC2", packed.object));
+  root.addChild(doc.createNode("placements").setMesh(doc.createMesh("placements").addPrimitive(placements)));
+
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+  const io = new NodeIO().registerExtensions([KHRMaterialsUnlit, KHRMeshQuantization, EXTMeshoptCompression]).registerDependencies({
+    "meshopt.encoder": MeshoptEncoder,
+  });
   const glb = await io.writeBinary(doc);
-  const file = path.join(WORLD_DIR, "varrock-west-bank.glb");
+  // The model's earlier names, which nothing loads.
+  for (const f of fs.readdirSync(WORLD_DIR)) if (f.endsWith(".glb") && f !== WORLD_FILE) fs.rmSync(path.join(WORLD_DIR, f));
+  const file = path.join(WORLD_DIR, WORLD_FILE);
   writeIfChanged(file, glb);
   console.log(
-    `  world: ${triangles} triangles, levels ${levels.join(",")}, textures ${[...textures.keys()].join(",")}, ${(rawBytes / 1024).toFixed(0)} KB raw -> ${(glb.byteLength / 1024).toFixed(0)} KB -> ${rel(file)}`,
+    `  world: ${triangles} triangles, ${packed.placement.length / 3} objects (${packed.distinct} distinct), textures ${[...textures.keys()].join(",")}, ${(glb.byteLength / 1024).toFixed(0)} KB -> ${rel(file)}`,
   );
-  return { file, bytes: glb.byteLength, rawBytes, triangles, levels, textures: [...textures.keys()] };
 }

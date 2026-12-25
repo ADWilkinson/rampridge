@@ -8,15 +8,15 @@
  * `keep=1` keeps the bank's order locks from the last load.
  */
 import "@/styles/index.css";
-import "./harness.css";
 
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { formatUnits } from "viem";
 import { browserStorage, createPendingSellStore, useSellStore, type SellExtensionDeps } from "@/peer/sell";
 import { walletQueryKeys } from "@/wallet/balances";
 import { publicClient as realPublicClient } from "@/wallet/publicClient";
+import { Backdrop } from "@/ui/dev/Backdrop";
 import { Sprite, coinsSpriteFor, ensureSprites, type ItemData } from "@/ui/kit";
 import { GameFrame, InventoryPanel, appendLines, chatLine, gameMessage, type ChatLine, type SideTabId } from "@/ui/frame";
 import { GameContext, type GameContextValue, type InterfaceComponent, type OpenInterface, type SoundName } from "../../context";
@@ -168,26 +168,6 @@ function useAutoClick(selectors: readonly string[] | undefined) {
   }, [selectors]);
 }
 
-function Backdrop() {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !showScene) return;
-    let dispose: (() => void) | null = null;
-    let cancelled = false;
-    import("@/ui/dev/sceneBackdrop")
-      .then((m) => {
-        if (!cancelled) dispose = m.mountBankBackdrop(el, { orbit: false });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
-  }, []);
-  return <div ref={ref} className="bh-backdrop" />;
-}
-
 function Harness() {
   const [loggedIn, setLoggedIn] = useState(scenario.wallet !== null);
   const [current, setCurrent] = useState<OpenInterface | null>(scenario.open);
@@ -247,7 +227,7 @@ function Harness() {
   return (
     <GameContext.Provider value={ctx}>
       <GameFrame
-        viewport={<Backdrop />}
+        viewport={<Backdrop scene={showScene} />}
         minimap={{
           runEnergy: 100,
           running: false,
@@ -309,7 +289,7 @@ function Switcher({ current, onOpen }: { current: Scenario; onOpen: (open: OpenI
         </button>
       </div>
       <p className="bh-switcher__hint">
-        Handles: "unknown..." not found, Wise/PayPal/Alipay "new..." needs verification, "slow..." never answers. Zelle, Chime, UPI and X Money handles are accepted but never
+        Handles: "unknown..." not found, Alipay "new..." needs verification, "slow..." never answers. Zelle, Chime, UPI and X Money handles are accepted but never
         confirmed. Payee registration answers from fixtures; nothing reaches Curator.
       </p>
     </div>

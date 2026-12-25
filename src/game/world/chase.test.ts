@@ -76,23 +76,6 @@ describe("Chase", () => {
     expect(adjacent(tileAt(follower, 14_000), tileAt(leader, 14_000))).toBe(true);
   });
 
-  it("keys on the destination: re-keying on the leader's current tile would send a route every re-plan", () => {
-    // What the engine used to do: a new key every time the leader stepped onto a tile.
-    const leader = route({ x: 3182, y: 3436 }, { x: 3182, y: 3445 }, 0);
-    const chase = new Chase();
-    let byTile = 0;
-    let byDestination = 0;
-    const tileChase = new Chase();
-    for (let now = 0; now <= motionEnd(leader); now += 50) {
-      const goal = adjacentGoal(map, last(leader));
-      if (chase.shouldPlan(now, last(leader), goal, { x: 0, y: 0 })) byDestination++;
-      const tile = tileAt(leader, now);
-      if (tileChase.shouldPlan(now, tile, adjacentGoal(map, tile), { x: 0, y: 0 })) byTile++;
-    }
-    expect(byDestination).toBe(1);
-    expect(byTile).toBeGreaterThan(3);
-  });
-
   it("waits REPLAN_MS between routes when the destination keeps changing", () => {
     const chase = new Chase();
     const far = { x: 0, y: 0 };

@@ -32,9 +32,8 @@ cuts land in `LAUNCH_DIR`.
    python3 scripts/launch/build.py              # or any of: src hero16 hero9 loops
    ```
 
-4. **Phone mockups**: open `mock-world.html` or `mock-trade.html` in headless
-   Chrome at a 2x device pixel ratio, passing the still to frame as
-   `?img=<file URL>`.
+4. **Phone mockups**: open `mock-world.html` in headless Chrome at a 2x device
+   pixel ratio, passing the still to frame as `?img=<file URL>`.
 
 `CHROME_PATH` and `FFMPEG` override the browser and ffmpeg binaries for the
 recorder; `FFMPEG` does the same for `build.py`.

@@ -4,6 +4,7 @@
  * The URL usually carries an API key: it is never logged, and errors are scrubbed.
  */
 
+import { hideUpstream } from "../../../fork/setup/upstream";
 import type { Rpc } from "./decode";
 
 export function upstreamRpcUrl(): string {
@@ -15,7 +16,7 @@ export function upstreamRpcUrl(): string {
 }
 
 export function scrub(text: string, url: string = safeUpstream()): string {
-  return url ? text.split(url).join("<upstream>") : text;
+  return hideUpstream(text, url);
 }
 
 function safeUpstream(): string {

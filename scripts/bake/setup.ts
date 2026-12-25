@@ -6,7 +6,8 @@
  *   1. fetches the cache production was baked from (pinned in assets.lock.json)
  *      from archive.openrs2.org into .cache/osrs, unless it is already there;
  *   2. fetches RuneStar's fonts (fetch-fonts.ts) into .cache/runestar-fonts;
- *   3. runs the bake (index.ts) without rewriting the lock;
+ *   3. runs the bake (index.ts) from that cache, even when a newer one is on
+ *      disk, without rewriting the lock;
  *   4. reports how the files compare with the ones production serves.
  *
  * Downloads about 190 MB once; later runs reuse .cache.
@@ -30,7 +31,7 @@ async function main() {
   const lock = readLock(REPO_DIR);
 
   console.log("[1/4] OSRS cache");
-  await fetchCache({ kind: "pinned" });
+  const cache = await fetchCache({ kind: "pinned" });
 
   console.log(`[2/4] RuneStar fonts ${RUNESTAR_RELEASE}`);
   const fonts = await ensureRuneStarFonts();
@@ -38,7 +39,11 @@ async function main() {
 
   console.log("[3/4] bake");
   const tsx = path.join(BAKE_DIR, "node_modules/.bin/tsx");
-  const r = spawnSync(fs.existsSync(tsx) ? tsx : "tsx", ["index.ts", "--no-lock"], { cwd: BAKE_DIR, stdio: "inherit" });
+  const r = spawnSync(fs.existsSync(tsx) ? tsx : "tsx", ["index.ts", "--no-lock"], {
+    cwd: BAKE_DIR,
+    stdio: "inherit",
+    env: { ...process.env, RAMPRIDGE_OSRS_CACHE: cache.name },
+  });
   if (r.error) throw new Error(`could not start the bake: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`the bake failed (exit ${r.status ?? r.signal}); see the output above`);
 

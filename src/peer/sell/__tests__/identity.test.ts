@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PeerAuthenticateParams, PeerExtensionSdk, PeerExtensionState, PeerMetadataMessage } from "@zkp2p/sdk";
 import { PEER_API_URL, PEER_ATTESTATION_URL } from "@/config";
 import {
+  attemptToShow,
   canUsePeerExtension,
   identityParamsFrom,
   peerRegistrationKind,
@@ -196,5 +197,22 @@ describe("registration helpers", () => {
   it("requires visible identity params", () => {
     expect(identityParamsFrom([{ hidden: false, originalIndex: 0, params: {} }])).toEqual({});
     expect(() => identityParamsFrom([{ hidden: true, originalIndex: 0, params: {} }])).toThrow(PeerRegistrationError);
+  });
+});
+
+describe("the attempt shown on a payout row", () => {
+  const failed = { phase: "failed" as const, error: new PeerRegistrationError("REGISTRATION_FAILED"), platform: "alipay", offchainId: "old@example.com" };
+
+  it("drops a failure once the handle or the platform changes", () => {
+    expect(attemptToShow(failed, "alipay", "old@example.com")).toBe(failed);
+    expect(attemptToShow(failed, "alipay", "new@example.com")).toBeNull();
+    expect(attemptToShow(failed, "wise", "old@example.com")).toBeNull();
+    expect(attemptToShow(failed, "alipay", null)).toBeNull();
+    expect(attemptToShow(undefined, "alipay", "old@example.com")).toBeNull();
+  });
+
+  it("keeps one that is still running, so it can be cancelled", () => {
+    const running = { ...failed, phase: "awaitingCapture" as const, error: null };
+    expect(attemptToShow(running, "alipay", "new@example.com")).toBe(running);
   });
 });
