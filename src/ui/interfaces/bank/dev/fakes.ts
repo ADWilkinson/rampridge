@@ -158,7 +158,8 @@ function legsOf(receive: CashoutInput["receive"]): { platform: string; currencie
   }));
 }
 
-const IDENTITY = new Set(["wise", "paypal", "alipay"]);
+const CAPABILITIES = createPeer({ environment: "production" }).sell.capabilities();
+const IDENTITY = new Set(CAPABILITIES.platforms.filter((p) => p.requiresIdentityAttestation).map((p) => p.platform));
 
 /** A curator 404, as the payee check sees it for an unknown handle. */
 function notFoundError(): CashError {
@@ -171,8 +172,8 @@ function notFoundError(): CashError {
 /**
  * Shared mutable state behind the fake client, sender and public client.
  * Handles in the harness behave by name: anything containing "unknown" is not
- * found, Wise/PayPal/Alipay handles starting "new" need verification,
- * "slow" never answers and "error" fails the check.
+ * found, Alipay handles starting "new" need verification, "slow" never answers
+ * and "error" fails the check.
  */
 export class FakeWorld {
   readonly opts: FakeWorldOptions;
@@ -207,12 +208,6 @@ export class FakeWorld {
   }
   private changed(): void {
     for (const fn of this.listeners) fn();
-  }
-
-  /** Adds an order directly (used to seed recoveries). */
-  addOrder(spec: FakeOrderSpec): string {
-    this.specs.set(spec.id, { ...spec, updatedAt: Math.floor(Date.now() / 1000) - (spec.ageSeconds ?? 60) });
-    return depositIdOf(spec.id);
   }
 
   order(depositId: string, withFills: boolean): CashOrder | null {
@@ -407,9 +402,8 @@ export class FakeWorld {
 
 /** A Peer Cash client over the fake world: the methods the sell module uses. */
 export function createFakeCashClient(world: FakeWorld): CashClient {
-  const caps = createPeer({environment: "production"}).sell.capabilities();
   const client = {
-    capabilities: () => caps,
+    capabilities: () => CAPABILITIES,
     fillStats: async () => {
       await sleep(500);
       return FILL_STATS;

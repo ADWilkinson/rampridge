@@ -116,19 +116,3 @@ export function buildMenu(hits: readonly MenuHit[], floor: Tile | null): MenuOpt
   }
   return above.concat(below, last);
 }
-
-/** Stable key for comparing hover results without deep equality. */
-export function optionKey(option: MenuOption): string {
-  const t = option.target;
-  const id =
-    t.kind === "banker"
-      ? t.npcIndex
-      : t.kind === "booth"
-        ? t.boothIndex
-        : t.kind === "merchant"
-          ? t.merchantId
-          : t.kind === "player"
-            ? t.pid
-            : `${t.tile.x},${t.tile.y}`;
-  return `${option.verb}|${t.kind}|${id}|${option.targetName}|${option.suffix ?? ""}`;
-}

@@ -35,6 +35,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { formatUnits } from "viem";
+import type { BuyPlatformId, FiatCode } from "../../src/peer/platforms";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SRC = path.join(ROOT, "src");
@@ -134,7 +136,7 @@ const ATTESTATION_SUPPORTED_URL = `${config.PEER_ATTESTATION_URL}/buyer/supporte
 const majors: typeof import("../../shared/currencies") = await import("../../shared/currencies");
 const platforms: typeof import("../../src/peer/platforms") = await import("../../src/peer/platforms");
 const market: typeof import("../../src/peer/market") = await import("../../src/peer/market");
-const peerClient: typeof import("../../src/peer/client") = await import("../../src/peer/client");
+const sell: typeof import("../../src/peer/sell/cash") = await import("../../src/peer/sell/cash");
 
 // ---------------------------------------------------------------------------
 // Findings
@@ -251,24 +253,6 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && [...a].sort().join() === [...b].sort().join();
 }
 
-interface AppSell {
-  /** What the Sell form offers (sellCapabilities), per platform; null when it can't be read. */
-  matrix: Record<string, string[]> | null;
-  note: string;
-}
-
-/** The app's own sell matrix: sellCapabilities(), what the Sell form offers. */
-async function appSell(): Promise<AppSell> {
-  try {
-    const sell: typeof import("../../src/peer/sell/cash") = await import("../../src/peer/sell/cash");
-    const matrix: Record<string, string[]> = {};
-    for (const p of sell.sellCapabilities().platforms) matrix[p.platform] = [...p.currencies].sort();
-    return { matrix, note: "sellCapabilities(): peer.sell x major currencies, oracle market rate" };
-  } catch (error) {
-    return { matrix: null, note: `src/peer/sell/cash.ts failed to load (${messageOf(error)})` };
-  }
-}
-
 function diffMatrix(label: string, app: Record<string, readonly string[]>, doc: Record<string, readonly string[]>): void {
   for (const platform of new Set([...Object.keys(app), ...Object.keys(doc)])) {
     const got = app[platform] ?? [];
@@ -279,14 +263,15 @@ function diffMatrix(label: string, app: Record<string, readonly string[]>, doc: 
 
 interface CatalogueResult {
   rows: CatalogueRow[];
-  app: AppSell;
+  /** What the Sell form offers (sellCapabilities), per platform. */
+  app: Record<string, string[]>;
   /** peer.sell's own sell capabilities, per platform. */
   cashCaps: Record<string, string[]>;
   /** Currencies peer.sell sells that the app leaves out (not major), per platform. */
   leftOut: Record<string, string[]>;
 }
 
-async function probeCatalogue(): Promise<CatalogueResult> {
+function probeCatalogue(): CatalogueResult {
   const rows: CatalogueRow[] = [];
 
   // Buy: the app's live set is the documented one, and every live pair is in the catalogue.
@@ -322,9 +307,9 @@ async function probeCatalogue(): Promise<CatalogueResult> {
   }
 
   // What the Sell form offers is the documented matrix: majors only, every one at the oracle rate.
-  const app = await appSell();
-  if (app.matrix) diffMatrix("selling", app.matrix, DOC_SELL);
-  else fail(`app sell matrix unreadable: ${app.note}`);
+  const app: Record<string, string[]> = {};
+  for (const p of sell.sellCapabilities().platforms) app[p.platform] = [...p.currencies].sort();
+  diffMatrix("selling", app, DOC_SELL);
 
   for (const [platform, currencies] of Object.entries(DOC_SELL)) {
     for (const currency of currencies) {
@@ -402,88 +387,27 @@ interface QuoteCell {
   premium?: number | null;
   /** Nearby fillable amounts Curator suggested when nothing fills exactly. */
   nearby?: string[];
-  /** The platform is not live in the app, so the quote went through the raw client. */
-  raw?: boolean;
   error?: string;
 }
 
 interface BuyRow {
-  platform: string;
-  currency: string;
-  live: boolean;
+  platform: BuyPlatformId;
+  currency: FiatCode;
   minExtension: string;
   cells: QuoteCell[];
 }
 
-function fiatFor(usd: number, currency: string, rates: Readonly<Record<string, number>>): string | null {
+function fiatFor(usd: number, currency: FiatCode, rates: Readonly<Record<string, number>>): string | null {
   if (currency === "USD") return String(usd);
   const rate = rates[currency];
   if (!rate) return null;
-  const decimals = platforms.isFiatCode(currency) ? platforms.FIAT_CURRENCIES[currency].decimals : 2;
+  const { decimals } = platforms.FIAT_CURRENCIES[currency];
   const amount = usd * rate;
   // Whole units read better and are what a player types; keep cents only below 10.
   return amount >= 10 || decimals === 0 ? String(Math.round(amount)) : amount.toFixed(2);
 }
 
-const toDecimal = (value: bigint, decimals: number) => {
-  const negative = value < 0n;
-  const abs = negative ? -value : value;
-  const base = 10n ** BigInt(decimals);
-  const whole = abs / base;
-  const fraction = (abs % base).toString().padStart(decimals, "0").replace(/0+$/, "");
-  return `${negative ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
-};
-
-/**
- * A documented platform the app doesn't have live yet: the same request market.ts
- * sends (getBuyQuotes), through the same read-only client, filtered by policy only.
- */
-async function rawQuote(platform: string, currency: string, fiat: string): Promise<{ quotes: { usdc: bigint; rate: bigint }[]; nearby: string[] }> {
-  const client = peerClient.getReadOnlyPeerClient();
-  let response;
-  try {
-    response = await client.getQuote({
-      paymentPlatforms: [platform],
-      fiatCurrency: currency,
-      user: peerClient.READ_ONLY_ACCOUNT,
-      recipient: peerClient.READ_ONLY_ACCOUNT,
-      destinationChainId: config.CHAIN_ID,
-      destinationToken: config.USDC_ADDRESS,
-      amount: (BigInt(Math.round(Number(fiat) * 100)) * 10_000n).toString(),
-      isExactFiat: true,
-      quotesToReturn: 5,
-      includeNearbyQuotes: true,
-      nearbyQuotesCount: 3,
-      mode: "eligible",
-      quotePreference: "PREFER_BUYER_TEE",
-      referrerFeeConfig: { ...config.BUY_REFERRER_FEE },
-    });
-  } catch (error) {
-    if (statusOf(error) === 404) return { quotes: [], nearby: [] };
-    throw error;
-  }
-  const body = response.responseObject;
-  const quotes = (body?.quotes ?? [])
-    .filter((q) => !market.requiresTakerPermission(q) && q.intent?.payeeDetails)
-    .map((q) => ({
-      usdc: BigInt(q.tokenAmount ?? "0"),
-      rate: market.preferredRate(q) ?? 0n,
-    }))
-    .filter((q) => q.usdc > 0n)
-    .sort((a, b) => (a.usdc === b.usdc ? 0 : a.usdc > b.usdc ? -1 : 1));
-  const nearby = [...(body?.nearbySuggestions?.below ?? []), ...(body?.nearbySuggestions?.above ?? [])]
-    .map((s) => (s.suggestedFiatAmount ? toDecimal(BigInt(s.suggestedFiatAmount), 6) : null))
-    .filter((s): s is string => s !== null);
-  return { quotes, nearby };
-}
-
-async function quoteCell(
-  platform: string,
-  currency: string,
-  usd: number,
-  live: boolean,
-  rates: Readonly<Record<string, number>>,
-): Promise<QuoteCell> {
+async function quoteCell(platform: BuyPlatformId, currency: FiatCode, usd: number, rates: Readonly<Record<string, number>>): Promise<QuoteCell> {
   const fiat = fiatFor(usd, currency, rates);
   if (fiat === null) {
     fail(`quote: no oracle rate to size ${usd} USD in ${currency}`);
@@ -491,29 +415,15 @@ async function quoteCell(
   }
   if (platform === "alipay") return { usd, fiat, status: "paused" };
   const mid = rates[currency];
-  const premiumOf = (rate: number) => (mid ? (rate / mid - 1) * 100 : null);
   try {
-    if (live && platforms.isBuyPlatformId(platform) && platforms.isFiatCode(currency)) {
-      const result = await withBackoff(() => market.getBuyQuotes({ fiatAmount: fiat, currency, platforms: [platform], quotesToReturn: 5 }));
-      const best = result.quotes[0];
-      if (!best) {
-        const nearby = [...result.nearby.below, ...result.nearby.above].map((n) => toDecimal(n.fiatAmount, 6));
-        return { usd, fiat, status: "none", count: 0, nearby };
-      }
-      const rate = Number(toDecimal(best.rate, 18));
-      const cell: QuoteCell = {
-        usd, fiat, status: "quote", count: result.quotes.length, usdc: toDecimal(best.usdcAmount, 6), rate, premium: premiumOf(rate),
-      };
-      return cell;
-    }
-    const result = await withBackoff(() => rawQuote(platform, currency, fiat));
+    const result = await withBackoff(() => market.getBuyQuotes({ fiatAmount: fiat, currency, platforms: [platform], quotesToReturn: 5 }));
     const best = result.quotes[0];
-    if (!best) return { usd, fiat, status: "none", count: 0, nearby: result.nearby, raw: true };
-    const rate = Number(toDecimal(best.rate, 18));
-    const cell: QuoteCell = {
-      usd, fiat, status: "quote", count: result.quotes.length, usdc: toDecimal(best.usdc, 6), rate, premium: premiumOf(rate), raw: true,
-    };
-    return cell;
+    if (!best) {
+      const nearby = [...result.nearby.below, ...result.nearby.above].map((n) => formatUnits(n.fiatAmount, 6));
+      return { usd, fiat, status: "none", count: 0, nearby };
+    }
+    const rate = Number(formatUnits(best.rate, 18));
+    return { usd, fiat, status: "quote", count: result.quotes.length, usdc: formatUnits(best.usdcAmount, 6), rate, premium: mid ? (rate / mid - 1) * 100 : null };
   } catch (error) {
     fail(`quote: ${platform} ${currency} ${fiat} failed (${statusOf(error) ?? "no status"}: ${messageOf(error)})`);
     return { usd, fiat, status: "error", error: messageOf(error) };
@@ -523,18 +433,12 @@ async function quoteCell(
 async function probeQuotes(rates: Readonly<Record<string, number>>): Promise<BuyRow[]> {
   const rows: BuyRow[] = [];
   for (const id of DOC_BUY_LIVE) {
-    const known = platforms.isBuyPlatformId(id);
-    const live = known && platforms.isPlatformLive(id);
-    // A documented platform the app doesn't list yet: its catalogue currencies, so it still gets quoted.
-    const currencies: readonly string[] = known
-      ? platforms.BUY_PLATFORMS[id].currencies
-      : platforms.FIAT_CODES.filter((code) => catalogueHas(id, code));
-    for (const currency of currencies) {
+    if (!platforms.isPlatformLive(id)) continue;
+    for (const currency of platforms.BUY_PLATFORMS[id].currencies) {
       rows.push({
         platform: id,
         currency,
-        live,
-        minExtension: known ? platforms.minExtensionVersion(id) : "?",
+        minExtension: platforms.minExtensionVersion(id),
         cells: AMOUNTS_USD.map((usd) => ({ usd, fiat: "", status: "skipped" as const })),
       });
     }
@@ -549,7 +453,7 @@ async function probeQuotes(rates: Readonly<Record<string, number>>): Promise<Buy
       const job = jobs[next++];
       if (!job) break;
       const usd = AMOUNTS_USD[job.index] ?? 0;
-      job.row.cells[job.index] = await quoteCell(job.row.platform, job.row.currency, usd, job.row.live, rates);
+      job.row.cells[job.index] = await quoteCell(job.row.platform, job.row.currency, usd, rates);
       done += 1;
       if (process.stderr.isTTY) process.stderr.write(`\r  quotes ${done}/${jobs.length}`);
       await sleep(PAUSE_MS);
@@ -583,7 +487,7 @@ const pad = (text: string, width: number) => (text.length >= width ? text.slice(
 
 function printReport(report: {
   attestation: AttestationResult;
-  catalogue: Awaited<ReturnType<typeof probeCatalogue>>;
+  catalogue: CatalogueResult;
   oracle: OracleRow[];
   buy: BuyRow[];
 }): void {
@@ -599,7 +503,7 @@ function printReport(report: {
 
   const missing = cat.rows.filter((r) => !r.inCatalogue);
   out(`(b) SDK catalogue: ${cat.rows.filter((r) => r.side === "buy").length} buy and ${cat.rows.filter((r) => r.side === "sell").length} sell pairs checked, ${missing.length} missing`);
-  out(`    app sell matrix: ${cat.app.note}`);
+  out("    app sell matrix: sellCapabilities(): peer.sell x major currencies, oracle market rate");
   const leftOut = Object.entries(cat.leftOut).map(([platform, currencies]) => `${platform} ${currencies.join(" ")}`);
   if (leftOut.length) out(`    peer.sell also sells, left out (not major): ${leftOut.join("; ")}`);
 
@@ -613,7 +517,7 @@ function printReport(report: {
   out(`${pad("platform", 10)}${pad("cur", 5)}${pad("ext", 7)}${amounts.map((a) => pad(a, 40)).join("")}`);
   for (const row of buy) {
     const cells = row.cells.map((cell) => pad(`${cell.fiat ? `${cell.fiat} ` : ""}${cellText(cell)}`, 40)).join("");
-    out(`${pad(row.platform, 10)}${pad(row.currency, 5)}${pad(row.minExtension, 7)}${cells}${row.live ? "" : "  [not live in app]"}`);
+    out(`${pad(row.platform, 10)}${pad(row.currency, 5)}${pad(row.minExtension, 7)}${cells}`);
   }
   out();
 
@@ -662,7 +566,7 @@ function printReport(report: {
 
 const started = Date.now();
 const attestation = await probeAttestation();
-const catalogueResult = await probeCatalogue();
+const catalogueResult = probeCatalogue();
 const oracle = await probeOracle();
 const buy = await probeQuotes(oracleRates(oracle));
 

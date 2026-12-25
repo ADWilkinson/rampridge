@@ -141,6 +141,4 @@ export interface EngineApi {
    * prefers-reduced-motion is on, and follows later changes to either.
    */
   setReducedMotion(enabled: boolean): void;
-  /** Disable world input while a modal blocks (e.g. title screen dialogs). */
-  setInputEnabled(enabled: boolean): void;
 }
