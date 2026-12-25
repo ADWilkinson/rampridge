@@ -193,9 +193,9 @@ describe("entering a world", () => {
   });
 
   it.each([
-    ["starts a fresh connection, once, when an open one brings no record", "online", 1],
-    ["leaves a connection that is still opening alone", "connecting", 0],
-  ] as const)("%s", async (_what, status, reopened) => {
+    ["was open before the join was answered", "online"],
+    ["is still opening", "connecting"],
+  ] as const)("starts a fresh connection, once, when one that %s brings nothing", async (_what, status) => {
     const bringRecord = realtime.watch;
     realtime.watch = () => useWorldStore.getState().setStatus(status);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -203,12 +203,31 @@ describe("entering a world", () => {
     await answer(joined(302));
     await vi.waitFor(() => expect(realtime.log).toEqual(["open", "watch 302", "let go"]));
 
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(realtime.log.filter((entry) => entry === "reopen")).toHaveLength(reopened);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(realtime.log).not.toContain("reopen");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(realtime.log.filter((entry) => entry === "reopen")).toHaveLength(1);
     expect(placed).toEqual([]);
     bringRecord(302);
     expect(await entered).toBe(302);
     expect(placed).toHaveLength(1);
+  });
+
+  it("leaves a slow connection alone once it has opened, however long the record takes", async () => {
+    const bringRecord = realtime.watch;
+    realtime.watch = () => useWorldStore.getState().setStatus("connecting");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const entered = enter();
+    await answer(joined(302));
+    await vi.waitFor(() => expect(realtime.log).toEqual(["open", "watch 302", "let go"]));
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    useWorldStore.getState().setStatus("online");
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(placed).toEqual([]);
+    bringRecord(302);
+    await entered;
+    expect(realtime.log).toEqual(["open", "watch 302", "let go"]);
   });
 
   it("doesn't open one again after the player has left", async () => {

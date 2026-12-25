@@ -16,8 +16,8 @@ import { lazyChunk } from "./lazyChunk";
  */
 
 const RECORD_WAIT_MS = 6_000;
-/** A record that hasn't come over an open connection by now isn't coming: the connection is dead. */
-const DEAD_CONNECTION_MS = 2_500;
+/** How long the connection opened beside the join has to show that it works before it is replaced. */
+const PROVE_CONNECTION_MS = 2_500;
 
 /**
  * The realtime client and the Firebase SDK under it, as their own chunk: the
@@ -196,18 +196,38 @@ export class WorldSession {
         () => undefined,
       );
     }
-    // The connection opened before the join was answered. If it has died since, it still looks open, so start a fresh one.
-    const reopen = setTimeout(() => {
-      if (this.presence === presence && useWorldStore.getState().status === "online") void client.then(({ reopenRealtime }) => reopenRealtime());
-    }, DEAD_CONNECTION_MS);
+    const stopProving = this.replaceDeadConnection(client);
     const record = await waitForRecord(session.pid, since, RECORD_WAIT_MS);
-    clearTimeout(reopen);
+    stopProving();
     this.place(session, record);
     this.engine.setTitleMode(false);
     this.watchRejoins(session.pid);
     this.followWorld();
     this.rejoinNotice.inWorld = true;
     return world;
+  }
+
+  /**
+   * The connection opened before the join was answered, so it can have died by
+   * now without the browser noticing for a minute. Opens a fresh one unless
+   * it finishes connecting from here on or the caller, who has the player's
+   * record by then, calls the returned function first. A slow connection
+   * finishes after the join does, so it is left alone.
+   */
+  private replaceDeadConnection(client: ReturnType<typeof loadWorldClient>): () => void {
+    const presence = this.presence;
+    const timer = setTimeout(() => {
+      stop();
+      if (this.presence === presence) void client.then(({ reopenRealtime }) => reopenRealtime());
+    }, PROVE_CONNECTION_MS);
+    const unsubscribe = useWorldStore.subscribe((state, prev) => {
+      if (state.status === "online" && prev.status !== "online") stop();
+    });
+    const stop = () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+    return stop;
   }
 
   /**
