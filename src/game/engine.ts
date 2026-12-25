@@ -416,7 +416,7 @@ export class GameEngine implements Engine {
     this.map = map;
     this.frame = { originX: meta.origin.x, originY: meta.origin.y, floorHeight: meta.floorHeight, heights: meta.heights };
 
-    const worldTask = loadWorld(joinUrl(this.assetBase, "world/varrock-west-bank.glb"), (p) => {
+    const worldTask = loadWorld((p) => {
       parts.world = p;
       report("Loading Varrock West Bank");
     }).then((w) => {

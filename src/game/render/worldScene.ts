@@ -48,10 +48,14 @@ function unlit(source: Material): MeshBasicMaterial {
   return out;
 }
 
-export async function loadWorld(url: string, onProgress?: (fraction: number) => void): Promise<LoadedWorld> {
+/** index.html preloads the same URL; scripts/assets.ts checks both against the asset lock. */
+const WORLD_URL = `${import.meta.env.BASE_URL}game/world/varrock-west-bank.glb`;
+
+/** The model as the engine and the dev pages draw it. */
+export async function loadWorld(onProgress?: (fraction: number) => void): Promise<LoadedWorld> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(url, (event) => {
+  const gltf = await loader.loadAsync(WORLD_URL, (event) => {
     if (onProgress && event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
   });
   const root = gltf.scene;

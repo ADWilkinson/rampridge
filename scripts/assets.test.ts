@@ -47,6 +47,7 @@ describe("lock, compare and copy", () => {
       "public/manifest.webmanifest": "{}",
       "vercel.json": "{}",
       "src/styles/fonts.css": "",
+      "src/game/render/worldScene.ts": "const WORLD_URL = `${import.meta.env.BASE_URL}game/world/minimap.png`;",
       "api/_lib/shareCard.ts": "",
       "api/_lib/sharePage.ts": "",
       "shared/world-meta.json": JSON.stringify({ cache: { name: "osrs-1_2000-01-01" } }),
@@ -121,15 +122,17 @@ describe("lock, compare and copy", () => {
     const root = fixture();
     const dest = exportOf(root);
     fs.writeFileSync(path.join(dest, "index.html"), '<link rel="preload" href="/game/world/new.glb">');
+    fs.writeFileSync(path.join(dest, "src/game/render/worldScene.ts"), "const WORLD_URL = `${import.meta.env.BASE_URL}game/world/newer.glb`;");
     fs.writeFileSync(path.join(dest, "src/game/osrs/catalog.generated.ts"), 'export const ACTOR_DATA_HASH = "000000000000";\nexport const ACTOR_DATA_BYTES = 6;\n');
     fs.writeFileSync(path.join(dest, "src/lib/spritePack.generated.ts"), 'export const SPRITE_PACK_HASH = "111111111111";\nexport const SPRITE_PACK_BYTES = 7;\n');
     fs.writeFileSync(path.join(dest, "shared/world-meta.json"), JSON.stringify({ cache: { name: "osrs-2_2000-02-01" } }));
     const problems = copyLockedAssets(root, dest);
-    expect(problems).toHaveLength(4);
+    expect(problems).toHaveLength(5);
     expect(problems[0]).toMatch(/index\.html uses public\/game\/world\/new\.glb/);
-    expect(problems[1]).toMatch(/catalog\.generated\.ts describes actors\.bin 000000000000/);
-    expect(problems[2]).toMatch(/spritePack\.generated\.ts describes pack\.bin 111111111111/);
-    expect(problems[3]).toMatch(/world-meta\.json was baked from cache osrs-2_2000-02-01/);
+    expect(problems[1]).toMatch(/worldScene\.ts uses public\/game\/world\/newer\.glb/);
+    expect(problems[2]).toMatch(/catalog\.generated\.ts describes actors\.bin 000000000000/);
+    expect(problems[3]).toMatch(/spritePack\.generated\.ts describes pack\.bin 111111111111/);
+    expect(problems[4]).toMatch(/world-meta\.json was baked from cache osrs-2_2000-02-01/);
   });
 
   it("refuses a lock entry that git tracks", () => {
