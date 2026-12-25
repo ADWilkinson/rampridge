@@ -222,7 +222,7 @@ never import them statically from a title-path module.
 
 | Where | Runs with | What |
 |---|---|---|
-| `src/**/*.test.ts`, `shared/**`, `api/**`, `scripts/**` | `bun run test` (in `bun run check`, and CI on every push) | Unit tests (Vitest, node environment). Colocated with the code; `src/peer` uses `__tests__/`. API handlers run against `memoryDb`. Tests that read the baked assets skip when `public/game` is absent. |
+| `src/**/*.test.ts`, `shared/**`, `api/**`, `scripts/**` | `bun run test` (in `bun run check`, and CI on every pull request) | Unit tests (Vitest, node environment). Colocated with the code; `src/peer` uses `__tests__/`. API handlers run against `memoryDb`. Tests that read the baked assets skip when `public/game` is absent. |
 | `tests/fork` | `bun run test:fork` | Live public quotes and anonymous signing refusal, seller deposits, wallet flows and a replay of a V4 reservation and settlement on a local Base fork |
 | `tests/send-fork` | its own `vitest.config.ts` | The USDC send path on a fork, including lost outcomes |
 | `tests/buy-parity/golden` | `bun run test:parity` | Historical V4 signal, recovery, cancellation and settlement, V3 receipt and calldata replays, and the current SDK refusal of V3 writes |
