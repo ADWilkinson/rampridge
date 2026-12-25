@@ -196,9 +196,10 @@ docs/         design.md (product spec), runbook.md (operations)
 Title = shell + engine + game assets. Title idle = the realtime client and
 world screen, then the light interfaces and the merchants (Peer SDK). World
 idle or on demand = the trading interfaces, the Peer SDKs, Privy and
-WalletConnect. `src/app/titleGraph.test.ts` keeps the Peer SDKs, the wallet
-stack, viem and Firebase out of the title's static graph; never import them
-statically from a title-path module.
+WalletConnect. Only entering opens the realtime connection: beside the join,
+then watching the world the join names. `src/app/titleGraph.test.ts` keeps the
+Peer SDKs, the wallet stack, viem and Firebase out of the title's static graph;
+never import them statically from a title-path module.
 
 ## Conventions
 

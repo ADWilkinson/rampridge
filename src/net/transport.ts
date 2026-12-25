@@ -56,15 +56,10 @@ export interface FirebaseWorldConfig {
 const APP_NAME = "rampridge-world";
 /** Databases already pointed at the emulator: the SDK allows it once, before first use. */
 const onEmulator = new WeakSet<Database>();
-/**
- * A stopped transport takes the connection offline one task later, so a hop
- * (stop this world's view, start the next one's straight away) keeps the
- * socket open instead of reporting a lost connection.
- */
-const goingOffline = new WeakMap<Database, ReturnType<typeof setTimeout>>();
+/** Who needs each database's connection (a world's view, a join in progress), and the timer that closes it. */
+const connections = new WeakMap<Database, { users: number; closing?: ReturnType<typeof setTimeout> }>();
 
-/** Throws if the SDK cannot be initialised with this configuration. */
-export function createFirebaseTransport(config: FirebaseWorldConfig, world: number): WorldTransport {
+function databaseFor(config: FirebaseWorldConfig): Database {
   // Public reads need only the database URL; empty optional fields would be rejected, so omit them.
   const options: FirebaseOptions = { databaseURL: config.databaseURL };
   if (config.projectId) options.projectId = config.projectId;
@@ -77,13 +72,43 @@ export function createFirebaseTransport(config: FirebaseWorldConfig, world: numb
     connectDatabaseEmulator(db, host!, Number(port));
     onEmulator.add(db);
   }
+  return db;
+}
+
+/**
+ * Opens the connection, or shares the open one, until the returned function
+ * is called. The last user to let go takes it offline one task later, so a
+ * hop (stop this world's view, start the next one's straight away) keeps the
+ * socket open instead of reporting a lost connection.
+ */
+function holdConnection(db: Database): () => void {
+  const connection = connections.get(db) ?? { users: 0 };
+  connections.set(db, connection);
+  clearTimeout(connection.closing);
+  connection.users++;
+  goOnline(db);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    if (--connection.users === 0) connection.closing = setTimeout(() => goOffline(db), 0);
+  };
+}
+
+/** Connects without watching any world. Returns the function that lets go; throws like createFirebaseTransport. */
+export function openFirebaseConnection(config: FirebaseWorldConfig): () => void {
+  return holdConnection(databaseFor(config));
+}
+
+/** Throws if the SDK cannot be initialised with this configuration. */
+export function createFirebaseTransport(config: FirebaseWorldConfig, world: number): WorldTransport {
+  const db = databaseFor(config);
+  let release: (() => void) | null = null;
   let unsubscribes: Unsubscribe[] = [];
 
   return {
     start(sink) {
-      clearTimeout(goingOffline.get(db));
-      goingOffline.delete(db);
-      goOnline(db);
+      release ??= holdConnection(db);
       sink.status("connecting");
       const onError = (err: Error) => {
         console.warn("[world] realtime listener cancelled:", err.message);
@@ -135,14 +160,8 @@ export function createFirebaseTransport(config: FirebaseWorldConfig, world: numb
     stop() {
       for (const unsubscribe of unsubscribes) unsubscribe();
       unsubscribes = [];
-      clearTimeout(goingOffline.get(db));
-      goingOffline.set(
-        db,
-        setTimeout(() => {
-          goingOffline.delete(db);
-          goOffline(db);
-        }, 0),
-      );
+      release?.();
+      release = null;
     },
   };
 }

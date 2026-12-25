@@ -11,7 +11,7 @@ import { CHAT_MAX_AGE_MS, type ChatRecord, type PlayerRecord, type WorldEventRec
 import { parseChatRecord, parsePlayerRecord, parseWorldEventRecord } from "@shared/validate";
 import type { ConnectionStatus } from "./store";
 import { serverNow, useWorldStore } from "./store";
-import { CHAT_HISTORY, createFirebaseTransport, createSseTransport } from "./transport";
+import { CHAT_HISTORY, createFirebaseTransport, createSseTransport, openFirebaseConnection } from "./transport";
 import type { ChildOp, TransportSink, WorldStream, WorldTransport } from "./transport";
 
 export type WorldClientEvent =
@@ -218,6 +218,21 @@ export class WorldClient {
     if (ids.length === 0) return;
     const before = ordered.find(([key]) => this.chatWindow.has(key))?.[1].t ?? Infinity;
     this.emit({ type: "chatPurged", ids, pids: [...pids], before });
+  }
+}
+
+/**
+ * Opens the realtime connection before the world is known, so its handshakes
+ * run while the join does and the world's view starts on an open socket. It
+ * watches nothing. Call the returned function once the view is open or the
+ * join has failed: a connection no view uses closes.
+ */
+export function openRealtime(): () => void {
+  try {
+    return openFirebaseConnection(FIREBASE_CONFIG);
+  } catch {
+    // The view reports it and uses the event stream, which has nothing to open before the world is known.
+    return () => undefined;
   }
 }
 

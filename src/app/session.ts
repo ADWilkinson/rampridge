@@ -149,14 +149,16 @@ export class WorldSession {
   /**
    * Joins a world with `appearance` (`request`: "auto", or a world number the
    * server honours when it has room), opens that world's realtime view and
-   * places the local player where the server put it. Resolves with the world;
-   * rejects with the API error when the join fails.
+   * places the local player where the server put it. The realtime connection
+   * opens while the join is on its way; which world to watch is the join's
+   * answer. Resolves with the world; rejects with the API error when the join
+   * fails.
    */
   async enter(session: Session, appearance: Appearance, request: WorldRequest = "auto"): Promise<number> {
     this.appearance = appearance;
     this.firstRequest = request;
     // Normally already in: the realtime client downloads while the title shows.
-    const client = loadWorldClient();
+    const connection = loadWorldClient().then(({ openRealtime }) => openRealtime());
     this.presence?.stop();
     const since = serverNow() - JOIN_SLACK_MS;
     this.rejoinNotice.inWorld = false;
@@ -172,7 +174,8 @@ export class WorldSession {
     this.presence = presence;
     let world: number;
     try {
-      await Promise.all([presence.rejoin(), client]);
+      await Promise.all([presence.rejoin(), connection]);
+      if (this.presence !== presence) throw new Error("You left the bank.");
       this.firstRequest = null;
       const joined = getSession()?.world;
       if (!joined) throw new ApiError(500, "server", "The bank didn't say which world you are on. Please try again.");
@@ -183,6 +186,12 @@ export class WorldSession {
       this.presence = null;
       this.firstRequest = null;
       throw err;
+    } finally {
+      // The world's view keeps the connection open from here; after a failed join nothing does.
+      connection.then(
+        (release) => release(),
+        () => undefined,
+      );
     }
     const record = await waitForRecord(session.pid, since, RECORD_WAIT_MS);
     this.place(session, record);
