@@ -1,5 +1,5 @@
 import { getAddress, zeroAddress, type Address, type Hex } from "viem";
-import { entryPoint06Address, entryPoint07Address, entryPoint08Address } from "viem/account-abstraction";
+import { entryPoint06Address, entryPoint07Address, entryPoint08Address, entryPoint09Address } from "viem/account-abstraction";
 import { PEER_CONTRACTS, USDC_ADDRESS } from "@/config";
 
 /**
@@ -14,6 +14,7 @@ export const TRAP_CONTRACTS: ReadonlyMap<string, string> = new Map<string, strin
   [entryPoint06Address.toLowerCase(), "the ERC-4337 EntryPoint contract"],
   [entryPoint07Address.toLowerCase(), "the ERC-4337 EntryPoint contract"],
   [entryPoint08Address.toLowerCase(), "the ERC-4337 EntryPoint contract"],
+  [entryPoint09Address.toLowerCase(), "the ERC-4337 EntryPoint contract"],
   ["0xca11bde05977b3631167028862be2a173976ca11", "the Multicall3 contract"],
   ["0x4200000000000000000000000000000000000006", "the WETH token contract"],
 ]);
