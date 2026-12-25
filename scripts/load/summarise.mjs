@@ -11,11 +11,10 @@
  *
  * Each player hears every other player in their own world, so traffic per
  * client grows linearly with the size of its world. It is fitted as b*n by
- * least squares through the origin, with one point per world in each run
- * (reports from before worlds count as one world). N players in worlds of n
- * download N*b*n; the same N in one room download N*b*N. Billing adds TLS
- * framing to every message and a handshake per connection (Firebase's
- * figures: ~3.5 KB, tens of bytes per message).
+ * least squares through the origin, with one point per world in each run. N
+ * players in worlds of n download N*b*n; the same N in one room download
+ * N*b*N. Billing adds TLS framing to every message and a handshake per
+ * connection (Firebase's figures: ~3.5 KB, tens of bytes per message).
  */
 
 import { readFileSync } from "node:fs";
@@ -57,16 +56,7 @@ const fmt = (n, digits = 0) => (n === null || n === undefined ? "-" : Number(n).
 
 /** The run's worlds: { clients, downBytesPerClientPerMinute, framesPerClientPerMinute, messagesPerSecond } each. */
 function worldsOf(run) {
-  const worlds = run.realtime.worlds;
-  if (worlds && Object.keys(worlds).length) return Object.values(worlds).filter((w) => w.clients > 0);
-  return [
-    {
-      clients: run.clients,
-      downBytesPerClientPerMinute: run.realtime.downBytesPerClientPerMinute,
-      framesPerClientPerMinute: run.realtime.framesPerClientPerMinute,
-      messagesPerSecond: run.realtime.roomFramesPerSecond,
-    },
-  ];
+  return Object.values(run.realtime.worlds).filter((w) => w.clients > 0);
 }
 
 /** Requests per player per minute while playing (ramp counted at half). */
