@@ -2,21 +2,26 @@
  * Checks the bake's outputs (no OSRS cache needed), so the engine/UI
  * contracts hold: walkable and reachable gameplay tiles using the masks
  * world-meta.json documents (shared/, committed), and for the files in
- * public/game: manifests that point at real files, and a plane-0-only GLB. public/game is Jagex's art and is not
+ * public/game: manifests that point at real files, and a plane-0-only GLB that
+ * the game's loader can lay out. public/game is Jagex's art and is not
  * committed, so those checks skip until `bun run setup:assets` has baked it.
  */
 import fs from "node:fs";
 import path from "node:path";
 
+import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 
+import { layOutObjects } from "../../../src/game/render/worldObjects";
 import { SPRITE_PACK, SPRITE_PACK_BYTES } from "../../../src/lib/spritePack.generated";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p));
 const json = <T>(p: string) => JSON.parse(read(p).toString("utf8")) as T;
 /** Whether this checkout has the baked public/game (it is not in git). */
-const baked = fs.existsSync(path.join(ROOT, "public/game/world/varrock-west-bank.glb"));
+const WORLD = "public/game/world/varrock-west-bank-objects.glb";
+const baked = fs.existsSync(path.join(ROOT, WORLD));
 
 interface Tile {
   x: number;
@@ -213,6 +218,21 @@ function pngSize(p: string): { w: number; h: number } {
   return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
 }
 
+/** The parts of a .glb these tests read: its JSON and its binary chunk. */
+interface Gltf {
+  nodes: { name?: string; mesh?: number; translation?: number[]; scale?: number[] }[];
+  meshes: { primitives: { attributes: Record<string, number>; indices?: number }[] }[];
+  accessors: { bufferView: number; byteOffset?: number; componentType: 5122 | 5123 | 5125; type: "SCALAR" | "VEC2" | "VEC3" }[];
+  bufferViews: { extensions: { EXT_meshopt_compression: { byteOffset?: number; byteLength: number; byteStride: number; count: number; mode: string; filter?: string } } }[];
+  extensionsUsed: string[];
+}
+function readGlb(p: string): { doc: Gltf; bin: Uint8Array } {
+  const b = read(p);
+  expect(b.subarray(0, 4).toString("ascii"), p).toBe("glTF");
+  const end = 20 + b.readUInt32LE(12);
+  return { doc: JSON.parse(b.subarray(20, end).toString("utf8")) as Gltf, bin: b.subarray(end + 8) };
+}
+
 describe.skipIf(!baked)("asset manifests", () => {
   it("sprite manifest entries match their PNGs", () => {
     const m = json<Record<string, { file: string; w: number; h: number; offsetX: number; offsetY: number }>>("public/game/sprites/manifest.json");
@@ -282,18 +302,53 @@ describe.skipIf(!baked)("asset manifests", () => {
   });
 
   it("world GLB ships plane0 only, with meshopt compression", () => {
-    const b = read("public/game/world/varrock-west-bank.glb");
-    expect(b.subarray(0, 4).toString("ascii")).toBe("glTF");
-    const len = b.readUInt32LE(12);
-    const doc = JSON.parse(b.subarray(20, 20 + len).toString("utf8")) as {
-      nodes: { name?: string; mesh?: number }[];
-      extensionsUsed: string[];
-    };
+    const { doc } = readGlb(WORLD);
     const names = doc.nodes.map((n) => n.name);
     expect(doc.nodes.find((n) => n.name === "plane0")?.mesh).toBeDefined();
     // The engine never shows the upper floors and roofs, so they are not exported.
     for (const p of ["plane1", "plane2", "plane3"]) expect(names).not.toContain(p);
     expect(doc.extensionsUsed).toEqual(expect.arrayContaining(["EXT_meshopt_compression", "KHR_mesh_quantization", "KHR_materials_unlit"]));
+  });
+
+  it("world GLB lays out into the whole area, with an object on every booth's tile", async () => {
+    await MeshoptDecoder.ready;
+    const { doc, bin } = readGlb(WORLD);
+    const numbers = (accessor: number | undefined) => {
+      const { bufferView, byteOffset: start = 0, componentType, type } = doc.accessors[accessor!]!;
+      const { byteOffset = 0, byteLength, byteStride, count, mode, filter } = doc.bufferViews[bufferView]!.extensions.EXT_meshopt_compression;
+      const bytes = new Uint8Array(count * byteStride);
+      MeshoptDecoder.decodeGltfBuffer(bytes, count, byteStride, bin.subarray(byteOffset, byteOffset + byteLength), mode, filter);
+      const array = new { 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array }[componentType](bytes.buffer);
+      return { array, stride: byteStride / array.BYTES_PER_ELEMENT, offset: start / array.BYTES_PER_ELEMENT, size: { SCALAR: 1, VEC2: 2, VEC3: 3 }[type] };
+    };
+    // Interleaved, as three's GLTFLoader hands them over: the file pads every item to four bytes.
+    const attribute = (accessor: number | undefined) => {
+      const { array, stride, offset, size } = numbers(accessor);
+      return new InterleavedBufferAttribute(new InterleavedBuffer(array, stride), size, offset);
+    };
+    const node = (name: string) => doc.nodes.find((n) => n.name === name)!;
+    const surface = doc.meshes[node("plane0").mesh!]!.primitives.find((p) => p.attributes._HSL !== undefined)!;
+    const objects = new BufferGeometry().setIndex(new BufferAttribute(numbers(surface.indices).array, 1));
+    objects.setAttribute("position", attribute(surface.attributes.POSITION));
+    objects.setAttribute("_hsl", attribute(surface.attributes._HSL));
+    const placed = doc.meshes[node("placements").mesh!]!.primitives[0]!.attributes;
+    const placements = new BufferGeometry();
+    placements.setAttribute("position", attribute(placed.POSITION));
+    placements.setAttribute("_object", attribute(placed._OBJECT));
+
+    const g = layOutObjects(objects, placements);
+    expect(g.index!.count).toBeGreaterThan(objects.index!.count * 1.3);
+    // The model's node turns steps into tiles from the core room's south-west corner.
+    const { translation, scale } = node("plane0");
+    const tiles = (step: number, axis: number) => step * scale![axis]! + translation![axis]!;
+    g.computeBoundingBox();
+    const box = g.boundingBox!;
+    const area = [tiles(box.min.x, 0), tiles(box.max.x, 0), -tiles(box.max.z, 2), -tiles(box.min.z, 2)];
+    [3164 - 3176, 3207 - 3176, 3414 - 3428, 3463 - 3428].forEach((edge, i) => expect(Math.abs(area[i]! - edge)).toBeLessThan(1));
+
+    const at = placements.attributes.position!;
+    const corners = new Set(Array.from({ length: at.count }, (_, i) => [tiles(at.getX(i), 0), tiles(at.getY(i), 1), tiles(at.getZ(i), 2)].join()));
+    for (const { tile } of meta.booths) expect(corners).toContain([tile.x - 3176, meta.floorHeight, -(tile.y - 3428)].join());
   });
 
   it("ui art exists at the documented sizes", () => {

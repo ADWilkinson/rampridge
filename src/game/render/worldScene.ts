@@ -8,6 +8,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { layOutWorld } from "./worldObjects";
 
 /**
  * The baked Varrock West Bank region. Lighting is baked into vertex colours
@@ -49,7 +50,7 @@ function unlit(source: Material): MeshBasicMaterial {
 }
 
 /** index.html preloads the same URL; scripts/assets.ts checks both against the asset lock. */
-const WORLD_URL = `${import.meta.env.BASE_URL}game/world/varrock-west-bank.glb`;
+const WORLD_URL = `${import.meta.env.BASE_URL}game/world/varrock-west-bank-objects.glb`;
 
 /** The model as the engine and the dev pages draw it. */
 export async function loadWorld(onProgress?: (fraction: number) => void): Promise<LoadedWorld> {
@@ -59,6 +60,7 @@ export async function loadWorld(onProgress?: (fraction: number) => void): Promis
     if (onProgress && event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
   });
   const root = gltf.scene;
+  layOutWorld(root);
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<Material>();
   const textures = new Set<Texture>();
