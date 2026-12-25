@@ -1334,6 +1334,36 @@ describe("background re-reads of an open order", () => {
     expect(ctx.storage.load(BUYER)).toBeNull();
   });
 
+  it("asks Peer for the seller's details again only while they are missing", async () => {
+    // As in the browser, storage never keeps the seller's details.
+    const kept = memoryOrderStorage();
+    const storage: BuyDeps["storage"] = {
+      ...kept,
+      load: (owner) => {
+        const order = kept.load(owner);
+        return order && { ...order, payeeHandle: null };
+      },
+    };
+    const ctx = setup({ deps: { storage } });
+    await toAwaitingPayment(ctx);
+    ctx.fc.accountIntents.mockResolvedValue([pvIntentView()]);
+    await flush(40);
+    expect(ctx.store.getState().order?.payeeHandle).toBe("madouche");
+    const lookups = () => ctx.fetchPayeeHandle.mock.calls.length;
+
+    const known = lookups();
+    await ctx.tick();
+    await ctx.tick();
+    expect(lookups()).toBe(known);
+    expect(ctx.store.getState().order?.payeeHandle).toBe("madouche");
+
+    // An earlier look-up failed: each re-read tries again until one works.
+    ctx.store.setState({ order: { ...ctx.store.getState().order!, payeeHandle: null } });
+    await ctx.tick();
+    expect(lookups()).toBe(known + 1);
+    expect(ctx.store.getState().order?.payeeHandle).toBe("madouche");
+  });
+
   it("re-reads when the window regains focus, ending a capture for an order that was cancelled", async () => {
     const ctx = setup();
     await toAwaitingPayment(ctx);
