@@ -25,6 +25,7 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { TestProject } from "vitest/node";
+import { hideUpstream } from "../../fork/setup/upstream";
 
 /** Address whose fork balance identifies this run's anvil (no key, never used on mainnet). */
 export const FORK_MARKER = "0x00000000000000000000000000000000ba11ad01";
@@ -48,10 +49,6 @@ function upstreamUrl(): string {
     throw new Error("FORK_UPSTREAM_RPC_URL is not set: export an archive-capable Base mainnet RPC URL first (see vitest.parity.config.ts).");
   }
   return url;
-}
-
-function redact(text: string, secret: string): string {
-  return secret ? text.split(secret).join("<upstream>") : text;
 }
 
 function anvilBinary(): string {
@@ -121,14 +118,14 @@ function startProxy(listenPort: number, upstream: string): Promise<Server> {
           });
           const text = await upstreamRes.text();
           res.writeHead(upstreamRes.status, { "content-type": "application/json" });
-          res.end(redact(text, upstream));
+          res.end(hideUpstream(text, upstream));
         } catch (error) {
           res.writeHead(502, { "content-type": "application/json" });
           res.end(
             JSON.stringify({
               jsonrpc: "2.0",
               id: (parsed as { id?: unknown }).id ?? null,
-              error: { code: -32603, message: redact(`upstream failed: ${String(error)}`, upstream) },
+              error: { code: -32603, message: hideUpstream(`upstream failed: ${String(error)}`, upstream) },
             }),
           );
         }
@@ -178,7 +175,7 @@ export async function setup(project: TestProject): Promise<void> {
   });
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
-    if (anvil.exitCode !== null) throw new Error(`anvil exited (${anvil.exitCode}): ${redact(stderr, upstream).slice(0, 500)}`);
+    if (anvil.exitCode !== null) throw new Error(`anvil exited (${anvil.exitCode}): ${hideUpstream(stderr, upstream).slice(0, 500)}`);
     if ((await chainId(forkUrl)) === BASE_CHAIN_ID) {
       const marker = `0x1${randomBytes(12).toString("hex")}`;
       await rpc(forkUrl, "anvil_setBalance", [FORK_MARKER, marker]);
