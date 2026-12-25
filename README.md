@@ -211,7 +211,7 @@ every part.
 
 ### Prerequisites
 
-- [Bun](https://bun.sh) 1.2 or newer
+- [Bun](https://bun.sh) 1.3.9 or newer
 - Node.js 22.18 or newer (Vite and the scripts run on it)
 - The [Firebase CLI](https://firebase.google.com/docs/cli) and Java 17 or newer, for the Realtime Database emulator. No Firebase account is needed.
 - `unzip`, for the bake's font download
