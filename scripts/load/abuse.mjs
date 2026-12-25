@@ -21,7 +21,7 @@
 import http from "node:http";
 import { SignJWT } from "jose";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
-import { assertLocal, countingProxy, findPath, NAMESPACE, parseArgs, post, protocol, randomAppearance, rules, sleep, subscribeWorld, world, worlds } from "./lib.mjs";
+import { assertLocal, countingProxy, findPath, NAMESPACE, parseArgs, post, randomAppearance, rules, sleep, subscribeWorld, world, worlds } from "./lib.mjs";
 
 const args = parseArgs(process.argv.slice(2), {
   api: "http://localhost:5260",
@@ -251,52 +251,6 @@ const checks = {
       `muted chat ${muted.status} "${muted.json?.error}" (retry in ${Math.round((muted.json?.retryAfterMs ?? 0) / 60_000)} min); banned join ${banned.status}`,
     );
     await emu(`moderation/${p.pid}`, { method: "DELETE" });
-  },
-
-  async oldClientCompat() {
-    // Clients deployed before this change hide a player whose ls is 45 s old and drop records their validator rejects.
-    const validate = await import("../../shared/validate.ts");
-    const proxy = await countingProxy(args.emulator);
-    const counters = {};
-    const players = [];
-    for (let i = 0; i < 4; i++) players.push(await joined());
-    const view = await subscribeWorld("compat-watch", proxy.port, counters, players[0].world);
-    for (const p of players.slice(1)) if (p.world !== players[0].world) await join(p, players[0].world, true);
-    const pids = new Set(players.map((p) => p.pid));
-    let maxAge = 0;
-    let invalid = 0;
-    let seen = 0;
-    const started = Date.now();
-    const beats = players.map(async (p, i) => {
-      await sleep(i * 3_000);
-      while (Date.now() - started < 70_000) {
-        await act(p.token, { type: "heartbeat" });
-        const record = view.players.get(p.pid);
-        const here = record ? world.currentTiles(record, Date.now()).at(-1) : null;
-        const next = here && [{ x: here.x + 1, y: here.y }, { x: here.x - 1, y: here.y }].find((t) => world.canStep(rules.grid, here, t));
-        if (next) await act(p.token, { type: "move", path: [here, next], run: false });
-        await sleep(protocol.HEARTBEAT_MS);
-      }
-    });
-    const sampler = setInterval(() => {
-      for (const pid of pids) {
-        const record = view.players.get(pid);
-        if (!record) continue;
-        seen++;
-        if (!validate.parsePlayerRecord(record)) invalid++;
-        maxAge = Math.max(maxAge, view.serverNow() - record.ls);
-      }
-    }, 500);
-    await Promise.all(beats);
-    clearInterval(sampler);
-    await view.stop();
-    await proxy.close();
-    for (const p of players) await act(p.token, { type: "leave" });
-    report(
-      "clients deployed before this change",
-      invalid === 0 && maxAge < 45_000 ? "PASS" : "GAP",
-      `${seen} samples, ${invalid} records an old client would drop, oldest ls seen ${(maxAge / 1000).toFixed(1)} s (old clients hide at 45 s)`,
-    );
   },
 
   async fragments() {

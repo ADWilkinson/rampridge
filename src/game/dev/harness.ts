@@ -1,9 +1,8 @@
 /**
  * Engine dev harness (dev/engine.html): runs the real engine against the
  * baked world with simulated remote players walking random routes, two
- * merchants, a player with a stall, the minimap and compass, a plain HTML
+ * merchants, a player with a stall, the minimap, a plain HTML
  * context menu and a message log. Query parameters:
- *   ?actors=seed   use the research seed models instead of the OSRS runtime
  *   ?debug=1       draw the collision grid and tile coordinates
  *   ?view=default|rotated|zoomed|title|menu   stage a view for screenshots
  *   ?players=N     number of simulated players (default 8)
@@ -103,10 +102,8 @@ const minimapFrame = el("div", {
   zIndex: "5",
 });
 const minimap = el("canvas", { width: "152px", height: "152px", borderRadius: "50%", display: "block", cursor: "pointer" }, minimapFrame);
-const compass = el("canvas", { position: "fixed", right: "158px", top: "6px", width: "34px", height: "34px", cursor: "pointer", zIndex: "6" });
 const dpr = Math.min(window.devicePixelRatio || 1, 2);
 minimap.width = minimap.height = Math.round(152 * dpr);
-compass.width = compass.height = Math.round(34 * dpr);
 
 const controls = el("div", { position: "fixed", right: "8px", bottom: "8px", display: "flex", gap: "6px", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "60vw", zIndex: "5" });
 function button(label: string, onClick: () => void): HTMLButtonElement {
@@ -244,7 +241,6 @@ async function main(): Promise<void> {
   if (titleMode) engine.setTitleMode(true);
   engine.mount(host);
   engine.attachMinimap(minimap);
-  engine.attachCompass(compass);
   // Like the game frame: overhead text keeps out from under the minimap.
   const exclude = () => {
     const r = minimapFrame.getBoundingClientRect();

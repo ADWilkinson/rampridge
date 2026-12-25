@@ -33,8 +33,7 @@
  * --watch name=pid,... --out file.json.
  */
 
-import { fork } from "node:child_process";
-import { execFileSync } from "node:child_process";
+import { execFileSync, fork } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
@@ -286,22 +285,19 @@ async function runWorker() {
   const perSocketDown = [];
   let totalDown = 0;
   let totalUp = 0;
-  let totalFrames = 0;
   for (const proxy of resolved.values()) {
     perSocketDown.push(...proxy.sockets.map((socket) => socket.down));
     totalDown += proxy.totals.down;
     totalUp += proxy.totals.up;
-    totalFrames += proxy.totals.frames;
     await proxy.close();
   }
 
   const steadyWorlds = {};
   if (steadyStart && steadyStop) {
     for (const [id, end] of Object.entries(steadyStop.byWorld)) {
-      const begin = steadyStart.byWorld[id] ?? { down: 0, frames: 0, counters: {}, clients: 0 };
+      const begin = steadyStart.byWorld[id] ?? { down: 0, frames: 0, counters: {} };
       steadyWorlds[id] = {
         clients: end.clients,
-        clientsAtStart: begin.clients,
         down: end.down - begin.down,
         frames: end.frames - begin.frames,
         counters: Object.fromEntries(Object.keys(end.counters).map((k) => [k, end.counters[k] - (begin.counters[k] ?? 0)])),
@@ -317,7 +313,6 @@ async function runWorker() {
     steady: steadyStart && steadyStop ? { ms: steadyStop.at - steadyStart.at, worlds: steadyWorlds } : null,
     totalDown,
     totalUp,
-    totalFrames,
     perSocketDown,
   });
 }
@@ -448,10 +443,8 @@ async function runParent() {
     0,
   );
   const limited = Object.values(merged.statuses).reduce((sum, byStatus) => sum + (byStatus["429"] ?? 0), 0);
-  const steadyRequests = {};
   const actionTypes = Object.keys(merged.latencies);
   const latency = Object.fromEntries(actionTypes.map((type) => [type, summarise(merged.latencies[type])]));
-  for (const type of actionTypes) steadyRequests[type] = merged.latencies[type].length;
 
   const resources = {};
   for (const [name] of watch) {

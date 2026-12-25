@@ -14,14 +14,13 @@ export function cycleOption(options: readonly DesignerOption[], current: number,
 
 /**
  * Appearance for the other body type. Like the 2007 designer, changing the
- * body resets every kit to that body's defaults (body B gets the clean chin,
- * never a beard); colours are kept. Kit options are positional per body, so
+ * body resets every kit to that body's first option, the client's default
+ * (body B gets the clean chin, never a beard); colours are kept. Kit options are positional per body, so
  * carrying an index across would pick an unrelated kit.
  */
 export function switchBody(appearance: Appearance, catalog: DesignerCatalog, body: 0 | 1): Appearance {
   if (appearance.body === body) return appearance;
-  const kits = catalog.defaults?.[body] ?? (catalog.kits[body].map((opts) => opts[0]?.index ?? 0) as Appearance["kits"]);
-  return { ...appearance, body, kits: [...kits] as Appearance["kits"] };
+  return { ...appearance, body, kits: catalog.kits[body].map((opts) => opts[0]?.index ?? 0) as Appearance["kits"] };
 }
 
 /**
