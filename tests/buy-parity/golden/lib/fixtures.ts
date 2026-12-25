@@ -74,14 +74,6 @@ export interface GoldenFulfilment {
     dataHash: Hex;
     postIntentHookData: Hex;
   };
-  payeeLookup: {
-    /** Curator returned a handle for (platform, payeeDetails). */
-    found: boolean;
-    /** keccak256(utf8(handle)) of that handle, never the handle itself. */
-    handleKeccak: Hex | null;
-    /** keccak256(utf8(handle)) equals the on-chain payee hash. */
-    handleHashesToPayee: boolean;
-  };
 }
 
 export interface GoldenFixtureFile {

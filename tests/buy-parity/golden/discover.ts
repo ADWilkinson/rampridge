@@ -1,7 +1,8 @@
 /**
  * Builds tests/buy-parity/golden/fixtures/fulfilments.json from real buyer
- * fulfilments on Base (read-only: eth_getLogs, transactions, traces, and one
- * Curator payee lookup per case; nothing is signed or sent).
+ * fulfilments on Base (read-only: eth_getLogs, transactions and traces; nothing
+ * is signed or sent). The file is public: never add a seller's payment handle,
+ * or a hash of one that isn't already on the chain.
  *
  *   FORK_UPSTREAM_RPC_URL=<archive-capable Base RPC> bun tests/buy-parity/golden/discover.ts
  *
@@ -20,7 +21,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
-  apiGetPayeeDetails,
   getContracts,
   getCurrencyCodeFromHash,
   getPaymentMethodsCatalog,
@@ -32,8 +32,6 @@ import {
   decodeFunctionResult,
   encodeFunctionData,
   getAddress,
-  keccak256,
-  stringToHex,
   type Abi,
   type Address,
   type Hex,
@@ -56,7 +54,6 @@ import {
 import { FIXTURE_PATH, type GoldenFixtureFile, type GoldenFulfilment } from "./lib/fixtures";
 import { scrub, upstreamRpc } from "./lib/rpc";
 
-const PEER_API_URL = "https://api.zkp2p.xyz";
 const contracts = getContracts(8453, "production");
 const ORCHESTRATOR = getAddress(contracts.addresses.orchestratorV3 as Address);
 const ORCH_ABI = contracts.abis.orchestratorV3 as Abi;
@@ -157,18 +154,6 @@ async function findSignalLog(intentHash: Hex, beforeBlock: bigint): Promise<RawL
     if (logs.length > 0) return logs[0] as RawLog;
   }
   throw new Error(`no IntentSignaled for ${intentHash}`);
-}
-
-async function payeeLookup(platform: string, payeeDetails: Hex): Promise<GoldenFulfilment["payeeLookup"]> {
-  try {
-    const response = await apiGetPayeeDetails({ processorName: platform, hashedOnchainId: payeeDetails }, PEER_API_URL, 15_000);
-    const handle = response.responseObject?.offchainId || null;
-    if (!handle) return { found: false, handleKeccak: null, handleHashesToPayee: false };
-    const handleKeccak = keccak256(stringToHex(handle));
-    return { found: true, handleKeccak, handleHashesToPayee: handleKeccak.toLowerCase() === payeeDetails.toLowerCase() };
-  } catch {
-    return { found: false, handleKeccak: null, handleHashesToPayee: false };
-  }
 }
 
 interface Candidate {
@@ -291,7 +276,6 @@ async function buildCase(candidate: Candidate, ordinal: number): Promise<GoldenF
       dataHash: proof.dataHash,
       postIntentHookData: fulfil.args.postIntentHookData,
     },
-    payeeLookup: await payeeLookup(platform, details.snapshot.payeeDetails),
   };
 }
 
