@@ -10,16 +10,11 @@ export interface TitleScreenProps {
   /** Opens wallet login (Privy). */
   onExistingUser: () => void;
   onHowItWorks: () => void;
-  peerHref?: string;
   termsHref?: string;
   /** Which action is in progress. */
   busy?: "play" | "login" | null;
   /** Plain-English error from the last attempt. */
   error?: string | null;
-  /** Logo image; the gold wordmark shows until it has loaded, and stays if it fails. */
-  logoSrc?: string;
-  /** Rendered above the title box (e.g. the How it works scroll). */
-  children?: ReactNode;
   className?: string;
 }
 
@@ -51,12 +46,9 @@ export function TitleScreen({
   onPlay,
   onExistingUser,
   onHowItWorks,
-  peerHref = "https://peer.xyz",
   termsHref = "/terms",
   busy = null,
   error = null,
-  logoSrc = "/game/ui/logo.png",
-  children,
   className,
 }: TitleScreenProps) {
   const [logo, setLogo] = useState<"loading" | "loaded" | "failed">("loading");
@@ -64,7 +56,8 @@ export function TitleScreen({
   const boxRef = useRef<HTMLDivElement>(null);
   // The 360px box and its buttons shrink as one unit on phones narrower than the box plus gutters.
   const scale = useFitScale(boxRef, true, 0);
-  const showImage = Boolean(logoSrc) && logo !== "failed";
+  // The gold wordmark shows until the logo has loaded, and stays if it fails.
+  const showImage = logo !== "failed";
   return (
     <div className={cx("rs-title rs-game", className)}>
       <div className="rs-title__logo">
@@ -74,7 +67,7 @@ export function TitleScreen({
               // Already decoded (cache): the load event may have fired before React listened.
               if (img?.complete && img.naturalWidth > 0) setLogo("loaded");
             }}
-            src={logoSrc}
+            src="/game/ui/logo.png"
             alt={logo === "loaded" ? "RampRidge" : ""}
             width={1272}
             height={198}
@@ -113,7 +106,7 @@ export function TitleScreen({
           How it works
         </button>
         <span aria-hidden="true">|</span>
-        <a className="rs-textbtn rs-textbtn--yellow rs-p12" href={peerHref} target="_blank" rel="noreferrer">
+        <a className="rs-textbtn rs-textbtn--yellow rs-p12" href="https://peer.xyz" target="_blank" rel="noreferrer">
           Peer
         </a>
         <span aria-hidden="true">|</span>
@@ -121,7 +114,6 @@ export function TitleScreen({
           Terms
         </a>
       </nav>
-      {children}
     </div>
   );
 }

@@ -47,7 +47,7 @@ export interface GameFrameProps {
  * Desktop players can hide the HUD to film the bank (Alt+H, or Settings);
  * H or Esc brings it back, and so does any interface or chatbox question.
  * On monitors of 2200x1200 CSS pixels and up the HUD and interfaces draw at
- * 2x (--rs-ui-zoom in styles/tokens.css, UI_ZOOM_QUERY in kit/layout.ts).
+ * 2x (--rs-ui-zoom in styles/tokens.css).
  */
 export function GameFrame(props: GameFrameProps) {
   return (

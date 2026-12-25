@@ -37,11 +37,8 @@
 .rs-c-orange { color: var(--rs-orange); }
 .rs-c-yellow { color: var(--rs-yellow); }
 .rs-c-white { color: var(--rs-white); }
-.rs-c-black { color: var(--rs-black); }
 .rs-c-red { color: var(--rs-red); }
 .rs-c-green { color: var(--rs-green); }
-.rs-c-cyan { color: var(--rs-cyan); }
-.rs-c-blue { color: var(--rs-chat-public); }
 .rs-c-darkred { color: var(--rs-dark-red); }
 .rs-c-grey { color: var(--rs-grey-text); }
 /* Errors and hints on stone (tokens.css): legible versions of red and grey. */
