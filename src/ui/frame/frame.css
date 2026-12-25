@@ -184,9 +184,7 @@
  * draw at 2x with CSS zoom, sprites staying pixelated, and the 3D view stays
  * at 1x. Menus and tooltips (kit.css) zoom the same way. Positions are in
  * each layer's own CSS pixels, so the interface layer's 165px gap above the
- * chatbox doubles with it. The minimap stays at 1x: the engine maps a click
- * on it from screen pixels at 1:1 (src/game/overlay/minimap.ts), so a zoomed
- * minimap would walk twice as far.
+ * chatbox doubles with it. The minimap stays at 1x.
  */
 .rs-gameframe__mouseover,
 .rs-gameframe__hud-hint,

@@ -40,7 +40,7 @@ const LIVE: BuyUiDeps = {
 
 const DepsContext = createContext<BuyUiDeps>(LIVE);
 
-/** Dev and test wiring only; the shell never needs it. */
+/** Replaces some of the live dependencies: practice trades (Practice.tsx), the dev harness and tests. */
 export function BuyUiDepsProvider({ value, children }: { value: Partial<BuyUiDeps>; children: ReactNode }) {
   const merged = useMemo(() => ({ ...LIVE, ...value }), [value]);
   return <DepsContext.Provider value={merged}>{children}</DepsContext.Provider>;

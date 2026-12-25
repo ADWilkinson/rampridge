@@ -97,7 +97,7 @@ describe("prepareSpreadSell", () => {
     expect(spreadTuples![0]![0]).toEqual({ ...gbp, oracleRateConfig: { ...gbp.oracleRateConfig, spreadBps: 100 } });
     expect(spreadTuples![0]![0]!.minConversionRate).toBe(1n);
 
-    // Approve then createDeposit, both attributed; Venmo needs a Peer Pay policy afterwards.
+    // Approve then createDeposit, both attributed.
     expect(result.txs).toHaveLength(2);
     expect(result.txs[0]!.data.endsWith(getAttributionDataSuffix(sellAttributionCodes()).slice(2))).toBe(true);
     expect(result.txs[1]).toEqual({ to: ESCROW_V2, data: "0xc0ffee", value: 0n, chainId: 8453 });

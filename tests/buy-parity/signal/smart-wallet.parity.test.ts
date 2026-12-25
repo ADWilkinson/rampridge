@@ -11,7 +11,7 @@
  *   `EntryPoint.handleOps` on the fork with the owner's real signature.
  * - The CDP paymaster policy cannot be queried without its key, so every
  *   `to` in every operation must be on its contract allowlist: USDC,
- *   EscrowV2, OrchestratorV3, WhitelistPolicy.
+ *   EscrowV2, OrchestratorV3, LegacyWhitelistPolicy.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
