@@ -3,13 +3,12 @@
  * frame, which the title shows until the world has downloaded and the engine
  * has drawn it live (src/app/boot.ts). The engine draws it here too, from the
  * baked world and actors, in headless Chrome on a throwaway dev server.
- * Without Chrome the step is skipped: the game then keeps its loading bar
- * until the world is in.
+ * Without Chrome or the repository's own packages the step is skipped: the
+ * game then keeps its loading bar until the world is in.
  */
 import fs from "node:fs";
 import { createServer as createPortProbe } from "node:net";
 import path from "node:path";
-import { createServer } from "vite";
 
 import { CHROME_PATH, openChrome } from "../lib/chrome";
 import { REPO_DIR, UI_DIR, rel, writeIfChanged } from "../lib/paths";
@@ -43,6 +42,12 @@ export async function bakeTitle(): Promise<void> {
     console.log(`  title: no Chrome at ${CHROME_PATH} (set CHROME_PATH), the title pictures are left as they are`);
     return;
   }
+  if (!fs.existsSync(path.join(REPO_DIR, "node_modules/vite"))) {
+    console.log("  title: the repository's own packages aren't installed (bun install in its root), the title pictures are left as they are");
+    return;
+  }
+  // Loaded here, so that every other step works with the bake's packages alone.
+  const { createServer } = await import("vite");
   const port = await freePort();
   const server = await createServer({ root: REPO_DIR, logLevel: "error", server: { host: "127.0.0.1", port, hmr: false } });
   try {

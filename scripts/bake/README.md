@@ -31,8 +31,9 @@ below) and Google Chrome for the wordmark in the `ui` step and the `title`
 step (`CHROME_PATH` overrides the macOS default; profiles are throwaway temp
 dirs under `SHOOT_PROFILE_ROOT` or the OS temp dir). Without Chrome the bake
 keeps the committed `logo.png` and `privy-logo.png` and makes no title picture:
-the game then shows its loading bar until the world is in. A full bake takes
-about 30 s.
+the game then shows its loading bar until the world is in. The `title` step
+runs the game itself, so it also needs `bun install` in the repository root and
+is skipped without it. A full bake takes about 30 s.
 
 ## The asset lock
 
