@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dialogue, useEscapeLayer } from "@/ui/kit";
+import { isTextField } from "@/ui/kit/promptKeys";
 import { useGame, type ChatheadSubject } from "@/ui/interfaces/context";
 import { splitWarning, type DialogueAction, type DialogueLine, type DialogueNode, type DialogueScript } from "./script";
 import "./dialogue.css";
@@ -8,15 +9,6 @@ export interface ScriptedDialogueProps {
   script: DialogueScript;
   /** Node to show first (defaults to the script's start; the dev harness uses it). */
   startAt?: string;
-}
-
-function isTextField(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  );
 }
 
 /** Option index for "1".."9" on the main row or the number pad, else -1. */

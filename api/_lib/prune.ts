@@ -11,7 +11,7 @@
  * it is retired: its chat, events, count and chat window are deleted.
  */
 
-import { PLAYER_TIMEOUT_MS } from "../../shared/protocol.js";
+import { CHAT_MAX_AGE_MS, PLAYER_TIMEOUT_MS } from "../../shared/protocol.js";
 import { chatPath, eventsPath, playersPath, worldIds, worldRoot } from "../../shared/worlds.js";
 import type { Db } from "./db.js";
 import { pruneIpJoins } from "./ipPlayers.js";
@@ -22,7 +22,6 @@ import { populations, worldConfig, worldPopPath } from "./worlds.js";
 import type { WorldCount } from "./worlds.js";
 
 export const CHAT_KEEP = 150;
-export const CHAT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 export const EVENTS_KEEP = 50;
 /** Every token bucket is full again after this long idle, so dropping it changes nothing. */
 export const BUCKET_IDLE_MS = 10 * 60 * 1000;

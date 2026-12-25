@@ -3,6 +3,7 @@ import { CHAT_MAX_LENGTH } from "@shared/protocol";
 import { ChatboxPrompt, useChatPrompt, type ChatPromptRequest } from "@/ui/kit/ChatPrompt";
 import { cx } from "@/ui/kit/cx";
 import { useLayoutMode } from "@/ui/kit/hooks";
+import { typingGoesToChat } from "@/ui/kit/promptKeys";
 import { ScrollArea } from "@/ui/kit/ScrollArea";
 import { CHAT_TABS, chatMessageOf, draftAfterFailedSend, latestTime, lineText, linesForTab, unreadTabs, type ChatLine, type ChatTab } from "./chat";
 
@@ -32,15 +33,6 @@ export interface ChatboxProps {
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   className?: string;
-}
-
-function isTextField(el: Element | null): boolean {
-  return (
-    el instanceof HTMLInputElement ||
-    el instanceof HTMLTextAreaElement ||
-    el instanceof HTMLSelectElement ||
-    (el instanceof HTMLElement && el.isContentEditable)
-  );
 }
 
 /** A fresh prompt input for each request, so a chained prompt starts empty. */
@@ -137,8 +129,7 @@ export function Chatbox({
     if (!captureTyping || !canType) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key.length !== 1 || isTextField(document.activeElement)) return;
-      if (e.key === " " && document.activeElement instanceof HTMLButtonElement) return;
+      if (!typingGoesToChat(e.key, document.activeElement)) return;
       if (mobile && !expanded) setExpanded(true);
       input.current?.focus({ preventScroll: true });
     };

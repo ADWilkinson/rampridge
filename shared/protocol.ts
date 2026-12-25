@@ -213,6 +213,8 @@ export const HEARTBEAT_MS = 15_000;
  * heartbeat was lost.
  */
 export const PLAYER_TIMEOUT_MS = 60_000;
+/** The server's prune deletes chat lines older than this; a tab that has shown one keeps it. */
+export const CHAT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 export const CHAT_MAX_LENGTH = 80;
 export const NAME_MAX_LENGTH = 12;
 
