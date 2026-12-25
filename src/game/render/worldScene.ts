@@ -1,5 +1,6 @@
 import {
   type BufferGeometry,
+  type Group,
   type Material,
   type Mesh,
   MeshBasicMaterial,
@@ -56,14 +57,17 @@ const WORLD_URL = `${import.meta.env.BASE_URL}game/world/varrock-west-bank-objec
 export async function loadWorld(onProgress?: (fraction: number) => void): Promise<LoadedWorld> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader
+  const laidOut = ({ scene }: { scene: Group }) => {
+    layOutWorld(scene);
+    return scene;
+  };
+  const root = await loader
     .loadAsync(WORLD_URL, (event) => {
       if (onProgress && event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
     })
+    .then(laidOut)
     // Once more past the HTTP cache, in case that is where the bad copy came from: it keeps a 404 for an hour.
-    .catch(async () => loader.parseAsync(await (await fetch(WORLD_URL, { cache: "reload" })).arrayBuffer(), ""));
-  const root = gltf.scene;
-  layOutWorld(root);
+    .catch(async () => laidOut(await loader.parseAsync(await (await fetch(WORLD_URL, { cache: "reload" })).arrayBuffer(), "")));
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<Material>();
   const textures = new Set<Texture>();

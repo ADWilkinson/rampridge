@@ -63,9 +63,7 @@ export function layOutObjects(objects: BufferGeometry, placements: BufferGeometr
     if (number === parts.length) {
       const part: Part = { face, faces: _object.getY(i), vertex, vertices: 0 };
       face += part.faces;
-      if (face * 3 > index.length) throw new Error(UNREADABLE);
       for (let k = part.face * 3; k < face * 3; k++) if (index[k]! >= vertex) vertex = index[k]! + 1;
-      if (vertex > position.count) throw new Error(UNREADABLE);
       part.vertices = vertex - part.vertex;
       parts.push(part);
     }

@@ -19,8 +19,8 @@ import { SPRITE_PACK, SPRITE_PACK_BYTES } from "../../../src/lib/spritePack.gene
 const ROOT = path.resolve(__dirname, "../../..");
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p));
 const json = <T>(p: string) => JSON.parse(read(p).toString("utf8")) as T;
-/** Whether this checkout has the baked public/game (it is not in git). */
 const WORLD = "public/game/world/varrock-west-bank-objects.glb";
+/** Whether this checkout has the baked public/game (it is not in git). */
 const baked = fs.existsSync(path.join(ROOT, WORLD));
 
 interface Tile {
