@@ -31,45 +31,25 @@ function stepForYaw(yaw: number): [number, number] {
 /**
  * The tile a player stands on to talk to a banker: the use tile of the booth
  * directly in front of them, otherwise the first walkable tile across the
- * counter in the direction the banker faces (or towards the nearest booth).
+ * counter in the direction the banker faces.
  */
 export function bankerUseTile(map: CollisionMap, banker: BankerMeta, booths: readonly BoothMeta[]): Tile | null {
   const { tile } = banker;
-  const facing = banker.faceYaw !== null ? stepForYaw(banker.faceYaw) : null;
+  const [sx, sy] = stepForYaw(banker.faceYaw);
 
   let adjacent: BoothMeta | null = null;
   for (const booth of booths) {
     const dx = booth.tile.x - tile.x;
     const dy = booth.tile.y - tile.y;
     if (Math.abs(dx) + Math.abs(dy) !== 1) continue;
-    if (!adjacent || (facing && dx === facing[0] && dy === facing[1])) adjacent = booth;
+    if (!adjacent || (dx === sx && dy === sy)) adjacent = booth;
   }
   if (adjacent) return adjacent.useTile;
 
-  let step = facing;
-  if (!step) {
-    let nearest: BoothMeta | null = null;
-    let best = Infinity;
-    for (const booth of booths) {
-      const d = Math.abs(booth.tile.x - tile.x) + Math.abs(booth.tile.y - tile.y);
-      if (d < best) {
-        best = d;
-        nearest = booth;
-      }
-    }
-    if (nearest) {
-      const dx = nearest.tile.x - tile.x;
-      const dy = nearest.tile.y - tile.y;
-      step = Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
-    }
-  }
-  const tryDirs: [number, number][] = step ? [step] : [...ORTHOGONAL];
-  for (const [sx, sy] of tryDirs) {
-    for (let k = 1; k <= 3; k++) {
-      const x = tile.x + sx * k;
-      const y = tile.y + sy * k;
-      if (map.isWalkable(x, y)) return { x, y };
-    }
+  for (let k = 1; k <= 3; k++) {
+    const x = tile.x + sx * k;
+    const y = tile.y + sy * k;
+    if (map.isWalkable(x, y)) return { x, y };
   }
   return null;
 }
@@ -102,12 +82,4 @@ export function adjacentGoal(map: CollisionMap, target: Tile): PathGoal {
     },
     rect: { minX: target.x, minY: target.y, maxX: target.x, maxY: target.y },
   };
-}
-
-/** Yaw that turns an actor on `from` to face `to`. */
-export function yawTowards(from: { x: number; y: number }, to: { x: number; y: number }): number | null {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (dx === 0 && dy === 0) return null;
-  return Math.atan2(dx, -dy);
 }

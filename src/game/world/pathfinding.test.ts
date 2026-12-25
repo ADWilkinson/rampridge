@@ -1,18 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MAX_PATH_STEPS, type Tile } from "@shared/protocol";
-import {
-  TILE_BLOCKED,
-  WALL_EAST,
-  WALL_NORTH,
-  WALL_SOUTH,
-  WALL_WEST,
-  checkPath,
-  decodeCollisionGrid,
-  type CollisionGrid,
-} from "@shared/world";
-import { BLOCKED, CollisionMap, Flag } from "./collision";
+import { checkPath, worldRulesFromBake } from "@shared/world";
+import { CollisionMap, Flag } from "./collision";
 import { findPath, isValidPath, tileGoal } from "./pathfinding";
 import fixture from "@shared/collision.json";
+import meta from "@shared/world-meta.json";
 
 /** Open grid with helpers that set walls the way the client does (both sides). */
 function grid(width: number, height: number) {
@@ -178,12 +170,6 @@ describe("unreachable targets", () => {
     expect(findPath(g.map, t(4, 5), t(5, 5))).toBeNull();
   });
 
-  it("returns null without the fallback", () => {
-    const g = grid(8, 8);
-    g.block(5, 5);
-    expect(findPath(g.map, t(1, 5), t(5, 5), { nearest: false })).toBeNull();
-  });
-
   it("treats tiles outside the bounds as blocked", () => {
     const { map } = grid(10, 10);
     map.setBounds({ minX: 0, minY: 0, maxX: 5, maxY: 5 });
@@ -192,45 +178,10 @@ describe("unreachable targets", () => {
   });
 });
 
-describe("collision formats", () => {
-  it("converts the compact shared/world.ts grid to mirrored client walls", () => {
-    // 3x3: centre blocked, north wall on (0,0), east wall on (0,2).
-    const flags = [WALL_NORTH, 0, 0, 0, TILE_BLOCKED, 0, WALL_EAST, 0, 0];
-    const map = CollisionMap.from({ plane: 0, baseX: 10, baseY: 20, width: 3, height: 3, flags });
-    expect(map.isWalkable(11, 21)).toBe(false);
-    expect(map.canStep(10, 20, 0, 1)).toBe(false);
-    expect(map.canStep(10, 21, 0, -1)).toBe(false);
-    expect(map.canStep(10, 22, 1, 0)).toBe(false);
-    expect(map.canStep(11, 22, -1, 0)).toBe(false);
-    expect(map.canStep(12, 20, 0, 1)).toBe(true);
-  });
-});
-
-/** Converts client flags to the server's compact grid so paths can be checked by shared/world.ts. */
-function toCompact(map: CollisionMap): CollisionGrid {
-  const flags = new Uint8Array(map.width * map.height);
-  for (let i = 0; i < flags.length; i++) {
-    const f = map.flags[i]!;
-    let out = 0;
-    if (f & BLOCKED) out |= TILE_BLOCKED;
-    if (f & Flag.WALL_NORTH) out |= WALL_NORTH;
-    if (f & Flag.WALL_EAST) out |= WALL_EAST;
-    if (f & Flag.WALL_SOUTH) out |= WALL_SOUTH;
-    if (f & Flag.WALL_WEST) out |= WALL_WEST;
-    flags[i] = out;
-  }
-  return decodeCollisionGrid({
-    plane: 0,
-    baseX: map.originX,
-    baseY: map.originY,
-    width: map.width,
-    height: map.height,
-    flags: [...flags],
-  });
-}
-
 describe("Varrock West Bank collision", () => {
   const map = CollisionMap.from(fixture);
+  /** The grid the server judges moves by. */
+  const server = worldRulesFromBake(fixture, meta).grid;
 
   it("keeps players out of the booths and the bankers' side", () => {
     expect(map.isWalkable(3186, 3438)).toBe(false);
@@ -239,7 +190,6 @@ describe("Varrock West Bank collision", () => {
   });
 
   it("walks from the door to every booth front without crossing a booth", () => {
-    const server = toCompact(map);
     for (const y of [3436, 3438, 3440, 3442, 3444]) {
       const path = findPath(map, t(3182, 3434), tileGoal(t(3185, y)))!;
       expect(path.at(-1)).toEqual(t(3185, y));
@@ -250,7 +200,6 @@ describe("Varrock West Bank collision", () => {
   });
 
   it("produces paths the server accepts from anywhere inside", () => {
-    const server = toCompact(map);
     const starts = [t(3181, 3434), t(3183, 3446), t(3185, 3444), t(3182, 3430)];
     const ends = [t(3184, 3439), t(3181, 3445), t(3185, 3436), t(3190, 3430)];
     for (const s of starts) {

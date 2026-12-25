@@ -82,10 +82,10 @@ import { ReducedMotion } from "./util/reducedMotion";
 import { Chase } from "./world/chase";
 import { CollisionMap } from "./world/collision";
 import { groundHeight, tileAtScene, type WorldFrame } from "./world/coords";
-import { adjacentGoal, bankerGoal, bankerUseTile, boothGoal, yawTowards } from "./world/interaction";
+import { adjacentGoal, bankerGoal, bankerUseTile, boothGoal } from "./world/interaction";
 import { motionEnd, nextStop, standingMotion, tileAt, type Motion } from "./world/motion";
 import { findPath, tileGoal, type PathGoal } from "./world/pathfinding";
-import { bundledCollision, bundledWorldMeta, parseWorldMeta, type WorldMeta } from "./world/worldMeta";
+import { bundledCollision, bundledWorldMeta, parseWorldMeta, type BakedWorldMeta, type WorldMeta } from "./world/worldMeta";
 
 /**
  * The three.js world engine (no React). Owns the scene, the camera, input
@@ -95,10 +95,8 @@ import { bundledCollision, bundledWorldMeta, parseWorldMeta, type WorldMeta } fr
  */
 
 export interface EngineOptions {
-  /** World metadata JSON (defaults to the bundled shared/world-meta.json). */
-  worldMeta?: unknown;
-  /** Collision grid JSON (defaults to the bundled shared/collision.json, from the same bake as the meta). */
-  collision?: unknown;
+  /** World metadata (defaults to the bundled shared/world-meta.json). */
+  worldMeta?: BakedWorldMeta;
   /** Draws the collision grid and tile coordinates (defaults to `?debug=1`). */
   debug?: boolean;
   /** Base URL of public/game (defaults to `${BASE_URL}game/`). */
@@ -391,12 +389,8 @@ export class GameEngine implements Engine {
     };
     report("Loading world data");
 
-    const rawMeta = this.options.worldMeta ?? bundledWorldMeta();
-    if (!rawMeta) throw new Error("World metadata is missing: run the asset bake to write shared/world-meta.json");
-    const meta = parseWorldMeta(rawMeta);
-    const rawCollision = this.options.collision ?? bundledCollision();
-    if (!rawCollision) throw new Error("Collision grid is missing: run the asset bake to write shared/collision.json");
-    const map = CollisionMap.from(rawCollision);
+    const meta = parseWorldMeta(this.options.worldMeta ?? bundledWorldMeta);
+    const map = CollisionMap.from(bundledCollision);
     map.setBounds(meta.bounds);
     this.meta = meta;
     this.map = map;
@@ -515,15 +509,14 @@ export class GameEngine implements Engine {
       const handle = this.characters.createNpc(b.npcId);
       const actor = new Actor("banker", String(index), "Banker", handle, b.tile, f);
       const useTile = bankerUseTile(map, b, meta.booths);
-      const restYaw = b.faceYaw ?? (useTile ? yawTowards(b.tile, useTile) : null) ?? -Math.PI / 2;
-      actor.restYaw = restYaw;
-      actor.setYaw(restYaw);
+      actor.restYaw = b.faceYaw;
+      actor.setYaw(b.faceYaw);
       actor.snapTo(b.tile, f, now);
       this.actorGroup.add(actor.root);
       this.bankers.push({
         index,
         actor,
-        restYaw,
+        restYaw: b.faceYaw,
         useTile,
         nextGlance: performance.now() + 4_000 + Math.random() * 12_000,
         glanceUntil: 0,

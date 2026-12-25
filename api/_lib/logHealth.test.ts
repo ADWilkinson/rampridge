@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHAIN_ID, PEER_API_URL, USDC_ADDRESS } from "./chain";
 import {
   createHealthHandler,
   curatorProbeUrl,
-  HEALTH_CHAIN_ID,
-  HEALTH_PEER_API_URL,
-  HEALTH_USDC_ADDRESS,
   MAX_BLOCK_AGE_S,
   MEMO_MS,
   PROBE_TIMEOUT_MS,
@@ -151,10 +147,7 @@ describe("GET /api/health", () => {
     expect(runs).toBe(2);
   });
 
-  it("uses the same Peer constants as the chain gateway", () => {
-    expect(HEALTH_PEER_API_URL).toBe(PEER_API_URL);
-    expect(HEALTH_CHAIN_ID).toBe(CHAIN_ID);
-    expect(HEALTH_USDC_ADDRESS).toBe(USDC_ADDRESS);
+  it("asks Peer for one row of the orderbook the market reads", () => {
     expect(curatorProbeUrl()).toContain("/v3/orderbook/table?");
     expect(curatorProbeUrl()).toContain("limit=1");
   });

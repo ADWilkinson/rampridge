@@ -8,10 +8,9 @@ import { createPublicClient, createWalletClient, http, parseAbi } from "viem";
 import type { Hex, PublicClient } from "viem";
 import { base } from "viem/chains";
 import { baseRpcUrl } from "./env.js";
+import { CHAIN_ID, PEER_API_URL, USDC_ADDRESS } from "./peer.js";
 
-export const CHAIN_ID = 8453;
-export const PEER_API_URL = "https://api.zkp2p.xyz";
-export const USDC_ADDRESS = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+export { CHAIN_ID, PEER_API_URL, USDC_ADDRESS };
 /**
  * EscrowV2's per-deposit switch for a payment method. The protocol viewer
  * (and so the SDK's getDeposit) still lists methods the seller turned off
