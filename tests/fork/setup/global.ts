@@ -16,6 +16,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { hideUpstream } from "./upstream";
+
 const BASE_CHAIN_ID = 8453;
 
 function forkPort(): string {
@@ -49,13 +51,6 @@ async function chainId(url: string): Promise<number | null> {
   } catch {
     return null;
   }
-}
-
-/** Anvil repeats the upstream URL in some errors, sometimes with the host or trailing slash normalised; the key is in it. */
-function hideUpstream(message: string, upstream: string): string {
-  const { href, pathname, search } = new URL(upstream);
-  const secrets = [upstream, href, pathname + search].filter((s) => s.length > 1);
-  return secrets.reduce((text, secret) => text.split(secret).join("<upstream>"), message);
 }
 
 let child: ChildProcess | null = null;
