@@ -160,8 +160,8 @@ const engineHost = document.createElement("div");
 Object.assign(engineHost.style, { position: "absolute", inset: "0" });
 let mounted = false;
 
-const meta = parseWorldMeta(bundledWorldMeta());
-const collision = CollisionMap.from(bundledCollision());
+const meta = parseWorldMeta(bundledWorldMeta);
+const collision = CollisionMap.from(bundledCollision);
 collision.setBounds(meta.bounds);
 
 // ---------------------------------------------------------------- world: players and merchants

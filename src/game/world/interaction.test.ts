@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@shared/protocol";
 import { CollisionMap, Flag } from "./collision";
-import { adjacentGoal, adjacentTiles, bankerGoal, bankerUseTile, boothGoal, yawTowards } from "./interaction";
+import { adjacentGoal, adjacentTiles, bankerGoal, bankerUseTile, boothGoal } from "./interaction";
 import { findPath } from "./pathfinding";
 import { parseWorldMeta } from "./worldMeta";
 import collision from "@shared/collision.json";
@@ -32,11 +32,6 @@ describe("bankers", () => {
   it("without a booth in front, use the first open tile across the counter", () => {
     const banker = meta.bankers.find((b) => b.npcId === 8666)!;
     expect(bankerUseTile(map, banker, meta.booths)).toEqual(t(3185, 3446));
-  });
-
-  it("face the booth when the bake gives no facing", () => {
-    const banker = { npcId: 2897, tile: t(3187, 3440), faceYaw: null, serves: true };
-    expect(bankerUseTile(map, banker, meta.booths)).toEqual(t(3185, 3440));
   });
 
   it("paths end on the banker's use tile", () => {
@@ -79,15 +74,5 @@ describe("people", () => {
     const end = path.at(-1)!;
     expect(end).not.toEqual(t(3184, 3438));
     expect(Math.abs(end.x - 3184) + Math.abs(end.y - 3437)).toBe(1);
-  });
-});
-
-describe("yawTowards", () => {
-  it("uses 0 for south and +pi/2 for east", () => {
-    expect(yawTowards(t(0, 1), t(0, 0))).toBeCloseTo(0);
-    expect(yawTowards(t(0, 0), t(1, 0))).toBeCloseTo(Math.PI / 2);
-    expect(yawTowards(t(1, 0), t(0, 0))).toBeCloseTo(-Math.PI / 2);
-    expect(Math.abs(yawTowards(t(0, 0), t(0, 1))!)).toBeCloseTo(Math.PI);
-    expect(yawTowards(t(0, 0), t(0, 0))).toBeNull();
   });
 });

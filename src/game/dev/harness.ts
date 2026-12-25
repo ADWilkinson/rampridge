@@ -24,7 +24,7 @@ import { HINT_STORAGE_KEY } from "../overlay/hintArrow";
 import type { EngineEventName, MenuOption, MerchantSpec, RemotePlayerView } from "../types";
 import { CollisionMap } from "../world/collision";
 import { findPath } from "../world/pathfinding";
-import { bundledCollision, bundledWorldMeta, parseWorldMeta } from "../world/worldMeta";
+import { bundledCollision, bundledWorldMeta, parseWorldMeta, type BakedWorldMeta } from "../world/worldMeta";
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "default";
@@ -33,12 +33,11 @@ const merchantCount = Number(params.get("merchants") ?? 8);
 const characters = createCharacterFactory();
 
 /** The bundled meta, with the merchant area widened when ?area= asks for it. */
-function harnessMeta(): Record<string, unknown> {
-  const raw = bundledWorldMeta() as Record<string, unknown>;
+function harnessMeta(): BakedWorldMeta {
   const area = params.get("area");
   const rect =
     area === "aisle4" ? { minX: 3181, minY: 3435, maxX: 3184, maxY: 3445 } : area === "hall" ? { minX: 3180, minY: 3434, maxX: 3185, maxY: 3446 } : null;
-  return rect ? { ...raw, merchantArea: rect } : raw;
+  return rect ? { ...bundledWorldMeta, merchantArea: rect } : bundledWorldMeta;
 }
 
 /** The local player's entry tile from ?spawn=x,y. */
@@ -256,7 +255,7 @@ async function main(): Promise<void> {
   await engine.load();
 
   const meta = parseWorldMeta(harnessMeta());
-  const map = CollisionMap.from(bundledCollision());
+  const map = CollisionMap.from(bundledCollision);
   map.setBounds(meta.bounds);
   const floor: Tile[] = [];
   for (let y = meta.bounds.minY; y <= meta.bounds.maxY; y++) {

@@ -10,6 +10,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { SPRITE_PACK, SPRITE_PACK_BYTES } from "../../../src/lib/spritePack.generated";
+
 const ROOT = path.resolve(__dirname, "../../..");
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p));
 const json = <T>(p: string) => JSON.parse(read(p).toString("utf8")) as T;
@@ -242,6 +244,17 @@ describe.skipIf(!baked)("asset manifests", () => {
     for (const [name, e] of Object.entries(m)) {
       const size = pngSize(`public/game/sprites/${e.file}`);
       expect(size, name).toEqual({ w: e.w, h: e.h });
+    }
+  });
+
+  it("the sprite pack holds the exported PNGs its index says", () => {
+    const pack = read("public/game/sprites/pack.bin");
+    expect(pack.length).toBe(SPRITE_PACK_BYTES);
+    const m = json<Record<string, { file: string; w: number; h: number; offsetX: number; offsetY: number; canvasW: number; canvasH: number }>>("public/game/sprites/manifest.json");
+    for (const [name, [start, bytes, ...geometry]] of Object.entries(SPRITE_PACK)) {
+      const e = m[name]!;
+      expect(pack.subarray(start, start + bytes).equals(read(`public/game/sprites/${e.file}`)), name).toBe(true);
+      expect(geometry, name).toEqual([e.w, e.h, e.offsetX, e.offsetY, e.canvasW, e.canvasH]);
     }
   });
 

@@ -128,10 +128,6 @@ export interface PlacementRequest {
   inside: number | null;
 }
 
-function uniq(ids: readonly number[]): number[] {
-  return [...new Set(ids)];
-}
-
 /**
  * Picks the world a join lands in and takes its seat. A player already inside
  * a world stays there unless they asked for another one; a numeric request
@@ -161,8 +157,8 @@ export async function placeJoin(db: Db, req: PlacementRequest, config: WorldConf
     return { world: request, seated: true };
   }
 
-  const preferred = typeof request === "number" && hasRoom(request) ? [request] : [];
-  const world = inside !== null ? preferred[0] : uniq([...preferred, ...rankWorlds(config.open, pops, config.cap)])[0];
+  const preferred = typeof request === "number" && hasRoom(request) ? request : undefined;
+  const world = preferred ?? (inside === null ? rankWorlds(config.open, pops, config.cap)[0] : undefined);
   if (world === undefined) {
     if (inside !== null) return { world: inside, seated: false };
     throw rateLimited(ROOM_FULL_RETRY_MS, ROOM_FULL_MESSAGE);
@@ -175,5 +171,5 @@ export async function placeJoin(db: Db, req: PlacementRequest, config: WorldConf
 export async function newsWorlds(db: Db): Promise<number[]> {
   const [config, pops] = await Promise.all([worldConfig(db), populations(db)]);
   const lingering = [...pops].filter(([id, n]) => n > 0 && !config.open.includes(id)).map(([id]) => id);
-  return uniq([...config.open, ...lingering]).sort((a, b) => a - b);
+  return [...config.open, ...lingering].sort((a, b) => a - b);
 }

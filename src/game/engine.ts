@@ -12,14 +12,15 @@ import {
 } from "three";
 import { decodeEffects, parseEffects, type ChatEffects } from "@shared/chat";
 import { decodePath, type Appearance, type EmoteId, type PlayerRecord, type StallSummary, type Tile } from "@shared/protocol";
+import { loadSpritePack, spritePackArrived, type SpritePack } from "@/lib/spritePack";
+import type { PackedSpriteName } from "@/lib/spritePack.generated";
 import {
   defaultAssetBase,
-  fetchJson,
   fetchJsonOptional,
   joinUrl,
   loadEngineFonts,
   loadImage,
-  loadSprite,
+  loadSpriteFrame,
   type SpriteFrame,
 } from "./assets";
 import { SoundBoard } from "./audio";
@@ -41,6 +42,7 @@ import { InputController } from "./input";
 import { BANKER_EXAMINE, BOOTH_EXAMINE, buildMenu, merchantExamine, playerExamine, stallTag, type MenuHit } from "./menu";
 import type { CharacterFactory } from "./osrs/types";
 import { CHAT_LIFETIME_MS } from "./overlay/chatEffects";
+import { ENGINE_SPRITES } from "./overlay/engineSprites";
 import { HintMemory, hintBob, nearestBanker } from "./overlay/hintArrow";
 import { CHAT_ASCENT, Overlay, TAG_ASCENT, TAG_LINE, createBubble, type ChatBubble } from "./overlay/overlay";
 import {
@@ -82,10 +84,10 @@ import { ReducedMotion } from "./util/reducedMotion";
 import { Chase } from "./world/chase";
 import { CollisionMap } from "./world/collision";
 import { groundHeight, tileAtScene, type WorldFrame } from "./world/coords";
-import { adjacentGoal, bankerGoal, bankerUseTile, boothGoal, yawTowards } from "./world/interaction";
+import { adjacentGoal, bankerGoal, bankerUseTile, boothGoal } from "./world/interaction";
 import { motionEnd, nextStop, standingMotion, tileAt, type Motion } from "./world/motion";
 import { findPath, tileGoal, type PathGoal } from "./world/pathfinding";
-import { bundledCollision, bundledWorldMeta, parseWorldMeta, type WorldMeta } from "./world/worldMeta";
+import { bundledCollision, bundledWorldMeta, parseWorldMeta, type BakedWorldMeta, type WorldMeta } from "./world/worldMeta";
 
 /**
  * The three.js world engine (no React). Owns the scene, the camera, input
@@ -95,10 +97,8 @@ import { bundledCollision, bundledWorldMeta, parseWorldMeta, type WorldMeta } fr
  */
 
 export interface EngineOptions {
-  /** World metadata JSON (defaults to the bundled shared/world-meta.json). */
-  worldMeta?: unknown;
-  /** Collision grid JSON (defaults to the bundled shared/collision.json, from the same bake as the meta). */
-  collision?: unknown;
+  /** World metadata (defaults to the bundled shared/world-meta.json). */
+  worldMeta?: BakedWorldMeta;
   /** Draws the collision grid and tile coordinates (defaults to `?debug=1`). */
   debug?: boolean;
   /** Base URL of public/game (defaults to `${BASE_URL}game/`). */
@@ -296,7 +296,8 @@ export class GameEngine implements Engine {
   private hoverKey = "";
   private lastMenuPoint = { x: 0, y: 0 };
   private cross: { x: number; y: number; red: boolean; startedAt: number } | null = null;
-  private crossFrames: SpriteFrame[] = [];
+  /** Filled in when the sprite pack arrives (loadSprites); a missing one isn't drawn. */
+  private readonly sprites: MinimapSprites & { cross: (SpriteFrame | null)[] } = { cross: [], compass: null, npcDot: null, playerDot: null, marker: null };
   private minimap: Minimap | null = null;
   private minimapCanvas: HTMLCanvasElement | null = null;
   private compassCanvas: HTMLCanvasElement | null = null;
@@ -383,6 +384,23 @@ export class GameEngine implements Engine {
     return this.loadPromise;
   }
 
+  /** Decodes the sprites the engine draws itself; one that fails stays missing. */
+  private async loadSprites(pack: SpritePack): Promise<void> {
+    const frame = (name: PackedSpriteName) => {
+      const sprite = pack.get(name);
+      return sprite ? loadSpriteFrame(sprite) : null;
+    };
+    const names = ENGINE_SPRITES;
+    const [cross, compass, npcDot, playerDot, marker] = await Promise.all([
+      Promise.all(names.cross.map(frame)),
+      frame(names.compass),
+      frame(names.npcDot),
+      frame(names.playerDot),
+      frame(names.marker),
+    ]);
+    Object.assign(this.sprites, { cross, compass, npcDot, playerDot, marker });
+  }
+
   private async doLoad(): Promise<void> {
     const parts = { world: 0, characters: 0, assets: 0 };
     const report = (label: string) => {
@@ -391,12 +409,8 @@ export class GameEngine implements Engine {
     };
     report("Loading world data");
 
-    const rawMeta = this.options.worldMeta ?? bundledWorldMeta();
-    if (!rawMeta) throw new Error("World metadata is missing: run the asset bake to write shared/world-meta.json");
-    const meta = parseWorldMeta(rawMeta);
-    const rawCollision = this.options.collision ?? bundledCollision();
-    if (!rawCollision) throw new Error("Collision grid is missing: run the asset bake to write shared/collision.json");
-    const map = CollisionMap.from(rawCollision);
+    const meta = parseWorldMeta(this.options.worldMeta ?? bundledWorldMeta);
+    const map = CollisionMap.from(bundledCollision);
     map.setBounds(meta.bounds);
     this.meta = meta;
     this.map = map;
@@ -427,24 +441,13 @@ export class GameEngine implements Engine {
         report("Loading interfaces");
         return v;
       });
-    const spritesBase = joinUrl(this.assetBase, "sprites/");
+    // An engine that starts without the pack gets its sprites when a later try brings it.
+    const sprites = spritePackArrived.then((pack) => this.loadSprites(pack));
     const spriteTask = assetStep(
-      fetchJson(joinUrl(spritesBase, "manifest.json")).then(async (manifest) => {
-        const optional = (id: number) => loadSprite(spritesBase, manifest, id).catch(() => null);
-        const [cross, compass, dots, marker] = await Promise.all([
-          loadSprite(spritesBase, manifest, 299),
-          optional(169),
-          optional(300),
-          optional(422),
-        ]);
-        const minimapSprites: MinimapSprites = {
-          compass: compass?.[0] ?? null,
-          npcDot: dots?.[1] ?? null,
-          playerDot: dots?.[2] ?? null,
-          marker: marker?.[0] ?? null,
-        };
-        return { cross, minimap: minimapSprites };
-      }),
+      loadSpritePack().then(
+        () => sprites,
+        () => undefined,
+      ),
     );
     const minimapBase = joinUrl(this.assetBase, "world/");
     const minimapTask = assetStep(
@@ -458,7 +461,7 @@ export class GameEngine implements Engine {
     const fontTask = assetStep(loadEngineFonts(this.assetBase));
     const soundTask = assetStep(this.sound.load(this.assetBase));
 
-    const [world, , sprites, [minimapImage, [minimapJson, minimapIcons]]] = await Promise.all([
+    const [world, , , [minimapImage, [minimapJson, minimapIcons]]] = await Promise.all([
       worldTask,
       characterTask,
       spriteTask,
@@ -473,12 +476,11 @@ export class GameEngine implements Engine {
 
     this.world = world;
     this.scene.add(world.root);
-    this.crossFrames = sprites.cross;
     const geo = parseMinimapGeo(minimapJson, minimapImage.width, minimapImage.height) ?? SEED_MINIMAP_GEO;
     this.minimap = new Minimap(
       minimapImage,
       geo,
-      sprites.minimap,
+      this.sprites,
       (tile) => this.onMinimapWalk(tile),
       () => this.onCompassPress(),
       minimapIcons,
@@ -515,15 +517,14 @@ export class GameEngine implements Engine {
       const handle = this.characters.createNpc(b.npcId);
       const actor = new Actor("banker", String(index), "Banker", handle, b.tile, f);
       const useTile = bankerUseTile(map, b, meta.booths);
-      const restYaw = b.faceYaw ?? (useTile ? yawTowards(b.tile, useTile) : null) ?? -Math.PI / 2;
-      actor.restYaw = restYaw;
-      actor.setYaw(restYaw);
+      actor.restYaw = b.faceYaw;
+      actor.setYaw(b.faceYaw);
       actor.snapTo(b.tile, f, now);
       this.actorGroup.add(actor.root);
       this.bankers.push({
         index,
         actor,
-        restYaw,
+        restYaw: b.faceYaw,
         useTile,
         nextGlance: performance.now() + 4_000 + Math.random() * 12_000,
         glanceUntil: 0,
@@ -1691,7 +1692,7 @@ export class GameEngine implements Engine {
     const cross = this.cross;
     if (cross) {
       const elapsed = time - cross.startedAt;
-      const frame = this.crossFrames[Math.min(3, Math.floor((elapsed / CROSS_MS) * 4)) + (cross.red ? 4 : 0)];
+      const frame = this.sprites.cross[Math.min(3, Math.floor((elapsed / CROSS_MS) * 4)) + (cross.red ? 4 : 0)];
       if (elapsed >= CROSS_MS) this.cross = null;
       else if (frame) overlay.drawSprite(frame, cross.x, cross.y);
     }
