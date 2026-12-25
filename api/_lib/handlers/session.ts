@@ -59,13 +59,25 @@ async function createPlayer(deps: ApiDeps, request: Request, requestedName: stri
   return { pid, name, wallet: null };
 }
 
+/** Claims a returning player's name again, and for a chosen one its look, so nobody can pose as them. False when either is somebody else's. */
+async function reclaimName(db: Db, pid: string, name: string): Promise<boolean> {
+  if (/^Guest\d{4,6}$/.test(name)) return claimName(db, nameKey(name), pid);
+  try {
+    await claimRequestedName(db, pid, name, null);
+    return true;
+  } catch (err) {
+    if (err instanceof HttpError && err.status < 500) return false;
+    throw err;
+  }
+}
+
 /** Rebuilds a profile lost from the database, keeping the token's name when it is still free. */
 async function restoreProfile(deps: ApiDeps, claims: SessionClaims): Promise<Profile> {
   const db = deps.db();
   const now = deps.now();
   const previous = normaliseName(claims.name);
   let name: string;
-  if (previous && (await claimName(db, nameKey(previous), claims.pid))) {
+  if (previous && (await reclaimName(db, claims.pid, previous))) {
     name = previous;
   } else {
     name = await claimGuestName(db, claims.pid, deps.randomBytes);

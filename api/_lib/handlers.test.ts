@@ -156,6 +156,22 @@ describe("POST /api/session", () => {
     expect(deps.memory.read(`profiles/${player.pid}`)).toMatchObject({ n: "Lynx" });
   });
 
+  it("protects a returning player's name from look-alikes again, unless somebody took one meanwhile", async () => {
+    const remove = (pid: string, name: string, look: string) => {
+      for (const path of [`profiles/${pid}`, `names/${name}`, `nameSkeletons/${look}`]) deps.memory.write(path, null);
+    };
+    const player = await newPlayer("Wilkinson");
+    remove(player.pid, "wilkinson", "wllklnson");
+    expect(await readBody<SessionResponse>(await session({ token: player.token }))).toMatchObject({ pid: player.pid, name: "Wilkinson" });
+    expect(deps.memory.read("nameSkeletons/wllklnson")).toBe(player.pid);
+    expect((await session({ name: "WiIkinson" })).status).toBe(400);
+
+    remove(player.pid, "wilkinson", "wllklnson");
+    await newPlayer("WiIkinson");
+    expect((await readBody<SessionResponse>(await session({ token: player.token }))).name).toMatch(/^Guest\d+$/);
+    expect(deps.memory.read("names/wilkinson")).toBeNull();
+  });
+
   it("limits new players per IP, as Vercel reports it", async () => {
     const headers = { "x-vercel-forwarded-for": "198.51.100.7", "x-forwarded-for": "198.51.100.7, 10.0.0.1" };
     for (let i = 0; i < SESSION_CREATE_BUCKET.capacity; i++) expect((await session({}, headers)).status).toBe(200);

@@ -74,6 +74,27 @@ export function kickUpdates(pid) {
 }
 
 /**
+ * The claims on a name that `isHeldBy(owner)` picks out: `names/{key}` and
+ * `nameSkeletons/{skeleton}` (api/_lib/names.ts). Both must go for anybody
+ * else to take the name or one that looks like it.
+ */
+export function nameClaims(names, skeletons, isHeldBy) {
+  const held = (node, claims) => Object.keys(claims).filter((key) => isHeldBy(claims[key])).map((key) => `${node}/${key}`);
+  return [...held("names", names), ...held("nameSkeletons", skeletons)];
+}
+
+/**
+ * The claims whose holder has no profile in either of two looks at the
+ * database. Signing up writes the claims first and the profile after, so one
+ * look can catch a new player in between; `after` must come a while later.
+ */
+export function orphanClaims(before, after) {
+  const orphans = ({ names, skeletons, profiles }) => nameClaims(names, skeletons, (owner) => typeof owner !== "string" || !profiles[owner]);
+  const still = new Set(orphans(after));
+  return orphans(before).filter((path) => still.has(path));
+}
+
+/**
  * Minimal flag parser: `--name value`, `--flag` (true), `--name=value`, and
  * positionals. Values that look like flags are not consumed.
  */
