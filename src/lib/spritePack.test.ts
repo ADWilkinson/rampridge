@@ -39,7 +39,7 @@ describe("loadSpritePack", () => {
 
   it.each([
     ["the network fails", offline],
-    ["the file is missing", () => serve("not found", 404)],
+    ["the file is missing", () => serve(bytes, 404)],
     ["the host answers with another file", () => serve("<!doctype html>")],
   ])("tries once more, past the HTTP cache, when %s", async (_, failure) => {
     fetch.mockImplementationOnce(failure).mockImplementation(() => serve());
