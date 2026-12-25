@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCountdown, formatDecimal, formatDurationWords, formatStack, orbTextColor, shortAddress, showsStack } from "./format";
+import { formatCountdown, formatDecimal, formatStack, orbTextColor, shortAddress, showsStack } from "./format";
 
 describe("formatStack", () => {
   it("draws exact counts in yellow below 100,000", () => {
@@ -59,12 +59,6 @@ describe("time and misc", () => {
     expect(formatCountdown(14 * 60_000 + 59_000)).toBe("14:59");
     expect(formatCountdown(3_723_000)).toBe("1:02:03");
     expect(formatCountdown(-5)).toBe("0:00");
-  });
-  it("formats durations in words", () => {
-    expect(formatDurationWords(1_000)).toBe("1 second");
-    expect(formatDurationWords(45_000)).toBe("45 seconds");
-    expect(formatDurationWords(14 * 60_000)).toBe("14 minutes");
-    expect(formatDurationWords(2 * 3_600_000)).toBe("2 hours");
   });
   it("shortens addresses", () => {
     expect(shortAddress("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")).toBe("0x8335...2913");

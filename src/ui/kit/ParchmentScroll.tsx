@@ -9,15 +9,13 @@ import { UprightNotice } from "./UprightNotice";
 
 export interface ParchmentScrollProps {
   /** Dark red title in the quill hand. */
-  title?: ReactNode;
+  title: ReactNode;
   children?: ReactNode;
   onClose?: () => void;
   width?: number;
   className?: string;
-  style?: CSSProperties;
   /** Scale down to fit small screens (default true). */
   fit?: boolean;
-  ariaLabel?: string;
 }
 
 /**
@@ -27,7 +25,7 @@ export interface ParchmentScrollProps {
  * scroll and How it works. On a phone held sideways a scroll that would scale
  * below MIN_LEGIBLE_SCALE is hidden behind a notice to turn the phone upright.
  */
-export function ParchmentScroll({ title, children, onClose, width = 420, className, style, fit = true, ariaLabel }: ParchmentScrollProps) {
+export function ParchmentScroll({ title, children, onClose, width = 420, className, fit = true }: ParchmentScrollProps) {
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
   const scale = useFitScale(ref, fit);
@@ -41,20 +39,17 @@ export function ParchmentScroll({ title, children, onClose, width = 420, classNa
     <section
       ref={ref}
       className={cx("rs-scrollpaper rs-game rs-p12", drawn ? "rs-scrollpaper--art" : "rs-scrollpaper--css", upright && "rs-fit-hidden", className)}
-      style={{ width: `min(${width}px, calc(100vw - 16px))`, transform: scale !== 1 ? `scale(${scale})` : undefined, ...({ "--rs-fit-scale": scale } as CSSProperties), ...style }}
+      style={{ width: `min(${width}px, calc(100vw - 16px))`, transform: scale !== 1 ? `scale(${scale})` : undefined, ...({ "--rs-fit-scale": scale } as CSSProperties) }}
       role="dialog"
       aria-modal="false"
-      aria-labelledby={title ? titleId : undefined}
-      aria-label={title ? undefined : ariaLabel}
+      aria-labelledby={titleId}
       tabIndex={-1}
     >
       {!drawn && <span className="rs-scrollpaper__roll rs-scrollpaper__roll--top" aria-hidden="true" />}
       <div className="rs-scrollpaper__sheet">
-        {title && (
-          <h2 id={titleId} className="rs-scrollpaper__title rs-quill">
-            {title}
-          </h2>
-        )}
+        <h2 id={titleId} className="rs-scrollpaper__title rs-quill">
+          {title}
+        </h2>
         <ChatPromptScope>{children}</ChatPromptScope>
         {onClose && <CloseButton variant="parchment" className="rs-scrollpaper__close" onClick={onClose} />}
       </div>

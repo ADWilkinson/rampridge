@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cx } from "./cx";
-import { SPRITES, useSprite, type SpriteName } from "./sprites";
+import { useSprite, type SpriteName } from "./sprites";
 
 export interface SpriteProps {
   name: SpriteName;
@@ -59,10 +59,4 @@ export function Sprite({ name, alt, className, style, canvas, fallback, scale = 
       aria-hidden={alt ? undefined : true}
     />
   );
-}
-
-/** Pixel size of a registered sprite (trimmed, or its full canvas). */
-export function spriteSize(name: SpriteName, canvas = false): { w: number; h: number } {
-  const d = SPRITES[name];
-  return canvas ? { w: d.mw, h: d.mh } : { w: d.w, h: d.h };
 }

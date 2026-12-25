@@ -308,9 +308,9 @@ function penalty(g: Grid): number {
  * Encodes `text` (UTF-8, byte mode) at the smallest version that fits.
  * Throws when the text is too long for version 40 at the chosen level.
  */
-export function encodeQr(text: string, ecc: QrEcc = "M", minVersion = 1): QrMatrix {
+export function encodeQr(text: string, ecc: QrEcc = "M"): QrMatrix {
   const bytes = utf8(text);
-  let version = Math.max(1, Math.min(40, minVersion));
+  let version = 1;
   for (; version <= 40; version++) {
     const countBits = version < 10 ? 8 : 16;
     if (4 + countBits + bytes.length * 8 <= dataCodewords(version, ecc) * 8) break;

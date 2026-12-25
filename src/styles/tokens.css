@@ -17,26 +17,16 @@
   --rs-grey-text: #9f9f9f; /* disabled interface text */
   --rs-dark-red: #800000; /* dialogue names, "Select an Option", book titles */
 
-  /* Menu target colours (src/game/types.ts TargetKind). */
-  --rs-target-npc: #ffff00;
-  --rs-target-object: #00ffff;
-  --rs-target-player: #ffffff;
+  /* Menu colour of an item (src/game/types.ts TargetKind). */
   --rs-target-item: #ff9040;
-  --rs-target-tile: #ffffff;
 
   /* Chatbox (opaque parchment) colours. */
   --rs-chat-game: #000000;
-  --rs-chat-name: #000000;
   --rs-chat-public: #0000ff;
   --rs-chat-trade: #800080;
   --rs-chat-news: #ef1020;
   --rs-chat-input: #0000ff;
   --rs-chat-separator: #807660;
-
-  /* Item stack counts. */
-  --rs-stack-units: #ffff00;
-  --rs-stack-thousands: #ffffff;
-  --rs-stack-millions: #00ff80;
 
   /* Choose Option menu. */
   --rs-menu-bg: #5d5447;
@@ -54,15 +44,9 @@
 
   /* Surfaces (fallbacks for the stone and parchment sprites). */
   --rs-interface-bg: #483e33;
-  --rs-stone: #484234;
-  --rs-stone-dark: #2e2a22;
-  --rs-stone-light: #6b6250;
   --rs-panel-bg: #463d34;
-  --rs-button-grey: #50504c;
-  --rs-button-red: #811e1c;
   --rs-parchment: #b0a183;
   --rs-parchment-light: #d8c9a3;
-  --rs-parchment-dark: #8a7552;
   /* Lightens the dark scroll sprite behind its text (ParchmentScroll). */
   --rs-scroll-paper-filter: brightness(1.75) saturate(0.7);
   /*
@@ -82,8 +66,6 @@
   --rs-stone-red: #ff9484;
   --rs-quiet: #b8b8b8;
   --rs-scroll-track: #262019;
-  --rs-scroll-thumb: #554a37;
-  --rs-title-stone: #3f4049;
   --rs-loading-red: #8c1111; /* the client loader's bar: Color(140, 17, 17) */
 
   /* Focus ring: a yellow 1px outline over a black 1px halo, like a selected item. */
@@ -99,18 +81,14 @@
   --rs-shadow: 1px 1px 0 #000000;
 
   /* Layout. */
-  --rs-chat-width: 519px;
-  --rs-chat-height: 165px;
-  --rs-side-width: 249px;
-  --rs-side-height: 336px;
   --rs-touch: 36px;
 }
 
 /*
- * Interface zoom (UI_ZOOM_QUERY in src/ui/kit/layout.ts): on monitors of
- * 2200x1200 CSS pixels and up the HUD, interfaces, menus, tooltips and the
- * title and loading screens draw at 2x (CSS zoom), the 3D view stays at 1x.
- * frameLayout.test.ts keeps this query in step with layout.ts.
+ * Interface zoom: on big monitors (2560x1440 and up) the Grand Exchange at 1x
+ * is a 488px window with 11px text, so from 2200x1200 CSS pixels the HUD,
+ * interfaces, menus, tooltips and the title and loading screens draw at 2x
+ * (CSS zoom). The 3D view stays at 1x.
  */
 @media (min-width: 2200px) and (min-height: 1200px) {
   :root {
