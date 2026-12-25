@@ -56,9 +56,12 @@ const WORLD_URL = `${import.meta.env.BASE_URL}game/world/varrock-west-bank-objec
 export async function loadWorld(onProgress?: (fraction: number) => void): Promise<LoadedWorld> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(WORLD_URL, (event) => {
-    if (onProgress && event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
-  });
+  const gltf = await loader
+    .loadAsync(WORLD_URL, (event) => {
+      if (onProgress && event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+    })
+    // Once more past the HTTP cache, in case that is where the bad copy came from: it keeps a 404 for an hour.
+    .catch(async () => loader.parseAsync(await (await fetch(WORLD_URL, { cache: "reload" })).arrayBuffer(), ""));
   const root = gltf.scene;
   layOutWorld(root);
   const geometries = new Set<BufferGeometry>();
