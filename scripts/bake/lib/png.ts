@@ -1,22 +1,13 @@
 /** Small RGBA image helpers on top of pngjs (decoding) and png-encode (smallest lossless encoding). */
 import { PNG } from "pngjs";
 
-import { encodeSmallestPng } from "./png-encode";
+import type { RgbaImage as Rgba } from "./png-encode";
 
-export interface Rgba {
-  width: number;
-  height: number;
-  data: Uint8Array;
-}
+export { encodeSmallestPng as encodePng, type RgbaImage as Rgba } from "./png-encode";
 
 export function decodePng(buf: Buffer): Rgba {
   const p = PNG.sync.read(buf);
   return { width: p.width, height: p.height, data: new Uint8Array(p.data) };
-}
-
-/** The smallest lossless PNG of the image (indexed when it has at most 256 colours). */
-export function encodePng(img: Rgba): Buffer {
-  return encodeSmallestPng(img);
 }
 
 export function blank(width: number, height: number, rgba: [number, number, number, number] = [0, 0, 0, 0]): Rgba {

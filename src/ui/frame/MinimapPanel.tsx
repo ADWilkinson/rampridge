@@ -8,37 +8,16 @@ import type { MenuEntry } from "./menu";
 /** Size of the visible map area inside the frame (the FIXED_MAP_MASK sprite). */
 export const MINIMAP_SIZE = { width: 145, height: 151 } as const;
 
-/**
- * CSS size of the compass canvas (the COMPASS sprite is 51x51). The canvas
- * sits behind the 33px compass hole, centred on the sprite's middle, so a
- * renderer that draws the whole sprite to fit the canvas draws it 1:1 and the
- * hole shows the middle 33px, like the client.
- */
-export const COMPASS_CANVAS_SIZE = 51;
-
 export interface MinimapPanelProps {
   /** The engine draws the map into this canvas every frame (EngineApi.attachMinimap). */
   canvasRef?: Ref<HTMLCanvasElement>;
-  /** Backing-store size of the canvas; defaults to the CSS size times devicePixelRatio. */
-  canvasWidth?: number;
-  canvasHeight?: number;
   /**
-   * The engine draws the rotating compass into this canvas
-   * (Engine.attachCompass), in the same frame as the map. When set it replaces
-   * the DOM needle and `compassAngle` is ignored. Its backing store is
-   * COMPASS_CANVAS_SIZE times devicePixelRatio (at most 2).
-   */
-  compassCanvasRef?: Ref<HTMLCanvasElement>;
-  /**
-   * Camera yaw in radians for the DOM needle, the engine's getCameraYaw():
+   * Camera yaw in radians for the compass needle, the engine's getCameraYaw():
    * 0 faces north and positive turns the needle clockwise on screen, the
-   * same way the engine turns the minimap. Ignored with `compassCanvasRef`.
+   * same way the engine turns the minimap.
    */
   compassAngle?: number;
-  /**
-   * Pressing the compass faces the camera north (also the keyboard path when
-   * the engine handles pointer presses on its compass canvas).
-   */
+  /** Pressing the compass faces the camera north. */
   onCompassClick?: () => void;
   /** 0..100 */
   runEnergy: number;
@@ -49,7 +28,6 @@ export interface MinimapPanelProps {
   onUsdcClick?: () => void;
   /** Mouseover line for the HUD ("Toggle Run"), or null when the pointer leaves. */
   onHover?: (entry: MenuEntry | null) => void;
-  className?: string;
 }
 
 /** Whole-dollar orb label: "125", "12K", "3M". */
@@ -110,9 +88,6 @@ function Orb({ label, value, color, fill, level, icon, onClick, pressed, hover, 
  */
 export function MinimapPanel({
   canvasRef,
-  canvasWidth,
-  canvasHeight,
-  compassCanvasRef,
   compassAngle = 0,
   onCompassClick,
   runEnergy,
@@ -121,20 +96,19 @@ export function MinimapPanel({
   usdcBalance,
   onUsdcClick,
   onHover,
-  className,
 }: MinimapPanelProps) {
   const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
   const energy = Math.max(0, Math.min(100, Math.floor(runEnergy)));
   const bal = orbBalanceLabel(usdcBalance);
   const usdcLabel = usdcBalance === null ? "USDC balance: no wallet connected" : `USDC balance: ${formatDecimal(usdcBalance, 2)}`;
   return (
-    <div className={cx("rs-minimap rs-game", className)}>
+    <div className="rs-minimap rs-game">
       <div className="rs-minimap__map">
         <canvas
           ref={canvasRef}
           className="rs-minimap__canvas"
-          width={canvasWidth ?? Math.round(MINIMAP_SIZE.width * dpr)}
-          height={canvasHeight ?? Math.round(MINIMAP_SIZE.height * dpr)}
+          width={Math.round(MINIMAP_SIZE.width * dpr)}
+          height={Math.round(MINIMAP_SIZE.height * dpr)}
           aria-label="Minimap"
         />
       </div>
@@ -148,18 +122,9 @@ export function MinimapPanel({
         onPointerLeave={() => onHover?.(null)}
       >
         <span className="rs-minimap__disc" aria-hidden="true">
-          {compassCanvasRef ? (
-            <canvas
-              ref={compassCanvasRef}
-              className="rs-minimap__compass-canvas"
-              width={Math.round(COMPASS_CANVAS_SIZE * dpr)}
-              height={Math.round(COMPASS_CANVAS_SIZE * dpr)}
-            />
-          ) : (
-            <span className="rs-minimap__needle" style={{ transform: `rotate(${compassAngle}rad)` }}>
-              <Sprite name="compass" fallback={<span className="rs-minimap__needle-fallback rs-b12">N</span>} />
-            </span>
-          )}
+          <span className="rs-minimap__needle" style={{ transform: `rotate(${compassAngle}rad)` }}>
+            <Sprite name="compass" fallback={<span className="rs-minimap__needle-fallback rs-b12">N</span>} />
+          </span>
         </span>
       </button>
       <Orb

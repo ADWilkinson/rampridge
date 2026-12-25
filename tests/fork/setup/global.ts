@@ -16,6 +16,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { hideUpstream } from "./upstream";
+
 const BASE_CHAIN_ID = 8453;
 
 function forkPort(): string {
@@ -62,7 +64,7 @@ async function refork(url: string, upstream: string): Promise<void> {
     signal: AbortSignal.timeout(60_000),
   });
   const body = (await res.json()) as { error?: { message?: string } };
-  if (body.error) throw new Error(`anvil_reset failed: ${body.error.message ?? "unknown error"}`);
+  if (body.error) throw new Error(`anvil_reset failed: ${hideUpstream(body.error.message ?? "unknown error", upstream)}`);
 }
 
 export async function setup(): Promise<void> {
@@ -107,8 +109,7 @@ export async function setup(): Promise<void> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
-      // anvil echoes its own arguments in some errors; never print the upstream key.
-      throw new Error(`anvil exited (${child.exitCode}): ${stderr.split(upstream).join("<upstream>").slice(0, 500)}`);
+      throw new Error(`anvil exited (${child.exitCode}): ${hideUpstream(stderr, upstream).slice(0, 500)}`);
     }
     if ((await chainId(url)) === BASE_CHAIN_ID) return;
     await new Promise((resolve) => setTimeout(resolve, 500));

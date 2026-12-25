@@ -112,10 +112,6 @@ export class WorldSession {
 
   constructor(private readonly engine: Engine) {}
 
-  get inWorld(): boolean {
-    return this.presence !== null;
-  }
-
   /**
    * Opens the realtime view of `world`, closing the view of any other world
    * (a hop starts the new world's players, chat and news afresh). Idempotent
@@ -273,10 +269,6 @@ export class WorldSession {
         this.resync();
       }
     }
-  }
-
-  setAppearance(appearance: Appearance): void {
-    this.appearance = appearance;
   }
 
   /** Leaves the world (removes the player for everyone) and closes the realtime view. */

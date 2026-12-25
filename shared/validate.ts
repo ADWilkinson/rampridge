@@ -19,7 +19,6 @@ import type {
   WorldEventRecord,
 } from "./protocol.js";
 import { APPEARANCE_LIMITS } from "./world.js";
-import type { AppearanceLimits } from "./world.js";
 import { isWorldId } from "./worlds.js";
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -35,7 +34,7 @@ const COORD_MAX = 16_383;
 const SIGNATURE_MAX_LENGTH = 20_000;
 const MESSAGE_MAX_LENGTH = 1_000;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -101,25 +100,22 @@ export function validateTile(value: unknown): Validation<Tile> {
   return ok({ x, y });
 }
 
-export function validateAppearance(
-  value: unknown,
-  limits: AppearanceLimits = APPEARANCE_LIMITS,
-): Validation<Appearance> {
+export function validateAppearance(value: unknown): Validation<Appearance> {
   if (!isRecord(value)) return fail("Appearance is missing.");
   const { body } = value;
   if (body !== 0 && body !== 1) return fail("Appearance body must be 0 or 1.");
   const kits = asArray(value.kits);
   const colors = asArray(value.colors);
-  const kitLimits = limits.kits[body];
+  const kitLimits = APPEARANCE_LIMITS.kits[body];
   if (!kits || kits.length !== kitLimits.length) return fail("Appearance must have 7 kit choices.");
-  if (!colors || colors.length !== limits.colors.length) return fail("Appearance must have 5 colours.");
+  if (!colors || colors.length !== APPEARANCE_LIMITS.colors.length) return fail("Appearance must have 5 colours.");
   for (let i = 0; i < kits.length; i++) {
     const kit = kits[i];
     if (!isInt(kit) || kit < 0 || kit >= kitLimits[i]!) return fail("That look isn't available.");
   }
   for (let i = 0; i < colors.length; i++) {
     const color = colors[i];
-    if (!isInt(color) || color < 0 || color >= limits.colors[i]!) return fail("That colour isn't available.");
+    if (!isInt(color) || color < 0 || color >= APPEARANCE_LIMITS.colors[i]!) return fail("That colour isn't available.");
   }
   return ok({
     body,
@@ -286,7 +282,7 @@ export function parseChatRecord(value: unknown): ChatRecord | null {
 export function parseWorldEventRecord(value: unknown): WorldEventRecord | null {
   if (!isRecord(value)) return null;
   const { kind, n, usdc, platform, tx, t } = value;
-  if (kind !== "bought" && kind !== "listed" && kind !== "sold") return null;
+  if (kind !== "bought" && kind !== "listed") return null;
   if (typeof n !== "string" || typeof usdc !== "string" || typeof platform !== "string") return null;
   if (typeof tx !== "string" || !isFiniteNumber(t)) return null;
   return {

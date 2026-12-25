@@ -24,9 +24,8 @@ bun run bake -- --no-lock            # leave assets.lock.json alone
 bun run typecheck                    # bake sources (strict)
 ```
 
-Requirements: Bun, Node (the bake runs under `tsx` on Node, not Bun: Bun's
-`node:zlib` deflates differently, so 27 sprites come out pixel-identical but
-not byte-identical to the lock), `unzip` (to unpack the downloads), the OSRS
+Requirements: Bun, Node 22 or later (the bake runs under `tsx`; every version
+writes the same bytes), `unzip` (to unpack the downloads), the OSRS
 cache under `.cache/osrs/caches` (`bun run setup:assets` or `bun run fetch-cache`, see
 below) and Google Chrome for the wordmark in the `ui` step (`CHROME_PATH`
 overrides the macOS default; profiles are throwaway temp dirs under
@@ -43,18 +42,20 @@ from the files on disk without baking (after a new scripts/og capture).
 `scripts/deploy.sh` copies exactly these files from the checkout into the
 deploy and refuses to deploy if one is missing or different, or if the lock
 disagrees with the code (an asset the code loads by name that the lock lacks,
-`actors.bin` other than `catalog.generated.ts` describes, or a cache other
-than `shared/world-meta.json` names). `scripts/assets.ts` implements this and
+`actors.bin` or `pack.bin` other than `catalog.generated.ts` and
+`spritePack.generated.ts` describe, or a cache other than
+`shared/world-meta.json` names). `scripts/assets.ts` implements this and
 `scripts/assets.test.ts` checks the committed lock against the code in CI.
 
 ## Outputs
 
 | Step | Files | Consumers |
 |---|---|---|
-| `collision` | `public/game/world/collision.json`, `shared/collision.json` (identical), `shared/world-meta.json` | engine pathfinding and placement, API move validation |
-| `world` | `public/game/world/varrock-west-bank.glb` | engine scene |
+| `collision` | `shared/collision.json`, `shared/world-meta.json` | engine pathfinding and placement, API move validation |
+| `world` | `public/game/world/varrock-west-bank-objects.glb` | engine scene |
 | `minimap` | `public/game/world/minimap.png`, `minimap.json`, `minimap-icons/*.png` | engine minimap |
-| `sprites` | `public/game/sprites/*.png`, `manifest.json` | UI interfaces, engine click crosses |
+| `sprites` | `public/game/sprites/pack.bin`, `src/lib/spritePack.generated.ts` | UI interfaces, engine click crosses and minimap |
+| | `public/game/sprites/*.png`, `manifest.json` | bake previews and tests |
 | `fonts` | `public/game/fonts/*.ttf`, `fonts.css`, `LICENSE.md` | UI |
 | `sounds` | `public/game/sounds/*.wav`, `manifest.json`, `sources.json` | UI and engine sound |
 | `ui` | `public/game/ui/{logo,privy-logo,favicon,apple-touch-icon,icon-192,icon-512,icon-maskable-512}.png`, `public/og-coins.png` | title screen, Privy, `index.html`, web app manifest, share cards |
@@ -64,13 +65,12 @@ Every PNG the bake writes (sprites, item icons, minimap, GLB textures,
 branding) goes through `lib/png-encode.ts`, the smallest lossless encoding it
 can find: an indexed PNG (palette plus tRNS, 1 to 8 bits) when the image has
 at most 256 colours, as cache art does, otherwise RGB or RGBA, each with the
-best of several row filters and zlib strategies. Pixels are kept exactly,
+best of several row filters and zlib strategies. It deflates with `pako`,
+because `node:zlib` gives different bytes from one Node version to the next,
+which would break the lock and the sprite pack. Pixels are kept exactly,
 including the colour of fully transparent pixels. Against pngjs at level 9
 this took the sprite and minimap PNGs from 606 KB to 210 KB, the GLB textures
 from 113 KB to 32 KB and logo.png from 162 KB to 113 KB.
-`bun run optimize-png [dirs]` re-encodes existing files the same way (default
-`public/game/ui`), checking every pixel, for images a step didn't regenerate
-(the Chrome-rendered wordmarks, the app icons).
 
 ### Coordinate frame
 
@@ -81,12 +81,12 @@ tile (3176, 3428), so tile (X, Y) has its centre at
 so use `world-meta.json` `heightMap` (tile-corner heights, interpolate
 bilinearly like the client) for anything outside. Models face south by default.
 
-### varrock-west-bank.glb
+### varrock-west-bank-objects.glb
 
 - Area: world x 3164-3206, y 3414-3462. The core room (3176-3194 x 3428-3452)
   plus a ring of street and neighbouring buildings so the doorway and windows
   look out on Varrock.
-- One node, `plane0`, under `varrock_west_bank`: map level 0 only. The 2007
+- One drawn node, `plane0`, under `varrock_west_bank`: map level 0 only. The 2007
   client hid levels 1-3 (upper floors and every building's roof) while the
   player stood on a tile flagged indoors (`world-meta.json` `indoors`), and
   RampRidge players never leave the hall and its street strip, so the engine
@@ -94,7 +94,7 @@ bilinearly like the client) for anything outside. Models face south by default.
   (1.08 MB to 0.79 MB brotli) with plane 0 bit-identical.
 - Built by rs-map-viewer's `SceneBuilder`: the client's floor blending, loc
   placement and rotation, ground contouring and Gouraud lighting, baked into
-  `COLOR_0`. Materials are `KHR_materials_unlit` (three.js
+  the vertex colours. Materials are `KHR_materials_unlit` (three.js
   `MeshBasicMaterial` with vertex colours), single-sided like the client's
   back-face culling. Palette and textures use the client's default brightness
   (0.8). Textured faces carry their light level as a linear vertex colour that
@@ -105,13 +105,23 @@ bilinearly like the client) for anything outside. Models face south by default.
   their front and floor decorations (the rug) are lifted 0.75 units.
 - Multiloc/animated locs are shown in their default state at frame 0 (booth
   34810 resolves to 10583).
-- Compressed with gltf-transform dedup, weld, quantize and meshopt
-  (`EXT_meshopt_compression`, `KHR_mesh_quantization`); textures are indexed
-  PNGs (`lib/png-encode.ts`). Re-encoding at meshopt `medium`, dropping the
-  constant alpha of opaque vertex colours or reordering for size made no
-  difference after brotli (checked 2026-10-11). Load with three.js
-  `GLTFLoader().setMeshoptDecoder(MeshoptDecoder)`
-  (`three/examples/jsm/libs/meshopt_decoder.module.js`).
+- Positions are int16 in eighths of an RS unit from the middle of the area,
+  the grid the client's own whole units, the lift and the priority nudges
+  already sit on. `plane0`'s translation and scale turn them into tiles.
+- The untextured surface (all but 0.9% of the triangles) is packed by
+  `lib/world-pack.ts`: each distinct object (floor or loc as placed, turned and
+  lit) once, around its tile's corner, with its HSL16 colours in `_HSL`. A
+  second node, `placements`, lists where each copy stands (`POSITION`, on the
+  same grid) and which object it is (`_OBJECT`: number, face count). 1,899
+  objects are 1,220 distinct ones, a third fewer triangles.
+- Compressed with meshopt (`EXT_meshopt_compression`, `KHR_mesh_quantization`);
+  textures are indexed PNGs (`lib/png-encode.ts`). Not gltf-transform's bundled
+  `meshopt()` step, which rounds positions to its own 14-bit grid.
+- Load it with the game's `loadWorld` (`src/game/render/worldScene.ts`), which
+  lays the copies out into one mesh, so drawing costs what it did before. A
+  plain glTF viewer shows the ground and one uncoloured heap of objects.
+- Change the packing and the file needs a new name (here, `worldScene.ts` and
+  `index.html`): browsers keep the old one for a day.
 
 ### collision.json
 
@@ -224,9 +234,8 @@ booth, `s` spawn, `m` merchant tiles). Regenerated by the `collision` step:
 Derived from the decoded locs and the collision grid, with assertions that
 fail the bake if the bank layout changes:
 
-- `origin`, `floorHeight`, `exported` (collision rect), `bounds` (playable:
-  the hall plus four rows of street in front of the south entrance),
-  `interior` (tiles flagged indoors), `indoors` (row-major 0/1 over the
+- `origin`, `floorHeight`, `bounds` (playable: the hall plus four rows of
+  street in front of the south entrance), `indoors` (row-major 0/1 over the
   collision grid), `heightMap`.
 - `spawn`: hall tiles on the south entrance's inside row and the row behind
   it, within one column of the opening, minus any with a wall on their south
@@ -254,7 +263,6 @@ fail the bake if the bank layout changes:
   object; floor decorations such as the rug and debris do not count. The bake
   fails if fewer than 24 tiles over 3 columns remain.
 - `doors`: entrances (open) and doors (closed) with hall-side and far-side tiles.
-- `landmarks`: named solid locs inside (deposit box, poll booth, tables, ...).
 - `collision`: the flag table, `blocked` mask and `stepMasks`.
 
 ### minimap.png / minimap.json
@@ -271,6 +279,15 @@ visible area) at (25, 5), `compass_mask` at (0, 0). `dev/bake.html?page=minimap`
 draws it.
 
 ### Sprites
+
+The site makes one request for its sprites: `pack.bin` is the PNGs it draws
+(those in `src/ui/kit/spriteIds.ts` and `src/game/overlay/engineSprites.ts`)
+laid end to end in name order, and `src/lib/spritePack.generated.ts`
+(committed) says where each lies and carries the pack's content hash, which is
+in its URL. After adding a sprite to either list, export it here if it is new,
+run `bun run bake -- --only=sprites` and commit the generated module with the
+lock. A checkout whose pack is missing or older than its code starts the game
+with flat colours in place of the sprites.
 
 `manifest.json`: `{ name: { file, w, h, offsetX, offsetY, canvasW, canvasH, id, frame } }`.
 `offsetX/offsetY` place the PNG inside the sprite's canvas, like the client's
@@ -303,10 +320,9 @@ pinned SHA-256 hashes; the `fonts` step runs it when the files are missing.
 RuneStar's conversion is CC0 1.0 (its repository's LICENSE); the glyph
 designs are Jagex's, which is why the files are fetched, not committed.
 `fonts.css` defines `RS Plain 11`, `RS Plain 12`,
-`RS Bold 12`, `RS Quill 8` (plus Quill, Quill Caps, Fairy, Fairy Large,
-Barbarian Assault, Surok), all `font-display: block`. They are pixel fonts with
-16 units per em (32 or 64 for the large faces): render at 16 px or integer
-multiples with font smoothing off.
+`RS Bold 12`, `RS Quill 8` and `RS Quill`, all `font-display: block`. They are
+pixel fonts with 16 units per em (32 for `RS Quill`): render at that size or an
+integer multiple with font smoothing off.
 
 ### Sounds
 
@@ -328,9 +344,6 @@ from the Wiki's "List of sound IDs" and RuneLite's `SoundEffectID`:
 | error | interface_wrong.wav | 2268 | interface_wrong |
 | open | bank_unlocking.wav | 2027 | bank_unlocking |
 | close | bank_locking.wav | 2024 | bank_locking |
-| tradeError | ge_offer_error.wav | 3926 | ge_trade_error |
-| increment / decrement | ge_increment.wav / ge_decrement.wav | 3929 / 3930 | ge_up_amount / ge_down_amount |
-| coinsPickup / coinsDrop | coins_pickup.wav / coins_drop.wav | 2582 / 2739 | pick2 / put_down |
 
 Music is not rendered. OSRS music and jingles (index 6 and 11, including the
 level-up jingles and "Scape Main") need the client's MIDI synthesiser with its
@@ -361,7 +374,8 @@ fireworks, so `scripts/og` makes them; see its README.
 
 ## Fetching the cache
 
-The bake always uses the newest entry in `.cache/osrs/caches/caches.json`.
+The bake uses the newest entry in `.cache/osrs/caches/caches.json`, or the one
+`RAMPRIDGE_OSRS_CACHE` names. `bun run setup:assets` always uses the pinned one.
 `assets.lock.json` pins the cache production was baked from (openrs2 2735,
 build 241, 2026-10-07); `fetch-cache` fetches that one unless told otherwise,
 and registers a cache already on disk without downloading it again.
@@ -422,13 +436,12 @@ setup.ts            fresh-clone setup     fetch-fonts.ts   RuneStar font downloa
 assets.lock.json    shipped untracked files and their hashes (../assets.ts)
 lib/                cache, paths, region, grid, placement, locs,
                     sprite-decode, item-icons, interfaces, synth, png,
-                    png-encode, chrome
-optimize-png.ts     lossless re-encode of existing PNGs
+                    png-encode, world-pack, chrome
 steps/              collision, world, minimap, sprites, fonts, sounds, ui
 render/             logo.html (Chrome render page)
 preview/            dev harness pages + shoot.ts
-tests/              checks on the shipped outputs and the placement rules
-                    (run by the root vitest)
+tests/              checks on the shipped outputs, the world's packing and the
+                    placement rules (run by the root vitest)
 types/              declarations for untyped JS deps
 vendor/rs-map-viewer   dennisdev/rs-map-viewer d3c569b (BSD-2-Clause)
 vendor/cinzel          Cinzel (SIL OFL 1.1)

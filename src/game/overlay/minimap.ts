@@ -20,42 +20,28 @@ export interface MinimapGeo {
 }
 
 /**
- * The seed image public/game/world/minimap.png is map square (49, 53):
- * world 3136..3199 x 3392..3455 at 4 px per tile.
+ * Where the baked public/game/world/minimap.png lies when its minimap.json
+ * can't be read: world 3164..3206 x 3414..3462 at 4 px per tile.
  */
-export const SEED_MINIMAP_GEO: MinimapGeo = { originX: 3136, originY: 3392, widthTiles: 64, heightTiles: 64, pxPerTile: 4 };
+export const SEED_MINIMAP_GEO: MinimapGeo = { originX: 3164, originY: 3414, widthTiles: 43, heightTiles: 49, pxPerTile: 4 };
 
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** Reads the bake's minimap.json, tolerating the common key spellings. */
+/** Reads the bake's minimap.json. */
 export function parseMinimapGeo(raw: unknown, imageWidth: number, imageHeight: number): MinimapGeo | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  const px = num(r.pxPerTile) ?? num(r.pixelsPerTile) ?? num(r.tilePx) ?? num(r.scale) ?? 4;
-  let originX = num(r.originX) ?? num(r.baseX) ?? num(r.minX) ?? num(r.x);
-  let originY = num(r.originY) ?? num(r.baseY) ?? num(r.minY) ?? num(r.y);
-  const regionId = num(r.regionId) ?? num(r.region);
-  if ((originX === null || originY === null) && regionId !== null) {
-    originX = (regionId >> 8) * 64;
-    originY = (regionId & 0xff) * 64;
-  }
-  const mapX = num(r.mapX);
-  const mapY = num(r.mapY);
-  if ((originX === null || originY === null) && mapX !== null && mapY !== null) {
-    originX = mapX * 64;
-    originY = mapY * 64;
-  }
-  if (originX === null || originY === null || px <= 0) return null;
-  const widthTiles = num(r.widthTiles) ?? num(r.tilesWide) ?? imageWidth / px;
-  const heightTiles = num(r.heightTiles) ?? num(r.tilesHigh) ?? imageHeight / px;
-  return { originX, originY, widthTiles, heightTiles, pxPerTile: px };
+  const { minX, minY, pixelsPerTile } = raw as Record<string, unknown>;
+  const originX = num(minX);
+  const originY = num(minY);
+  const px = num(pixelsPerTile);
+  if (originX === null || originY === null || px === null || px <= 0) return null;
+  return { originX, originY, widthTiles: imageWidth / px, heightTiles: imageHeight / px, pxPerTile: px };
 }
 
 /** A map function icon from the bake (minimap.json `icons`), drawn upright centred on its tile. */
 export interface MinimapIcon {
-  name: string;
   tileX: number;
   tileY: number;
   /** Icon size in minimap pixels (4 per tile). */
@@ -66,7 +52,6 @@ export interface MinimapIcon {
 
 /** An `icons` entry of minimap.json before its image is loaded; `file` is relative to the JSON. */
 export interface MinimapIconSpec {
-  name: string;
   file: string;
   tileX: number;
   tileY: number;
@@ -88,7 +73,6 @@ export function parseMinimapIcons(raw: unknown): MinimapIconSpec[] {
     const tileY = num(tile.y);
     if (typeof e.file !== "string" || e.file === "" || tileX === null || tileY === null) continue;
     out.push({
-      name: typeof e.name === "string" ? e.name : e.file,
       file: e.file,
       tileX,
       tileY,
@@ -105,7 +89,7 @@ export async function loadMinimapIcons(baseUrl: string, specs: MinimapIconSpec[]
     specs.map(async (spec): Promise<MinimapIcon | null> => {
       const image = await loadImage(joinUrl(baseUrl, spec.file)).catch(() => null);
       if (!image) return null;
-      return { name: spec.name, tileX: spec.tileX, tileY: spec.tileY, w: spec.w ?? image.width, h: spec.h ?? image.height, image };
+      return { tileX: spec.tileX, tileY: spec.tileY, w: spec.w ?? image.width, h: spec.h ?? image.height, image };
     }),
   );
   return loaded.filter((icon): icon is MinimapIcon => icon !== null);
@@ -186,9 +170,8 @@ export function minimapTileAt(
   return { x: Math.floor(x + ux / CSS_TILE_PX), y: Math.floor(y - uy / CSS_TILE_PX) };
 }
 
-/** Cache sprites the minimap draws with; any may be missing from an older bake. */
+/** Cache sprites the minimap draws with; the engine fills them in when the sprite pack arrives. */
 export interface MinimapSprites {
-  compass: SpriteFrame | null;
   /** mapdots (300): frame 1 NPC, frame 2 player. */
   npcDot: SpriteFrame | null;
   playerDot: SpriteFrame | null;
@@ -199,25 +182,17 @@ export interface MinimapSprites {
 export class Minimap {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
-  private compass: HTMLCanvasElement | null = null;
-  private compassCtx: CanvasRenderingContext2D | null = null;
   private cx = 0;
   private cy = 0;
   private yaw = 0;
-  private readonly onWalk: (tile: Tile) => void;
-  private readonly onCompass: () => void;
 
   constructor(
     private readonly image: HTMLImageElement,
     private readonly geo: MinimapGeo,
     private readonly sprites: MinimapSprites,
-    onWalk: (tile: Tile) => void,
-    onCompass: () => void,
-    private readonly icons: readonly MinimapIcon[] = [],
-  ) {
-    this.onWalk = onWalk;
-    this.onCompass = onCompass;
-  }
+    private readonly onWalk: (tile: Tile) => void,
+    private readonly icons: readonly MinimapIcon[],
+  ) {}
 
   attach(canvas: HTMLCanvasElement): void {
     this.detach();
@@ -236,24 +211,7 @@ export class Minimap {
     this.ctx = null;
   }
 
-  attachCompass(canvas: HTMLCanvasElement): void {
-    this.detachCompass();
-    this.compass = canvas;
-    this.compassCtx = canvas.getContext("2d");
-    canvas.addEventListener("pointerdown", this.onCompassDown);
-  }
-
-  detachCompass(): void {
-    this.compass?.removeEventListener("pointerdown", this.onCompassDown);
-    this.compass = null;
-    this.compassCtx = null;
-  }
-
   private readonly preventMenu = (e: Event): void => e.preventDefault();
-
-  private readonly onCompassDown = (e: PointerEvent): void => {
-    if (e.button === 0) this.onCompass();
-  };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     const canvas = this.canvas;
@@ -274,7 +232,6 @@ export class Minimap {
     this.cx = x + 0.5;
     this.cy = y + 0.5;
     this.yaw = yaw;
-    if (this.compassCtx && this.compass && this.sprites.compass) this.drawCompass(yaw);
     const { ctx, canvas } = this;
     if (!ctx || !canvas) return;
     const w = canvas.width;
@@ -382,31 +339,5 @@ export class Minimap {
     ctx.fillRect(x + p, y - 11 * p, 6 * p, 5 * p);
     ctx.fillStyle = "#a00000";
     ctx.fillRect(x + p, y - 7 * p, 6 * p, p);
-  }
-
-  private drawCompass(yaw: number): void {
-    const ctx = this.compassCtx!;
-    const canvas = this.compass!;
-    const sprite = this.sprites.compass!;
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.translate(w / 2, h / 2);
-    ctx.rotate(yaw);
-    ctx.imageSmoothingEnabled = false;
-    const scale = Math.min(w / sprite.maxWidth, h / sprite.maxHeight);
-    ctx.drawImage(
-      sprite.image,
-      (-sprite.maxWidth / 2 + sprite.offsetX) * scale,
-      (-sprite.maxHeight / 2 + sprite.offsetY) * scale,
-      sprite.w * scale,
-      sprite.h * scale,
-    );
-    ctx.restore();
   }
 }

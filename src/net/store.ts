@@ -19,8 +19,8 @@ export interface Me {
   world: number | null;
 }
 
-/** public: a player's chat. game: local system text. news: a verified world event. */
-export type ChatLineKind = "public" | "game" | "news";
+/** public: a player's chat. game: local system text. */
+export type ChatLineKind = "public" | "game";
 
 export interface ChatLine {
   id: string;
@@ -90,39 +90,6 @@ function insertSorted(lines: ChatLine[], line: ChatLine): ChatLine[] {
   return next.length > CHAT_LOG_LIMIT ? next.slice(next.length - CHAT_LOG_LIMIT) : next;
 }
 
-const PLATFORM_NAMES: Record<string, string> = {
-  venmo: "Venmo",
-  revolut: "Revolut",
-  cashapp: "Cash App",
-  wise: "Wise",
-  zelle: "Zelle",
-  paypal: "PayPal",
-  monzo: "Monzo",
-  mercadopago: "Mercado Pago",
-  chime: "Chime",
-  n26: "N26",
-  upi: "UPI",
-  alipay: "Alipay",
-};
-
-export function platformLabel(platform: string): string {
-  return PLATFORM_NAMES[platform.toLowerCase()] ?? (platform === "peer" ? "Peer" : platform);
-}
-
-/** The chatbox "News:" line for a world event. */
-export function formatWorldEvent(event: WorldEventRecord): string {
-  const via = platformLabel(event.platform);
-  const fiat = event.fiat && event.currency ? ` for ${event.fiat} ${event.currency}` : "";
-  switch (event.kind) {
-    case "bought":
-      return `${event.n} bought ${event.usdc} USDC${fiat} with ${via}!`;
-    case "listed":
-      return `${event.n} is selling ${event.usdc} USDC${event.currency ? ` for ${event.currency}` : ""} on ${via}!`;
-    case "sold":
-      return `${event.n} sold ${event.usdc} USDC${fiat} on ${via}!`;
-  }
-}
-
 export const useWorldStore = create<WorldStoreState>()((set) => ({
   status: "idle",
   players: {},
@@ -190,19 +157,7 @@ export const useWorldStore = create<WorldStoreState>()((set) => ({
     set((s) => {
       if (s.events.some((e) => e.id === id)) return s;
       const events = [...s.events, { ...record, id, live }].sort((a, b) => a.t - b.t);
-      return {
-        events: events.length > EVENT_LOG_LIMIT ? events.slice(events.length - EVENT_LOG_LIMIT) : events,
-        chat: insertSorted(s.chat, {
-          id: `news-${id}`,
-          kind: "news",
-          pid: record.pid,
-          name: null,
-          text: formatWorldEvent(record),
-          fx: null,
-          t: record.t,
-          live,
-        }),
-      };
+      return { events: events.length > EVENT_LOG_LIMIT ? events.slice(events.length - EVENT_LOG_LIMIT) : events };
     }),
   setMe: (me) => set({ me }),
   setServerOffset: (serverOffsetMs, source) =>

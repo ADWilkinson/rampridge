@@ -29,7 +29,7 @@ export function PendingPayout({ buy, order, parchment = false }: { buy: BuyFlowS
       <div className="rb-buttons">
         {(claimable || resolved) && <a className={cx("rs-textbtn rs-p12", parchment ? "rb-ink" : "rs-textbtn--yellow")} href="https://app.peer.xyz/" target="_blank" rel="noopener noreferrer">{claimable ? "Open Peer to claim" : "Open Peer history"}</a>}
         {resolved && <StoneButton disabled={buy.recovering} onClick={() => buy.dismissOrder()}>Dismiss settled order</StoneButton>}
-        <StoneButton disabled={buy.recovering} onClick={() => void buy.recover()}>{buy.recovering ? "Checking payout…" : "Check payout"}</StoneButton>
+        <StoneButton disabled={buy.recovering} onClick={() => void buy.recover()}>{buy.recovering ? "Checking payout..." : "Check payout"}</StoneButton>
       </div>
     </div>
   );

@@ -32,10 +32,9 @@ import {
   WebGLRenderer,
   type Camera,
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { EMOTES, type Appearance, type EmoteId } from "@shared/protocol";
 
+import { loadWorld } from "../../render/worldScene";
 import {
   BANKER_NPC_IDS,
   EMOTE_SEQUENCES,
@@ -112,14 +111,7 @@ function bankTile(x: number, y: number): [number, number] {
 }
 
 async function buildBank(): Promise<void> {
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync("/game/world/varrock-west-bank.glb");
-  for (const name of ["plane1", "plane2", "plane3"]) {
-    const node = gltf.scene.getObjectByName(name);
-    if (node) node.visible = false;
-  }
-  scene.add(gltf.scene);
+  scene.add((await loadWorld()).root);
   const bankers: [number, number, number][] = [
     [2898, 3187, 3438],
     [2897, 3187, 3440],
@@ -250,11 +242,9 @@ async function buildSheet(set: string): Promise<void> {
 
 /** Design-screen sized preview boxes (150 x 196, as .rs-design__preview) on the interface stone. */
 function buildPreviews(): void {
-  const catalog = factory.designer();
-  const defaults = catalog.defaults ?? { 0: [0, 0, 0, 0, 0, 0, 0], 1: [0, 0, 0, 0, 0, 0, 0] };
   const looks: [string, Appearance][] = [
-    ["Male default", { body: 0, kits: [...defaults[0]] as Appearance["kits"], colors: [0, 0, 0, 0, 0] }],
-    ["Female default", { body: 1, kits: [...defaults[1]] as Appearance["kits"], colors: [0, 0, 0, 0, 0] }],
+    ["Male default", { body: 0, kits: [0, 0, 0, 0, 0, 0, 0], colors: [0, 0, 0, 0, 0] }],
+    ["Female default", { body: 1, kits: [0, 0, 0, 0, 0, 0, 0], colors: [0, 0, 0, 0, 0] }],
     ...randomLooks(2).map((a, i): [string, Appearance] => [`Random ${i + 1}`, a]),
   ];
   if (params.get("set") === "jaw") {

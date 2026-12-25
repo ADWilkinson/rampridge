@@ -18,12 +18,11 @@ import type { InterfaceId, InterfaceModule, InterfaceProps } from "@/ui/interfac
 export type AnyInterface = ComponentType<InterfaceProps<InterfaceId>>;
 
 /**
- * Optional module exports the shell understands besides `interfaces`:
- * - `chatboxInterfaces`: ids drawn in the chatbox rather than as windows;
- * - hooks named in the loader's `hookNames`, mounted once while the player is
- *   in the world (e.g. the buy flow's "Your offer has been placed.").
+ * Besides `interfaces` a module may export the hooks named in the loader's
+ * `hookNames`, mounted once while the player is in the world (e.g. the buy
+ * flow's "Your offer has been placed.").
  */
-export type LoadedModule = InterfaceModule & { chatboxInterfaces?: readonly InterfaceId[] } & Record<string, unknown>;
+export type LoadedModule = InterfaceModule & Record<string, unknown>;
 
 export interface WorldHook {
   name: string;
@@ -33,7 +32,6 @@ export interface WorldHook {
 export interface RegistrySnapshot {
   components: Partial<Record<InterfaceId, AnyInterface>>;
   worldHooks: WorldHook[];
-  chatboxIds: InterfaceId[];
   /** Module paths whose chunk failed on the last attempt. */
   failed: string[];
   /** Most attempts any still-failing module has had (0 when none is failing). */
@@ -93,11 +91,9 @@ export function createInterfaceLoader(
   const snapshot = (): RegistrySnapshot => {
     const components: Partial<Record<InterfaceId, AnyInterface>> = {};
     const worldHooks: WorldHook[] = [];
-    const chatboxIds: InterfaceId[] = [];
     for (const path of paths) {
       const mod = loaded.get(path);
       if (!mod) continue;
-      if (Array.isArray(mod.chatboxInterfaces)) chatboxIds.push(...mod.chatboxInterfaces);
       for (const name of hookNames) {
         const hook = mod[name];
         if (typeof hook === "function" && !worldHooks.some((h) => h.name === name)) worldHooks.push({ name, use: hook as () => void });
@@ -116,7 +112,7 @@ export function createInterfaceLoader(
     const failed = paths.filter((path) => failures.has(path));
     const attempts = Math.max(0, ...failed.map((path) => failures.get(path)?.attempts ?? 0));
     const complete = paths.every((path) => loaded.has(path) || failures.has(path));
-    return { components, worldHooks, chatboxIds, failed, attempts, complete };
+    return { components, worldHooks, failed, attempts, complete };
   };
 
   const loadModule = (path: string): Promise<LoadedModule> => {

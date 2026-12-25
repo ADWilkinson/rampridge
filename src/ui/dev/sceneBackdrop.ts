@@ -1,11 +1,10 @@
 /**
  * Dev-only backdrop for the UI gallery: renders the baked Varrock West Bank
- * (public/game/world/varrock-west-bank.glb) so the HUD and screens can be
- * judged over the real scene. The engine owns the production renderer.
+ * so the HUD and screens can be judged over the real scene. The engine owns
+ * the production renderer.
  */
 import { AmbientLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { loadWorld } from "@/game/render/worldScene";
 
 export interface BackdropOptions {
   /** Slow orbit like the title screen. */
@@ -45,15 +44,8 @@ export function mountBankBackdrop(container: HTMLElement, { orbit = false }: Bac
     camera.lookAt(target);
   };
 
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  loader.load("/game/world/varrock-west-bank.glb", (gltf) => {
-    if (disposed) return;
-    for (const name of ["plane1", "plane2", "plane3"]) {
-      const node = gltf.scene.getObjectByName(name);
-      if (node) node.visible = false;
-    }
-    scene.add(gltf.scene);
+  void loadWorld().then((world) => {
+    if (!disposed) scene.add(world.root);
   });
 
   const frame = (t: number) => {

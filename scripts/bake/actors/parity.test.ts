@@ -27,7 +27,7 @@ async function loadReference() {
     import("../vendor/rs-map-viewer/src/rs/config/vartype/VarManager"),
     import("./cache"),
   ]);
-  return { NpcModelLoader, NpcType, VarManager, cache: openCache() };
+  return { NpcModelLoader, NpcType, VarManager, cache: await openCache() };
 }
 const reference = ready ? await loadReference() : null;
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Appearance } from "@shared/protocol";
 import { track } from "@/lib/telemetry";
-// Submodules, not the "@/net" barrel: it re-exports the realtime client, whose Firebase SDK loads on entry (./session).
+// Not "@/net/world": it carries the Firebase SDK, which loads on entry (./session).
 import { ensureSession, getSession, type Session } from "@/net/session";
 import { serverNow, useMe } from "@/net/store";
 import { ChatPromptProvider } from "@/ui/kit";
@@ -17,9 +17,9 @@ import { InterfaceSlot, LIGHT_INTERFACES, loadInterfaces } from "./interfaces";
 import { checkNameAvailability, claimName } from "./names";
 import { placementOf, useOpenInterface } from "./openInterface";
 import { WorldSession } from "./session";
-import { SAFETY_LINE, takeWelcome, takeWorldRequest, WORLD_SWITCHER_HINT, worldWelcome } from "./share/arrival";
+import { SAFETY_LINE, clearWorldRequest, requestedWorld, takeWelcome, WORLD_SWITCHER_HINT, worldWelcome } from "./share/arrival";
 import { TOUCH_HINT, introSeen, loadAppearance, saveAppearance, takeTouchHint, useSettingsStore } from "./settings";
-import { uiSounds } from "./sound";
+import { gainForVolume, uiSounds } from "./sound";
 import { useMerchants } from "./useMerchants";
 import { hasPrivySession, isOAuthReturn, loadWalletStack, useAppWallet, useWalletBridge } from "./wallet";
 
@@ -46,7 +46,7 @@ function entryError(err: unknown): string {
 function useApplySettings(runtime: GameRuntime): void {
   const settings = useSettingsStore((s) => s.settings);
   useEffect(() => {
-    runtime.engine.setSoundEnabled(settings.soundVolume > 0);
+    runtime.engine.setSoundVolume(gainForVolume(settings.soundVolume));
     uiSounds.setVolume(settings.soundVolume);
   }, [runtime, settings.soundVolume]);
   useEffect(() => {
@@ -164,7 +164,7 @@ export function Game({ runtime }: { runtime: GameRuntime }) {
     const view = loadWorldScreen();
     view.catch(() => undefined);
     // The server picks the world: the busiest with room, or the one a ?world= link (or shared trade) asks for.
-    const requested = takeWorldRequest();
+    const requested = requestedWorld();
     const world = await session.enter(current, appearance, requested);
     let View: WorldView;
     try {
@@ -174,6 +174,8 @@ export function Game({ runtime }: { runtime: GameRuntime }) {
       session.leave();
       throw err;
     }
+    // Only now: a failed first try asks for the link's world again.
+    clearWorldRequest();
     closeInterface();
     setWorldScreen(() => View);
     setScreen({ kind: "world" });
@@ -231,7 +233,6 @@ export function Game({ runtime }: { runtime: GameRuntime }) {
         current = getSession() ?? current;
       }
       saveAppearance(appearance);
-      session.setAppearance(appearance);
       await enter(current, appearance);
       track("design_done");
       if (name === null) gameMessage("You can change your display name from the Account tab.");

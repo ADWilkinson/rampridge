@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { StoneButton, TextButton } from "@/ui/kit/buttons";
 import { shortAddress } from "@/ui/kit/format";
 import { PleaseWait } from "@/ui/kit/PleaseWait";
-import { HelpLink } from "@/ui/interfaces/shared/help";
+import { CopyFailed, HelpLink, copyText } from "@/ui/interfaces/shared/help";
 import { ShareButton } from "@/ui/interfaces/shared/ShareButton";
 
 export type WalletKindLabel = "smart" | "embedded" | "external";
@@ -73,15 +73,14 @@ export function AccountPanel({
   onReceive,
   loginMethod = null,
 }: AccountPanelProps) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const copy = async () => {
     if (!address) return;
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
+    if (await copyText(address)) {
+      setCopied("yes");
+      window.setTimeout(() => setCopied((c) => (c === "yes" ? null : c)), 1800);
+    } else {
+      setCopied("failed");
     }
   };
   return (
@@ -125,9 +124,12 @@ export function AccountPanel({
               )}
             </div>
           ) : (
-            <TextButton tone="yellow" onClick={copy} className="rs-account__link" aria-live="polite">
-              {copied ? "Address copied" : "Copy address"}
-            </TextButton>
+            <>
+              <TextButton tone="yellow" onClick={copy} className="rs-account__link" aria-live="polite">
+                {copied === "yes" ? "Address copied" : "Copy address"}
+              </TextButton>
+              {copied === "failed" && <CopyFailed what="your address" text={address} className="rs-account__error rs-shadow" />}
+            </>
           )}
           {walletKind && (
             <p className="rs-account__meta rs-p11 rs-c-orange rs-shadow">

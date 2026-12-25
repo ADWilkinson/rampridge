@@ -26,35 +26,6 @@ export function Checkbox({ checked, onChange, label, disabled = false, className
   );
 }
 
-export interface ToggleProps {
-  pressed: boolean;
-  onChange: (pressed: boolean) => void;
-  /** Accessible name, e.g. "Chat effects". */
-  label: string;
-  /** Icon sprite drawn on the box (OptionsIcons). */
-  icon?: SpriteName;
-  /** Text shown on the box when the icon sprite is missing. */
-  fallbackText?: string;
-  disabled?: boolean;
-  className?: string;
-}
-
-/**
- * The classic settings toggle: a 40x40 stone box with an icon that turns red
- * while the option is on.
- */
-export function Toggle({ pressed, onChange, label, icon, fallbackText, disabled = false, className }: ToggleProps) {
-  return (
-    <button type="button" className={cx("rs-toggle", className)} aria-pressed={pressed} aria-label={label} disabled={disabled} onClick={() => onChange(!pressed)}>
-      {icon ? (
-        <Sprite name={icon} canvas fallback={<span className="rs-toggle__fallback rs-b12">{fallbackText ?? label.slice(0, 3)}</span>} />
-      ) : (
-        <span className="rs-toggle__fallback rs-b12">{fallbackText ?? label.slice(0, 3)}</span>
-      )}
-    </button>
-  );
-}
-
 const SEGMENTS: readonly [SpriteName, SpriteName][] = [
   ["sliderLeft", "sliderLeftKnob"],
   ["sliderMiddleA", "sliderMiddleAKnob"],
@@ -69,7 +40,6 @@ export interface VolumeSliderProps {
   label: string;
   icon: SpriteName;
   mutedIcon: SpriteName;
-  disabled?: boolean;
   className?: string;
 }
 
@@ -77,13 +47,11 @@ export interface VolumeSliderProps {
  * The classic settings volume bar: an icon that mutes, then four notches.
  * Arrow keys change the level when the bar has focus.
  */
-export function VolumeSlider({ value, onChange, label, icon, mutedIcon, disabled = false, className }: VolumeSliderProps) {
+export function VolumeSlider({ value, onChange, label, icon, mutedIcon, className }: VolumeSliderProps) {
   const lastLevel = useRef(value > 0 ? value : 4);
   if (value > 0) lastLevel.current = value;
   const level = Math.max(0, Math.min(4, Math.round(value)));
-  const set = (v: number) => {
-    if (!disabled) onChange(Math.max(0, Math.min(4, v)));
-  };
+  const set = (v: number) => onChange(Math.max(0, Math.min(4, v)));
   const left = useSprite("sliderLeft");
   const fallback = left.status === "missing";
   return (
@@ -93,7 +61,6 @@ export function VolumeSlider({ value, onChange, label, icon, mutedIcon, disabled
         className="rs-slider__icon"
         aria-label={level === 0 ? `Unmute ${label.toLowerCase()}` : `Mute ${label.toLowerCase()}`}
         aria-pressed={level === 0}
-        disabled={disabled}
         onClick={() => set(level === 0 ? lastLevel.current : 0)}
       >
         <Sprite name={level === 0 ? mutedIcon : icon} canvas fallback={<span className="rs-slider__mute rs-p11">{level === 0 ? "Off" : "Mute"}</span>} />
@@ -101,13 +68,12 @@ export function VolumeSlider({ value, onChange, label, icon, mutedIcon, disabled
       <div
         className="rs-slider__track"
         role="slider"
-        tabIndex={disabled ? -1 : 0}
+        tabIndex={0}
         aria-label={`${label} volume`}
         aria-valuemin={0}
         aria-valuemax={4}
         aria-valuenow={level}
         aria-valuetext={level === 0 ? "Off" : `${level} of 4`}
-        aria-disabled={disabled || undefined}
         onPointerDown={(e) => {
           // The whole track (and its enlarged touch area) picks the notch under the pointer.
           const r = e.currentTarget.getBoundingClientRect();

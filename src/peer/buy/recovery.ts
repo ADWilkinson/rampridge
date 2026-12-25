@@ -3,8 +3,9 @@
  * or an order placed elsewhere is never lost.
  *
  * The ProtocolViewer lists every intent the account still has open, including
- * long-expired ones nobody pruned. Production OrchestratorV3 currently allows
- * multiple intents per account, so stale intents do not block new orders.
+ * long-expired ones nobody pruned. OrchestratorV3 allows multiple intents per
+ * account, so stale ones there do not block new orders, which go to
+ * OrchestratorV4.
  * Expired intents stay fulfillable until pruned (fulfilIntent has no expiry
  * check), so a player who paid in time must still be able to verify: the
  * player's own stored order is always kept, and without one a recently

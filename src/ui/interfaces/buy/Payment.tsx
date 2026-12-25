@@ -148,7 +148,7 @@ export function PaymentInterface() {
   }
 
   return (
-    <ParchmentScroll title="Payment" onClose={game.close} width={mobile ? 380 : wide ? 760 : 480} className={cx("rb-pay", mobile && "rb-pay--mobile")} ariaLabel="Payment">
+    <ParchmentScroll title="Payment" onClose={game.close} width={mobile ? 380 : wide ? 760 : 480} className={cx("rb-pay", mobile && "rb-pay--mobile")}>
       {practice && <PracticeNote tone="parchment" className="rb-pay__practice" />}
       {body}
     </ParchmentScroll>

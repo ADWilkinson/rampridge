@@ -1,9 +1,8 @@
 /**
  * Engine dev harness (dev/engine.html): runs the real engine against the
  * baked world with simulated remote players walking random routes, two
- * merchants, a player with a stall, the minimap and compass, a plain HTML
+ * merchants, a player with a stall, the minimap, a plain HTML
  * context menu and a message log. Query parameters:
- *   ?actors=seed   use the research seed models instead of the OSRS runtime
  *   ?debug=1       draw the collision grid and tile coordinates
  *   ?view=default|rotated|zoomed|title|menu   stage a view for screenshots
  *   ?players=N     number of simulated players (default 8)
@@ -24,7 +23,7 @@ import { HINT_STORAGE_KEY } from "../overlay/hintArrow";
 import type { EngineEventName, MenuOption, MerchantSpec, RemotePlayerView } from "../types";
 import { CollisionMap } from "../world/collision";
 import { findPath } from "../world/pathfinding";
-import { bundledCollision, bundledWorldMeta, parseWorldMeta } from "../world/worldMeta";
+import { bundledCollision, bundledWorldMeta, parseWorldMeta, type BakedWorldMeta } from "../world/worldMeta";
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "default";
@@ -33,12 +32,11 @@ const merchantCount = Number(params.get("merchants") ?? 8);
 const characters = createCharacterFactory();
 
 /** The bundled meta, with the merchant area widened when ?area= asks for it. */
-function harnessMeta(): Record<string, unknown> {
-  const raw = bundledWorldMeta() as Record<string, unknown>;
+function harnessMeta(): BakedWorldMeta {
   const area = params.get("area");
   const rect =
     area === "aisle4" ? { minX: 3181, minY: 3435, maxX: 3184, maxY: 3445 } : area === "hall" ? { minX: 3180, minY: 3434, maxX: 3185, maxY: 3446 } : null;
-  return rect ? { ...raw, merchantArea: rect } : raw;
+  return rect ? { ...bundledWorldMeta, merchantArea: rect } : bundledWorldMeta;
 }
 
 /** The local player's entry tile from ?spawn=x,y. */
@@ -104,10 +102,8 @@ const minimapFrame = el("div", {
   zIndex: "5",
 });
 const minimap = el("canvas", { width: "152px", height: "152px", borderRadius: "50%", display: "block", cursor: "pointer" }, minimapFrame);
-const compass = el("canvas", { position: "fixed", right: "158px", top: "6px", width: "34px", height: "34px", cursor: "pointer", zIndex: "6" });
 const dpr = Math.min(window.devicePixelRatio || 1, 2);
 minimap.width = minimap.height = Math.round(152 * dpr);
-compass.width = compass.height = Math.round(34 * dpr);
 
 const controls = el("div", { position: "fixed", right: "8px", bottom: "8px", display: "flex", gap: "6px", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "60vw", zIndex: "5" });
 function button(label: string, onClick: () => void): HTMLButtonElement {
@@ -245,7 +241,6 @@ async function main(): Promise<void> {
   if (titleMode) engine.setTitleMode(true);
   engine.mount(host);
   engine.attachMinimap(minimap);
-  engine.attachCompass(compass);
   // Like the game frame: overhead text keeps out from under the minimap.
   const exclude = () => {
     const r = minimapFrame.getBoundingClientRect();
@@ -256,7 +251,7 @@ async function main(): Promise<void> {
   await engine.load();
 
   const meta = parseWorldMeta(harnessMeta());
-  const map = CollisionMap.from(bundledCollision());
+  const map = CollisionMap.from(bundledCollision);
   map.setBounds(meta.bounds);
   const floor: Tile[] = [];
   for (let y = meta.bounds.minY; y <= meta.bounds.maxY; y++) {

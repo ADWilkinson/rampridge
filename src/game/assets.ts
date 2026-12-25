@@ -2,8 +2,9 @@
  * Asset locations and small loaders for the files under public/game. All
  * URLs derive from one base so the engine works under any deploy prefix.
  */
+import type { PackedSprite } from "@/lib/spritePack";
 
-export function defaultAssetBase(): string {
+export function gameAssetBase(): string {
   const base = import.meta.env.BASE_URL || "/";
   return `${base.endsWith("/") ? base : `${base}/`}game/`;
 }
@@ -12,13 +13,7 @@ export function joinUrl(base: string, path: string): string {
   return `${base.endsWith("/") ? base : `${base}/`}${path.replace(/^\/+/, "")}`;
 }
 
-export async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`${url} returned ${res.status}`);
-  return res.json();
-}
-
-/** Like fetchJson but resolves null when the file does not exist (or is the SPA fallback). */
+/** The JSON at `url`, or null when the file does not exist (or is the SPA fallback). */
 export async function fetchJsonOptional(url: string, signal?: AbortSignal): Promise<unknown> {
   try {
     const res = await fetch(url, { signal });
@@ -52,61 +47,12 @@ export interface SpriteFrame {
   maxHeight: number;
 }
 
-interface ManifestFrame {
-  file: string;
-  w: number;
-  h: number;
-  offsetX?: number;
-  offsetY?: number;
-  /** Full sprite canvas size (older manifests call it maxWidth/maxHeight). */
-  canvasW?: number;
-  canvasH?: number;
-  maxWidth?: number;
-  maxHeight?: number;
-  id?: number;
-  frame?: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isFrame(value: unknown): value is ManifestFrame {
-  return isRecord(value) && typeof value.file === "string" && typeof value.w === "number" && typeof value.h === "number";
-}
-
-/**
- * Frames of a sprite from the bake's manifest. Accepts the name-keyed form
- * ({ name: { file, w, h, offsetX, offsetY, canvasW, canvasH, id, frame } })
- * looked up by cache id or name, and the id-keyed form ({ id: { frames } }).
- */
-function manifestFrames(manifest: unknown, key: number | string): ManifestFrame[] {
-  if (!isRecord(manifest)) throw new Error("Sprite manifest is not an object");
-  const direct = manifest[String(key)];
-  if (isRecord(direct) && Array.isArray(direct.frames)) return direct.frames.filter(isFrame);
-  if (isFrame(direct)) return [direct];
-  if (typeof key === "number") {
-    const frames = Object.values(manifest).filter((e): e is ManifestFrame => isFrame(e) && e.id === key);
-    frames.sort((a, b) => (a.frame ?? 0) - (b.frame ?? 0));
-    if (frames.length > 0) return frames;
-  }
-  throw new Error(`Sprite ${key} is missing from the manifest`);
-}
-
-/** Loads every frame of a sprite (by cache id or manifest name). */
-export async function loadSprite(spritesBase: string, manifest: unknown, key: number | string): Promise<SpriteFrame[]> {
-  const frames = manifestFrames(manifest, key);
-  return Promise.all(
-    frames.map(async (f) => ({
-      image: await loadImage(joinUrl(spritesBase, f.file)),
-      w: f.w,
-      h: f.h,
-      offsetX: f.offsetX ?? 0,
-      offsetY: f.offsetY ?? 0,
-      maxWidth: f.canvasW ?? f.maxWidth ?? f.w,
-      maxHeight: f.canvasH ?? f.maxHeight ?? f.h,
-    })),
-  );
+/** A packed sprite ready to draw, or null when its image can't be decoded. */
+export async function loadSpriteFrame(sprite: PackedSprite): Promise<SpriteFrame | null> {
+  const image = await loadImage(sprite.url).catch(() => null);
+  if (!image) return null;
+  const { w, h, offsetX, offsetY, canvasW, canvasH } = sprite;
+  return { image, w, h, offsetX, offsetY, maxWidth: canvasW, maxHeight: canvasH };
 }
 
 /** Font families the engine draws with. */
