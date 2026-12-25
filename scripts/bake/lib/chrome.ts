@@ -1,8 +1,9 @@
 /**
  * Headless Chrome over the DevTools Protocol, for bake steps that render
- * HTML/WebGL to PNG (the logo) and for preview screenshots. Each
- * session uses a throwaway profile that is deleted on close. Pages signal
- * completion by setting document.title to READY (or ERROR).
+ * HTML/WebGL to an image (the logo, the title picture) and for preview
+ * screenshots. Each session uses a throwaway profile that is deleted on
+ * close. Pages signal completion by setting document.title to READY (or
+ * ERROR).
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -17,12 +18,14 @@ export interface CaptureOptions {
   height: number;
   /** Transparent page background (for logos). */
   transparent?: boolean;
+  /** Take a WebP of this quality instead of a PNG. */
+  webp?: number;
   /** Fail when the page sets document.title to ERROR (default true). */
   strict?: boolean;
 }
 
 export interface ChromeSession {
-  capture(url: string, opts: CaptureOptions): Promise<{ png: Buffer; title: string; ms: number }>;
+  capture(url: string, opts: CaptureOptions): Promise<{ image: Buffer; title: string; ms: number }>;
   close(): void;
 }
 
@@ -120,8 +123,8 @@ export async function openChrome(): Promise<ChromeSession> {
             throw new Error(`${url} reported an error: ${r.result.value.slice(0, 2000)}`);
           }
           await new Promise((r2) => setTimeout(r2, 250));
-          const shot = await send<{ data: string }>("Page.captureScreenshot", { format: "png" }, sessionId);
-          return { png: Buffer.from(shot.data, "base64"), title, ms: Date.now() - started };
+          const shot = await send<{ data: string }>("Page.captureScreenshot", opts.webp === undefined ? { format: "png" } : { format: "webp", quality: opts.webp }, sessionId);
+          return { image: Buffer.from(shot.data, "base64"), title, ms: Date.now() - started };
         } finally {
           await send("Target.closeTarget", { targetId });
         }

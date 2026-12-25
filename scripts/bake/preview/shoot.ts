@@ -31,7 +31,7 @@ async function main() {
     for (const job of jobs) {
       const r = await chrome.capture(job.url, { width, height, strict: false });
       fs.mkdirSync(path.dirname(job.out), { recursive: true });
-      fs.writeFileSync(job.out, r.png);
+      fs.writeFileSync(job.out, r.image);
       console.log(`${r.title.padEnd(7)} ${(r.ms / 1000).toFixed(1)}s ${job.out}`);
     }
   } finally {

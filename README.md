@@ -201,11 +201,12 @@ flowchart LR
 | `dev` | Development harness pages for the engine, interfaces and UI kit |
 | `tests` | Fork, parity and end-to-end suites that run outside `bun run check` |
 
-The title screen downloads only the shell, the engine and the game assets.
-The realtime client, Peer SDKs, Privy and WalletConnect load once the title
-is idle or the player needs them; `src/app/titleGraph.test.ts` keeps them out
-of the title's static import graph. [ENGINEERING.md](ENGINEERING.md) goes deeper on
-every part.
+The title shows over a still picture as soon as the shell and the interface's
+art are in, while the engine and the world download behind it. The realtime
+client, Peer SDKs, Privy and WalletConnect load after the world or when the
+player needs them; `src/app/titleGraph.test.ts` keeps them out of the title's
+static import graph. [ENGINEERING.md](ENGINEERING.md) goes deeper on every
+part.
 
 ## Getting started
 

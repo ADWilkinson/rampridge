@@ -27,10 +27,13 @@ bun run typecheck                    # bake sources (strict)
 Requirements: Bun, Node 22 or later (the bake runs under `tsx`; every version
 writes the same bytes), `unzip` (to unpack the downloads), the OSRS
 cache under `.cache/osrs/caches` (`bun run setup:assets` or `bun run fetch-cache`, see
-below) and Google Chrome for the wordmark in the `ui` step (`CHROME_PATH`
-overrides the macOS default; profiles are throwaway temp dirs under
-`SHOOT_PROFILE_ROOT` or the OS temp dir). Without Chrome the step keeps the
-committed `logo.png` and `privy-logo.png`. A full bake takes about 20 s.
+below) and Google Chrome for the wordmark in the `ui` step and the `title`
+step (`CHROME_PATH` overrides the macOS default; profiles are throwaway temp
+dirs under `SHOOT_PROFILE_ROOT` or the OS temp dir). Without Chrome the bake
+keeps the committed `logo.png` and `privy-logo.png` and makes no title picture:
+the game then shows its loading bar until the world is in. The `title` step
+runs the game itself, so it also needs `bun install` in the repository root and
+is skipped without it. A full bake takes about 30 s.
 
 ## The asset lock
 
@@ -60,6 +63,7 @@ disagrees with the code (an asset the code loads by name that the lock lacks,
 | `sounds` | `public/game/sounds/*.wav`, `manifest.json`, `sources.json` | UI and engine sound |
 | `ui` | `public/game/ui/{logo,privy-logo,favicon,apple-touch-icon,icon-192,icon-512,icon-maskable-512}.png`, `public/og-coins.png` | title screen, Privy, `index.html`, web app manifest, share cards |
 | actors | `public/game/actors/actors.bin`, `src/game/osrs/catalog.generated.ts` | `src/game/osrs` (see `actors/index.ts`) |
+| `title` | `public/game/ui/{title,title-tall}.webp` | title screen, until the world is in |
 
 Every PNG the bake writes (sprites, item icons, minimap, GLB textures,
 branding) goes through `lib/png-encode.ts`, the smallest lossless encoding it
@@ -368,6 +372,13 @@ icon. The web app manifest's `icon-192.png`, `icon-512.png` and
 maskable one inside the safe zone) on `#3e3528`, and `public/og-coins.png`
 (108x96) is the icon at 3x for each trade's share card, all nearest neighbour.
 
+`title.webp` and `title-tall.webp` (upright windows) are the title scene's
+first frame: `render/title.html` runs the game's own engine on the baked world
+and actors, with the clock stopped. Bake them again
+(`bun run bake -- --only=title`) after a change to the world, the characters'
+look or the title's camera, or the live scene won't match the picture it fades
+in over.
+
 The link preview cards (`public/og.png`, `og-square.png`, `og-bg.png`) are not
 baked. They are captured from the running game with merchants, players and
 fireworks, so `scripts/og` makes them; see its README.
@@ -437,8 +448,8 @@ assets.lock.json    shipped untracked files and their hashes (../assets.ts)
 lib/                cache, paths, region, grid, placement, locs,
                     sprite-decode, item-icons, interfaces, synth, png,
                     png-encode, world-pack, chrome
-steps/              collision, world, minimap, sprites, fonts, sounds, ui
-render/             logo.html (Chrome render page)
+steps/              collision, world, minimap, sprites, fonts, sounds, ui, title
+render/             logo.html, title.html (Chrome render pages)
 preview/            dev harness pages + shoot.ts
 tests/              checks on the shipped outputs, the world's packing and the
                     placement rules (run by the root vitest)
