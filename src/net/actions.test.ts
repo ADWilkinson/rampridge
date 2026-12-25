@@ -36,6 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -51,11 +52,15 @@ describe("postAct", () => {
   });
 
   it("retries network failures and 5xx, but not 4xx", async () => {
+    vi.useFakeTimers();
     replies["/api/session"]!.push(sessionReply("t1"));
     replies["/api/act"]!.push(new TypeError("offline"), json({ ok: false, error: "busy", code: "server", now: 0 }, 503));
     replies["/api/act"]!.push(json({ ok: true, now: 1 }));
-    await expect(postAct({ type: "heartbeat" })).resolves.toMatchObject({ ok: true });
+    const sent = postAct({ type: "heartbeat" });
+    // Both waits between attempts fit in 5 s.
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(calls.filter((c) => c.path === "/api/act")).toHaveLength(3);
+    await expect(sent).resolves.toMatchObject({ ok: true });
 
     replies["/api/act"]!.push(json({ ok: false, error: "You can't walk there.", code: "bad_request", now: 0 }, 400));
     const err = await postAct({ type: "move", path: [{ x: 1, y: 1 }], run: false }).catch((e: unknown) => e);
