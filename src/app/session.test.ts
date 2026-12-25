@@ -243,11 +243,15 @@ describe("entering a world", () => {
   });
 
   it("keeps a connection that brought the record", async () => {
+    const bringRecord = realtime.watch;
+    realtime.watch = (world) => {
+      useWorldStore.getState().setStatus("online");
+      bringRecord(world);
+    };
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const entered = enter();
     await answer(joined(302));
     await entered;
-    useWorldStore.getState().setStatus("online");
     await vi.advanceTimersByTimeAsync(5_000);
     expect(realtime.log).toEqual(["open", "watch 302", "let go"]);
   });
