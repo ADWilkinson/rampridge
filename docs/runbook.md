@@ -91,10 +91,11 @@ curl -s https://www.rampridge.xyz/api/health | jq '{ok, revision, id: .deploymen
 # RAMPRIDGE_RELEASE_SHA because clean archive deployments contain no Git metadata.
 #    ok true, telemetry "on", missingConfig []. A 404 means the serving build predates /api/health.
 
-# 2. Cache headers. actors.bin is content-hashed (?v=), so it is cached for a year;
+# 2. Cache headers. actors.bin and the sprite pack are content-hashed (?v=), so they are cached for a year;
 #    everything else under /game keeps a one-hour cache so a re-bake shows up the same day.
 curl -sI https://www.rampridge.xyz/game/actors/actors.bin | grep -i cache-control
-#    public, max-age=31536000, immutable
+curl -sI https://www.rampridge.xyz/game/sprites/pack.bin | grep -i cache-control
+#    both: public, max-age=31536000, immutable
 curl -sI https://www.rampridge.xyz/game/world/varrock-west-bank.glb | grep -i cache-control
 curl -sI https://www.rampridge.xyz/game/sprites/manifest.json | grep -i cache-control
 #    both: public, max-age=3600, stale-while-revalidate=86400

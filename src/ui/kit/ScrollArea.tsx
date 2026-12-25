@@ -15,7 +15,6 @@ import { screenScaleY } from "./zoom";
 export interface ScrollbarProps {
   /** The element that scrolls (overflow-y: auto). */
   target: RefObject<HTMLElement | null>;
-  variant?: "stone" | "parchment";
   /** Pixels per arrow click (default 14, one chat line). */
   step?: number;
   className?: string;
@@ -31,7 +30,7 @@ interface Metrics {
  * The original vertical scrollbar: arrow buttons, tiled track, three-piece
  * dragger. Drives any scroll container passed as `target`.
  */
-export function Scrollbar({ target, variant = "stone", step = 14, className }: ScrollbarProps) {
+export function Scrollbar({ target, step = 14, className }: ScrollbarProps) {
   const track = useRef<HTMLDivElement>(null);
   const [m, setM] = useState<Metrics>({ top: 0, height: 0, scrollable: false });
   const drag = useRef<{ y: number; scroll: number; scale: number } | null>(null);
@@ -123,7 +122,7 @@ export function Scrollbar({ target, variant = "stone", step = 14, className }: S
 
   const thumbStyle: CSSProperties = { top: m.top, height: m.height };
   return (
-    <div className={cx("rs-scrollbar", variant === "parchment" && "rs-scrollbar--parchment", className)} aria-hidden="true">
+    <div className={cx("rs-scrollbar", className)} aria-hidden="true">
       <span className="rs-scrollbar__arrow rs-scrollbar__up" {...arrowProps(-step)} />
       <div ref={track} className="rs-scrollbar__track" onPointerDown={onTrackDown}>
         <div className="rs-scrollbar__thumb" style={thumbStyle} onPointerDown={onThumbDown} onPointerMove={onThumbMove} onPointerUp={onThumbUp} onPointerCancel={onThumbUp}>
@@ -142,7 +141,6 @@ export interface ScrollAreaProps {
   className?: string;
   contentClassName?: string;
   style?: CSSProperties;
-  variant?: "stone" | "parchment";
   /** Keep the view pinned to the newest content while the reader is at the bottom (chat). */
   stickToBottom?: boolean;
   /** Accessible name; the content becomes a focusable region so arrow keys scroll it. */
@@ -153,7 +151,7 @@ export interface ScrollAreaProps {
 }
 
 /** Scrollable content with the original scrollbar on the right. */
-export function ScrollArea({ children, className, contentClassName, style, variant = "stone", stickToBottom = false, label, contentRef, step }: ScrollAreaProps) {
+export function ScrollArea({ children, className, contentClassName, style, stickToBottom = false, label, contentRef, step }: ScrollAreaProps) {
   const own = useRef<HTMLDivElement>(null);
   const ref = contentRef ?? own;
   const pinned = useRef(true);
@@ -181,11 +179,11 @@ export function ScrollArea({ children, className, contentClassName, style, varia
   }, [ref, stickToBottom]);
 
   return (
-    <div className={cx("rs-scroll", `rs-scroll--${variant}`, className)} style={style}>
+    <div className={cx("rs-scroll", className)} style={style}>
       <div ref={ref} className={cx("rs-scroll__content", contentClassName)} tabIndex={label ? 0 : undefined} role={label ? "region" : undefined} aria-label={label}>
         {children}
       </div>
-      <Scrollbar target={ref} variant={variant} step={step} />
+      <Scrollbar target={ref} step={step} />
     </div>
   );
 }

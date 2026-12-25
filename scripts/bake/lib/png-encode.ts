@@ -1,5 +1,6 @@
 /**
- * Smallest lossless PNG for an RGBA image, deterministic for the same pixels.
+ * Smallest lossless PNG for an RGBA image, the same bytes for the same pixels on every machine: it deflates
+ * with pako, because node:zlib's output differs between Node versions (and Bun).
  *
  * Cache sprites, item icons and textures use at most 256 colours, so they fit
  * an indexed PNG (palette plus tRNS) at 1, 2, 4 or 8 bits per pixel, usually a
@@ -9,7 +10,7 @@
  * pixel is kept exactly, including the colour of fully transparent pixels
  * (the client's alpha repair treats black as transparent in some frames).
  */
-import { constants, deflateSync } from "node:zlib";
+import { deflate } from "pako";
 
 export interface RgbaImage {
   width: number;
@@ -122,17 +123,18 @@ function filtered({ rows, bpp }: Scanlines, mode: number): Uint8Array {
   return out;
 }
 
-function smallestDeflate(data: Uint8Array): Buffer {
-  let best: Buffer | null = null;
-  for (const strategy of [constants.Z_DEFAULT_STRATEGY, constants.Z_FILTERED]) {
-    const z = deflateSync(data, { level: 9, memLevel: 9, strategy });
+function smallestDeflate(data: Uint8Array): Uint8Array {
+  let best: Uint8Array | null = null;
+  // 0 is Z_DEFAULT_STRATEGY, 1 is Z_FILTERED.
+  for (const strategy of [0, 1] as const) {
+    const z = deflate(data, { level: 9, memLevel: 9, strategy });
     if (!best || z.length < best.length) best = z;
   }
   return best!;
 }
 
-function smallestIdat(lines: Scanlines, modes: readonly number[]): Buffer {
-  let best: Buffer | null = null;
+function smallestIdat(lines: Scanlines, modes: readonly number[]): Uint8Array {
+  let best: Uint8Array | null = null;
   for (const mode of modes) {
     const z = smallestDeflate(filtered(lines, mode));
     if (!best || z.length < best.length) best = z;

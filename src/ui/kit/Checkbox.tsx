@@ -26,35 +26,6 @@ export function Checkbox({ checked, onChange, label, disabled = false, className
   );
 }
 
-export interface ToggleProps {
-  pressed: boolean;
-  onChange: (pressed: boolean) => void;
-  /** Accessible name, e.g. "Chat effects". */
-  label: string;
-  /** Icon sprite drawn on the box (OptionsIcons). */
-  icon?: SpriteName;
-  /** Text shown on the box when the icon sprite is missing. */
-  fallbackText?: string;
-  disabled?: boolean;
-  className?: string;
-}
-
-/**
- * The classic settings toggle: a 40x40 stone box with an icon that turns red
- * while the option is on.
- */
-export function Toggle({ pressed, onChange, label, icon, fallbackText, disabled = false, className }: ToggleProps) {
-  return (
-    <button type="button" className={cx("rs-toggle", className)} aria-pressed={pressed} aria-label={label} disabled={disabled} onClick={() => onChange(!pressed)}>
-      {icon ? (
-        <Sprite name={icon} canvas fallback={<span className="rs-toggle__fallback rs-b12">{fallbackText ?? label.slice(0, 3)}</span>} />
-      ) : (
-        <span className="rs-toggle__fallback rs-b12">{fallbackText ?? label.slice(0, 3)}</span>
-      )}
-    </button>
-  );
-}
-
 const SEGMENTS: readonly [SpriteName, SpriteName][] = [
   ["sliderLeft", "sliderLeftKnob"],
   ["sliderMiddleA", "sliderMiddleAKnob"],

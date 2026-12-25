@@ -2,6 +2,8 @@ import { Group } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tile } from "@shared/protocol";
 import { DEFAULT_APPEARANCE } from "@shared/world";
+import { loadSpritePack } from "@/lib/spritePack";
+import { SPRITE_PACK_BYTES } from "@/lib/spritePack.generated";
 import { GameEngine } from "./engine";
 import type { CharacterFactory, CharacterHandle } from "./osrs/types";
 import type { EngineEvents, InteractVerb, MerchantSpec, TargetRef } from "./types";
@@ -10,13 +12,22 @@ import { bundledWorldMeta } from "./world/worldMeta";
 // The files an engine downloads; the world's collision and layout are the bundled ones.
 vi.mock("./assets", async (original) => ({
   ...(await original<typeof import("./assets")>()),
-  fetchJson: async () => ({}),
   fetchJsonOptional: async () => null,
   loadEngineFonts: async () => undefined,
   loadImage: async () => ({ width: 172, height: 196 }),
-  loadSprite: async () => [],
+  loadSpriteFrame: async (sprite: object) => sprite,
 }));
 vi.mock("./render/worldScene", () => ({ loadWorld: async () => ({ root: new Group(), dispose: () => undefined }) }));
+
+// The sprite pack can't be reached until a test says otherwise.
+let online = false;
+beforeEach(() => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.stubGlobal("fetch", async () => {
+    if (!online) throw new TypeError("Failed to fetch");
+    return new Response(new Uint8Array(SPRITE_PACK_BYTES));
+  });
+});
 
 const handle = (): CharacterHandle => ({
   object: new Group(),
@@ -121,5 +132,26 @@ describe("a merchant trading with the player", () => {
     engine.setTitleMode(true);
     frame(20);
     expect(facing("wise")).toBeNull();
+  });
+});
+
+describe("the engine's sprites", () => {
+  it("don't hold up loading when the pack can't be reached, and arrive with a later try", async () => {
+    const engine = new GameEngine(characters);
+    await engine.load();
+    const sprites = engine["sprites"];
+    expect(sprites).toEqual({ cross: [], compass: null, npcDot: null, playerDot: null, marker: null });
+    expect(engine["minimap"]!["sprites"]).toBe(sprites);
+
+    online = true;
+    const pack = await loadSpritePack();
+    await vi.waitFor(() => expect(sprites.cross).toHaveLength(8));
+    expect(sprites.cross[4]).toBe(pack.get("cross_red_1"));
+    expect(sprites).toMatchObject({
+      compass: pack.get("compass"),
+      npcDot: pack.get("mapdot_npc"),
+      playerDot: pack.get("mapdot_player"),
+      marker: pack.get("map_marker"),
+    });
   });
 });

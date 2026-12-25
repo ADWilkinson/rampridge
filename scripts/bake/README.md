@@ -24,9 +24,8 @@ bun run bake -- --no-lock            # leave assets.lock.json alone
 bun run typecheck                    # bake sources (strict)
 ```
 
-Requirements: Bun, Node (the bake runs under `tsx` on Node, not Bun: Bun's
-`node:zlib` deflates differently, so 27 sprites come out pixel-identical but
-not byte-identical to the lock), `unzip` (to unpack the downloads), the OSRS
+Requirements: Bun, Node 22 or later (the bake runs under `tsx`; every version
+writes the same bytes), `unzip` (to unpack the downloads), the OSRS
 cache under `.cache/osrs/caches` (`bun run setup:assets` or `bun run fetch-cache`, see
 below) and Google Chrome for the wordmark in the `ui` step (`CHROME_PATH`
 overrides the macOS default; profiles are throwaway temp dirs under
@@ -43,8 +42,9 @@ from the files on disk without baking (after a new scripts/og capture).
 `scripts/deploy.sh` copies exactly these files from the checkout into the
 deploy and refuses to deploy if one is missing or different, or if the lock
 disagrees with the code (an asset the code loads by name that the lock lacks,
-`actors.bin` other than `catalog.generated.ts` describes, or a cache other
-than `shared/world-meta.json` names). `scripts/assets.ts` implements this and
+`actors.bin` or `pack.bin` other than `catalog.generated.ts` and
+`spritePack.generated.ts` describe, or a cache other than
+`shared/world-meta.json` names). `scripts/assets.ts` implements this and
 `scripts/assets.test.ts` checks the committed lock against the code in CI.
 
 ## Outputs
@@ -54,7 +54,8 @@ than `shared/world-meta.json` names). `scripts/assets.ts` implements this and
 | `collision` | `public/game/world/collision.json`, `shared/collision.json` (identical), `shared/world-meta.json` | engine pathfinding and placement, API move validation |
 | `world` | `public/game/world/varrock-west-bank.glb` | engine scene |
 | `minimap` | `public/game/world/minimap.png`, `minimap.json`, `minimap-icons/*.png` | engine minimap |
-| `sprites` | `public/game/sprites/*.png`, `manifest.json` | UI interfaces, engine click crosses |
+| `sprites` | `public/game/sprites/pack.bin`, `src/lib/spritePack.generated.ts` | UI interfaces, engine click crosses and minimap |
+| | `public/game/sprites/*.png`, `manifest.json` | bake previews and tests |
 | `fonts` | `public/game/fonts/*.ttf`, `fonts.css`, `LICENSE.md` | UI |
 | `sounds` | `public/game/sounds/*.wav`, `manifest.json`, `sources.json` | UI and engine sound |
 | `ui` | `public/game/ui/{logo,privy-logo,favicon,apple-touch-icon,icon-192,icon-512,icon-maskable-512}.png`, `public/og-coins.png` | title screen, Privy, `index.html`, web app manifest, share cards |
@@ -64,7 +65,9 @@ Every PNG the bake writes (sprites, item icons, minimap, GLB textures,
 branding) goes through `lib/png-encode.ts`, the smallest lossless encoding it
 can find: an indexed PNG (palette plus tRNS, 1 to 8 bits) when the image has
 at most 256 colours, as cache art does, otherwise RGB or RGBA, each with the
-best of several row filters and zlib strategies. Pixels are kept exactly,
+best of several row filters and zlib strategies. It deflates with `pako`,
+because `node:zlib` gives different bytes from one Node version to the next,
+which would break the lock and the sprite pack. Pixels are kept exactly,
 including the colour of fully transparent pixels. Against pngjs at level 9
 this took the sprite and minimap PNGs from 606 KB to 210 KB, the GLB textures
 from 113 KB to 32 KB and logo.png from 162 KB to 113 KB.
@@ -268,6 +271,15 @@ visible area) at (25, 5), `compass_mask` at (0, 0). `dev/bake.html?page=minimap`
 draws it.
 
 ### Sprites
+
+The site makes one request for its sprites: `pack.bin` is the PNGs it draws
+(those in `src/ui/kit/spriteIds.ts` and `src/game/overlay/engineSprites.ts`)
+laid end to end in name order, and `src/lib/spritePack.generated.ts`
+(committed) says where each lies and carries the pack's content hash, which is
+in its URL. After adding a sprite to either list, export it here if it is new,
+run `bun run bake -- --only=sprites` and commit the generated module with the
+lock. A checkout whose pack is missing or older than its code starts the game
+with flat colours in place of the sprites.
 
 `manifest.json`: `{ name: { file, w, h, offsetX, offsetY, canvasW, canvasH, id, frame } }`.
 `offsetX/offsetY` place the PNG inside the sprite's canvas, like the client's
