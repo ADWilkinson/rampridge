@@ -1,16 +1,9 @@
 import { useEffect, useState } from "react";
+import type { WorldRow } from "@/app/worldList";
 import { CloseButton, StoneButton } from "@/ui/kit/buttons";
 import { cx } from "@/ui/kit/cx";
 import { PleaseWait } from "@/ui/kit/PleaseWait";
 import { ScrollArea } from "@/ui/kit/ScrollArea";
-
-/** One world in the switcher. `players` is null for the player's own world after it was closed. */
-export interface WorldSwitcherRow {
-  id: number;
-  players: number | null;
-  full: boolean;
-  closed: boolean;
-}
 
 export interface LogoutPanelProps {
   onLogout: () => void;
@@ -18,7 +11,7 @@ export interface LogoutPanelProps {
   /** The world the player is on, shown on the tab and highlighted in the switcher. */
   world?: number | null;
   /** The switcher's list: null while it loads. */
-  worlds?: WorldSwitcherRow[] | null;
+  worlds?: WorldRow[] | null;
   /** Why the list could not load (shown in place of the list). */
   worldsError?: string | null;
   /** The switcher opened or closed: the caller polls the list only while it is open. */
@@ -28,12 +21,12 @@ export interface LogoutPanelProps {
   hopping?: number | null;
 }
 
-function playersText(row: WorldSwitcherRow): string {
+function playersText(row: WorldRow): string {
   if (row.players === null) return "-";
   return row.full ? "FULL" : String(row.players);
 }
 
-function rowLabel(row: WorldSwitcherRow, current: boolean): string {
+function rowLabel(row: WorldRow, current: boolean): string {
   const parts = [`World ${row.id}`];
   parts.push(row.players === null ? "closed" : row.full ? "full" : `${row.players} ${row.players === 1 ? "player" : "players"}`);
   if (current) parts.push("your current world");

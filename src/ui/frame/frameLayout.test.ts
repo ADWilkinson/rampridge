@@ -11,18 +11,16 @@ const closed = { chatExpanded: false, chatCovered: false, sideOpen: false };
 
 describe("frameLayout", () => {
   it("adds nothing on desktop, where the chatbox always shows", () => {
-    expect(frameLayout({ mode: desktop, ...closed, chatCovered: true, sideOpen: true })).toEqual({ chatOpen: true, hudHidden: false, classes: [] });
+    expect(frameLayout({ mode: desktop, ...closed, chatCovered: true, sideOpen: true })).toEqual({ hudHidden: false, classes: [] });
   });
 
   it("keeps the phone chatbox to one line until opened or covered", () => {
-    expect(frameLayout({ mode: portrait, ...closed })).toEqual({ chatOpen: false, hudHidden: false, classes: ["rs-gameframe--mobile"] });
+    expect(frameLayout({ mode: portrait, ...closed })).toEqual({ hudHidden: false, classes: ["rs-gameframe--mobile"] });
     expect(frameLayout({ mode: portrait, ...closed, chatExpanded: true }).classes).toEqual(["rs-gameframe--mobile", "rs-gameframe--chat-open"]);
   });
 
   it("opens the chatbox for a prompt or dialogue so interfaces refit above it", () => {
-    const layout = frameLayout({ mode: portrait, ...closed, chatCovered: true });
-    expect(layout.chatOpen).toBe(true);
-    expect(layout.classes).toEqual(["rs-gameframe--mobile", "rs-gameframe--chat-open", "rs-gameframe--chat-covered"]);
+    expect(frameLayout({ mode: portrait, ...closed, chatCovered: true }).classes).toEqual(["rs-gameframe--mobile", "rs-gameframe--chat-open", "rs-gameframe--chat-covered"]);
   });
 
   it("marks an open side sheet so it draws above interfaces", () => {
@@ -49,7 +47,7 @@ describe("frameLayout", () => {
   });
 
   it("hides the HUD on desktop when asked, unless an interface is open or the chatbox asks something", () => {
-    expect(frameLayout({ mode: desktop, ...closed, hudHidden: true })).toEqual({ chatOpen: true, hudHidden: true, classes: ["rs-gameframe--hud-hidden"] });
+    expect(frameLayout({ mode: desktop, ...closed, hudHidden: true })).toEqual({ hudHidden: true, classes: ["rs-gameframe--hud-hidden"] });
     expect(frameLayout({ mode: desktop, ...closed, hudHidden: true, interfaceOpen: true }).hudHidden).toBe(false);
     expect(frameLayout({ mode: desktop, ...closed, hudHidden: true, chatCovered: true }).hudHidden).toBe(false);
     expect(frameLayout({ mode: desktop, ...closed, hudHidden: false }).classes).toEqual([]);

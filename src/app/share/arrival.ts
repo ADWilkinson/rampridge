@@ -53,11 +53,6 @@ const arrival = readArrival();
 let pending = arrival.fromShare;
 let worldRequest: number | null = arrival.world;
 
-/** True when this visit came from a shared trade. */
-export function arrivedFromShare(): boolean {
-  return pending;
-}
-
 /** The world the next entry asks for: the link's world until the player has got in once, then "auto" (the server picks). */
 export function requestedWorld(): WorldRequest {
   return worldRequest ?? "auto";

@@ -20,32 +20,10 @@
  */
 
 import { referrerClass, type ReferrerClass } from "@shared/referrer";
+import type { ClientErrorReport, ErrorKind, FunnelEvent, LogBatch } from "@shared/telemetry";
 import { runningEntry } from "@/app/update";
 
-/** Funnel steps. Mirrors FUNNEL_EVENTS in api/_lib/log.ts (a test keeps them equal). */
-export const FUNNEL_EVENTS = [
-  "page_view",
-  "play",
-  "design_done",
-  "login",
-  "quote",
-  "signal_ok",
-  "signal_fail",
-  "verify_start",
-  "fulfil_ok",
-  "fulfil_fail",
-  "sell_start",
-  "deposit_ok",
-  "deposit_fail",
-  "share_click",
-  "gas_fail",
-  "send_ok",
-  "send_fail",
-  "send_unconfirmed",
-  "practice_start",
-  "practice_done",
-] as const;
-export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
+export type { FunnelEvent };
 
 export const LOG_URL = "/api/log";
 /** Events and errors wait this long to share a request. */
@@ -57,31 +35,9 @@ export const MAX_ERRORS_PER_BATCH = 5;
 const MESSAGE_MAX = 500;
 const STACK_MAX = 4_000;
 
-type ErrorKind = "error" | "rejection" | "report";
-
-interface ErrorItem {
-  k: ErrorKind;
-  m: string;
-  s?: string;
-  p?: string;
-  c?: string;
-}
-
-/** The wire format api/_lib/log.ts parses. */
-export interface LogBatch {
-  v: 1;
-  b: string;
-  e?: Partial<Record<FunnelEvent, number>>;
-  /** Where the visit came from; sent with the page view only. */
-  r?: ReferrerClass;
-  x?: ErrorItem[];
-}
-
 export interface TelemetryOptions {
   /** Defaults to on for the production build on www.rampridge.xyz only. */
   enabled?: boolean;
-  /** Fraction of distinct errors sent, 0 to 1 (default 1). Funnel counts are never sampled. */
-  errorSampleRate?: number;
 }
 
 /** Everything the browser provides, injectable for tests. */
@@ -90,7 +46,6 @@ export interface TelemetryHost {
   send(body: string): boolean;
   schedule(fn: () => void, ms: number): unknown;
   cancel(handle: unknown): void;
-  random(): number;
   build(): string;
   path(): string;
   /** Where this page's visit came from. */
@@ -152,9 +107,8 @@ const CONTEXT_PATTERN = /^[\w.:-]{1,40}$/;
 
 export function createTelemetry(host: TelemetryHost, options: TelemetryOptions = {}): Telemetry {
   const enabled = options.enabled ?? false;
-  const sampleRate = Math.min(1, Math.max(0, options.errorSampleRate ?? 1));
   const events = new Map<FunnelEvent, number>();
-  const errors: ErrorItem[] = [];
+  const errors: ClientErrorReport[] = [];
   const once = new Set<FunnelEvent>();
   const seen = new Set<string>();
   let reported = 0;
@@ -203,9 +157,8 @@ export function createTelemetry(host: TelemetryHost, options: TelemetryOptions =
         const key = `${kind}|${described.message}|${described.stack?.split("\n")[1] ?? ""}`;
         if (seen.has(key)) return;
         seen.add(key);
-        if (host.random() >= sampleRate) return;
         reported += 1;
-        const item: ErrorItem = { k: kind, m: described.message.slice(0, MESSAGE_MAX), p: host.path() };
+        const item: ClientErrorReport = { k: kind, m: described.message.slice(0, MESSAGE_MAX), p: host.path() };
         if (described.stack) item.s = described.stack.slice(0, STACK_MAX);
         if (context && CONTEXT_PATTERN.test(context)) item.c = context;
         errors.push(item);
@@ -250,7 +203,6 @@ function browserHost(): TelemetryHost {
     },
     schedule: (fn, ms) => window.setTimeout(fn, ms),
     cancel: (handle) => window.clearTimeout(handle as number),
-    random: Math.random,
     build: () => build,
     path: () => window.location.pathname,
     referrer: () => source,
@@ -278,7 +230,7 @@ function current(): Telemetry {
 }
 
 function nullHost(): TelemetryHost {
-  return { send: () => false, schedule: () => null, cancel: () => undefined, random: () => 1, build: () => "dev", path: () => "/", referrer: () => "direct" };
+  return { send: () => false, schedule: () => null, cancel: () => undefined, build: () => "dev", path: () => "/", referrer: () => "direct" };
 }
 
 /**
@@ -330,15 +282,6 @@ export function track(event: FunnelEvent, options?: { once?: boolean }): void {
 export function report(error: unknown, context?: string): void {
   try {
     current().report(error, context, "report");
-  } catch {
-    // Best effort.
-  }
-}
-
-/** Sends anything queued now (before a deliberate reload, for example). */
-export function flushTelemetry(): void {
-  try {
-    current().flush();
   } catch {
     // Best effort.
   }

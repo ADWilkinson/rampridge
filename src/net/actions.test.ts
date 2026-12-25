@@ -168,17 +168,13 @@ describe("store", () => {
     expect(useWorldStore.getState().serverOffsetMs).toBe(42);
   });
 
-  it("adds a news line for each world event, once", () => {
+  it("keeps each world event once", () => {
     const store = useWorldStore.getState();
     store.resetWorld();
     const event = { kind: "bought", pid: "p", n: "Lynx", usdc: "125.4", fiat: "99.15", currency: "GBP", platform: "revolut", tx: "0x1", t: 5 } as const;
     store.addEvent("e1", event, true);
     store.addEvent("e1", event, true);
-    const state = useWorldStore.getState();
-    expect(state.events).toHaveLength(1);
-    expect(state.chat).toEqual([
-      expect.objectContaining({ kind: "news", text: "Lynx bought 125.4 USDC for 99.15 GBP with Revolut!", live: true }),
-    ]);
+    expect(useWorldStore.getState().events).toEqual([{ ...event, id: "e1", live: true }]);
   });
 
   it("sweeps players whose heartbeat has timed out", () => {

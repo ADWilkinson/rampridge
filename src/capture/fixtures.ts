@@ -4,8 +4,8 @@
  * their chat. Capture only (dev/capture.html); the app never imports this.
  */
 import type { MarketBook, MarketOffer } from "@shared/world";
-import { MAX_MERCHANTS, buildMerchants, pickBooks, shoutFiatAmount, type LiveMerchant } from "@/app/merchants";
-import { BUY_PLATFORMS, isBuyPlatformId, isFiatCode, isPlatformLive } from "@/peer/platforms";
+import { MAX_MERCHANTS, buildMerchants, pickBooks, shoutFiatAmount, tradableWith, type LiveMerchant } from "@/app/merchants";
+import * as platforms from "@/peer/platforms";
 import snapshot from "./market-snapshot.json";
 
 interface SnapshotBook {
@@ -24,11 +24,7 @@ export const BOOKS: MarketBook[] = (snapshot.books as SnapshotBook[]).map((b, i)
 
 export const LIQUID = new Set(snapshot.currencies.map((c) => c.currency.toUpperCase()));
 
-function isTradable(platform: string, currency: string): boolean {
-  const id = platform.toLowerCase();
-  const code = currency.toUpperCase();
-  return isBuyPlatformId(id) && isPlatformLive(id) && isFiatCode(code) && BUY_PLATFORMS[id].currencies.includes(code);
-}
+const isTradable = tradableWith(platforms);
 
 /** Live rate (fiat per USDC) for a platform and currency from the frozen book, or null. */
 export function liveRate(platform: string, currency: string): number | null {
