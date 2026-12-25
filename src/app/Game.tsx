@@ -17,7 +17,7 @@ import { InterfaceSlot, LIGHT_INTERFACES, loadInterfaces } from "./interfaces";
 import { checkNameAvailability, claimName } from "./names";
 import { placementOf, useOpenInterface } from "./openInterface";
 import { WorldSession } from "./session";
-import { SAFETY_LINE, takeWelcome, takeWorldRequest, WORLD_SWITCHER_HINT, worldWelcome } from "./share/arrival";
+import { SAFETY_LINE, clearWorldRequest, requestedWorld, takeWelcome, WORLD_SWITCHER_HINT, worldWelcome } from "./share/arrival";
 import { TOUCH_HINT, introSeen, loadAppearance, saveAppearance, takeTouchHint, useSettingsStore } from "./settings";
 import { uiSounds } from "./sound";
 import { useMerchants } from "./useMerchants";
@@ -164,7 +164,7 @@ export function Game({ runtime }: { runtime: GameRuntime }) {
     const view = loadWorldScreen();
     view.catch(() => undefined);
     // The server picks the world: the busiest with room, or the one a ?world= link (or shared trade) asks for.
-    const requested = takeWorldRequest();
+    const requested = requestedWorld();
     const world = await session.enter(current, appearance, requested);
     let View: WorldView;
     try {
@@ -174,6 +174,8 @@ export function Game({ runtime }: { runtime: GameRuntime }) {
       session.leave();
       throw err;
     }
+    // Only now: a failed first try asks for the link's world again.
+    clearWorldRequest();
     closeInterface();
     setWorldScreen(() => View);
     setScreen({ kind: "world" });
