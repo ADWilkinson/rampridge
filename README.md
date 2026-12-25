@@ -287,7 +287,7 @@ fixtures instead of live data:
 
 | Command | What it checks | Needs |
 |---|---|---|
-| `bun run check` | Typecheck, lint (oxlint), the unit tests (Vitest), production build. Every change must pass it, and CI runs it on every push and pull request. Tests that read the baked assets skip when `public/game` is absent. | `bun install` |
+| `bun run check` | Typecheck, lint (oxlint), the unit tests (Vitest), production build. Every change must pass it, and CI runs it on every pull request and every push to `main`. Tests that read the baked assets skip when `public/game` is absent. | `bun install` |
 | `bun run test:fork` | The buy and sell money paths against Peer's deployed contracts on a local anvil fork of Base: deposits, intents, proofs, releases, smart wallets | [Foundry](https://getfoundry.sh)'s `anvil`, `FORK_UPSTREAM_RPC_URL`, network access to Peer's API |
 | `bunx vitest run -c tests/send-fork/vitest.config.ts` | The USDC send path, including a send whose outcome was lost | `anvil`, `FORK_UPSTREAM_RPC_URL` |
 | `bun run test:parity` | Replays a public V4 signal, recovery, cancellation and settlement and checks historical V3 receipts, calldata and refusal of new V3 writes | `anvil`, an archive-capable `FORK_UPSTREAM_RPC_URL`, network access |

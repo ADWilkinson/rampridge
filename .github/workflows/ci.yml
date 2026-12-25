@@ -1,4 +1,4 @@
-# Typecheck, lint, tests and the production build on every push and pull request.
+# Typecheck, lint, tests and the production build on every pull request and every push to main.
 # Needs no secrets and deploys nothing. The game assets are not in the repository
 # (they are Jagex's), so the tests that read them are skipped here; the fork and
 # parity suites need RPC keys and run outside CI.
@@ -6,6 +6,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
