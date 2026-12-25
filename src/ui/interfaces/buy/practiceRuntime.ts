@@ -5,7 +5,7 @@
  * Congratulations screen with no login and no money. Nothing reaches Peer's
  * API, the chain, Privy, the paymaster or the world: quotes are priced here
  * at the live best Revolut rate from GET /api/market (the merchants' own
- * book) with Peer's and RampRidge's fees, and the store's telemetry counts
+ * book) less a fee like Peer's own, and the store's telemetry counts
  * only `practice_start` and `practice_done`, never a quote or a fulfilment.
  */
 
@@ -32,6 +32,9 @@ export const PRACTICE_HANDLE = "practice-seller";
 /** Patterned, obviously synthetic wallets: no real address appears in a practice trade. */
 const PRACTICE_BUYER: Address = "0xb0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0";
 const PRACTICE_SELLER: Address = "0x5e11e45e11e45e11e45e11e45e11e45e11e45e1";
+
+/** Peer's fee on a live Revolut quote in December 2026: 2.95%, and no separate RampRidge fee. */
+const PRACTICE_FEES = { serviceBps: 295, referrer: false };
 
 /** Long enough to read each step as it happens, short enough not to drag. */
 const TIMING: Timing = { txMs: 900, quoteMs: 250, captureMs: 1_500 };
@@ -87,7 +90,7 @@ export function createPracticeRuntime({ currency, rate }: PracticeChoice, intent
   const chain = fakeChain({ lockMs: DEFAULT_INTENT_TTL_MS, fulfil: "ok", signal: "ok", readMs: 0 }, TIMING, Date.now, { buyer: PRACTICE_BUYER, intentHash });
 
   const quote = (fiat: bigint): BuyQuote => ({
-    ...fixtureQuote({ fiat, currency, platform: PRACTICE_PLATFORM, depositId: "1", rate, expiresAt: Date.now() + QUOTE_TTL_MS }),
+    ...fixtureQuote({ fiat, currency, platform: PRACTICE_PLATFORM, depositId: "1", rate, fees: PRACTICE_FEES, expiresAt: Date.now() + QUOTE_TTL_MS }),
     seller: PRACTICE_SELLER,
     payeeHandle: PRACTICE_HANDLE,
     successRateBps: null,

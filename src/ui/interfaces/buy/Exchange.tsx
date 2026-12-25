@@ -18,7 +18,7 @@ import { useMyCashOrders, type SellOrderRow } from "@/peer/sell";
 import { AmountPad, CountdownText, ItemSlot, ProgressBar, Sprite, StoneButton, TextButton, Window, cx, useIsMobile, useNow, useSprite, type ItemData } from "@/ui/kit";
 import { useGame, type InterfaceProps } from "../context";
 import { PlatformIcon } from "../shared/PlatformIcon";
-import { feeBreakdown } from "./fees";
+import { feeSentence, finishedFeeSentence } from "./fees";
 import { useBuy, useBuyDeps, useNeedsComputer, useVerificationError } from "./deps";
 import { useBuyOrderEvents } from "./events";
 import { useDebounced, useEnterKey } from "./hooks";
@@ -40,7 +40,7 @@ import {
   txInFlight,
   type BuySlotView,
 } from "./model";
-import { BetaTag, BuyErrorPanel, PendingPayout, BuyNotice, ComputerAck, ComputerNotice, CurrencyIcon, DismissOfferPrompt, FeeWaivedNote, GasNote, HelpLine, LoginButton, Row, Waiting, usdcItem } from "./parts";
+import { BetaTag, BuyErrorPanel, PendingPayout, BuyNotice, ComputerAck, ComputerNotice, CurrencyIcon, DismissOfferPrompt, GasNote, HelpLine, LoginButton, Row, Waiting, usdcItem } from "./parts";
 import { CurrencyPicker, PlatformPicker } from "./pickers";
 
 const SETUP_STEPS: ReadonlySet<BuyStep> = new Set(["quoting", "quoted", "confirming", "signaling"]);
@@ -793,7 +793,7 @@ function QuoteView({
             {quote.successRateBps !== null && <span className="rs-c-orange"> ({Math.floor(quote.successRateBps / 100)}% completed)</span>}
           </Row>
           <Row label="Rate:">{rateText(quote.rate, quote.currency)}</Row>
-          <Row label="Fees:">{feeBreakdown(quote.fees)}</Row>
+          <Row label="Fees:">{feeSentence(quote.fees)}</Row>
           <Row label="You receive:">
             <span className="rs-c-yellow">{formatUsdc(quote.usdcAmount)} USDC</span>
           </Row>
@@ -809,10 +809,10 @@ function QuoteView({
           <span className="rs-c-stone-red">This price has expired.</span>
         ) : buy.quotesExpireAt ? (
           <>
-            Quote fresh for <CountdownText until={buy.quotesExpireAt} now={deps.now} warnBelowMs={15_000} onExpire={() => setExpired(true)} />. Nothing is reserved until you confirm. Fees are already taken from what you receive.
+            Quote fresh for <CountdownText until={buy.quotesExpireAt} now={deps.now} warnBelowMs={15_000} onExpire={() => setExpired(true)} />. Nothing is reserved until you confirm.
           </>
         ) : (
-          "Fees are already taken from what you receive."
+          "Nothing is reserved until you confirm."
         )}
       </p>
       <GasNote className="rb-quote__note" />
@@ -874,7 +874,7 @@ function CollectView({ buy, onDone }: { buy: BuyFlowStore; onDone: () => void })
               You bought {formatUsdc(completion?.usdcReceived ?? order.usdcExpected)} USDC for {formatFiat(completion?.fiatSent ?? order.fiatToSend, order.currency)} on {BUY_PLATFORMS[order.platform].name}.
             </p>
             <p className="rs-p12 rs-c-orange rs-shadow">The USDC is in your wallet.</p>
-            <FeeWaivedNote order={order} />
+            <p className="rs-p11 rs-c-quiet rs-shadow">{finishedFeeSentence(order, completion?.usdcReceived ?? order.usdcExpected)}</p>
           </>
         ) : order ? (
           <>

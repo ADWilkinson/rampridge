@@ -67,9 +67,10 @@ describe("a practice buy", () => {
     expect(quote.payeeHandle).toBe(PRACTICE_HANDLE);
     expect(quote.seller).toBe("0x5e11e45e11e45e11e45e11e45e11e45e11e45e1");
     expect(quote.successRateBps).toBeNull();
-    // 100 GBP at 0.755 is 132.45 USDC before Peer's 0.95% and RampRidge's 0.5%.
-    expect(quote.usdcAmount).toBeGreaterThan(130_000_000n);
-    expect(quote.usdcAmount).toBeLessThan(131_000_000n);
+    // 100 GBP at 0.755 is 132.45 USDC before Peer's 2.95%, the only fee a live quote carries.
+    expect(quote.usdcAmount).toBeGreaterThan(128_000_000n);
+    expect(quote.usdcAmount).toBeLessThan(129_000_000n);
+    expect(quote.fees.referrer).toBe(0n);
 
     store.getState().selectQuote(quote.id);
     void store.getState().confirm();

@@ -8,7 +8,7 @@ import { CopyOrderDetails, HELP_SAFETY_LINE, HelpLink } from "../shared/help";
 import { PlatformIcon } from "../shared/PlatformIcon";
 import { useGame } from "../context";
 import { useBuyDeps } from "./deps";
-import { errorActions, errorText, feeWaived, usdcStack } from "./model";
+import { errorActions, errorText, usdcStack } from "./model";
 import { usePractice } from "./practiceContext";
 
 /** A deferred release has already consumed the original payment proof. */
@@ -189,12 +189,6 @@ export function HelpLine({
       {safety && <p className={cx("rs-p11", parchment ? "rb-ink-muted" : "rs-c-quiet rs-shadow")}>{HELP_SAFETY_LINE}</p>}
     </div>
   );
-}
-
-/** "RampRidge fee waived for this order." where no RampRidge fee was taken (see feeWaived). */
-export function FeeWaivedNote({ order, tone = "stone", className }: { order: Pick<BuyOrder, "fees">; tone?: "stone" | "parchment"; className?: string }) {
-  if (!feeWaived(order)) return null;
-  return <p className={cx("rs-p11", tone === "parchment" ? "rb-ink-green" : "rs-c-green rs-shadow", className)}>RampRidge fee waived for this order.</p>;
 }
 
 /**

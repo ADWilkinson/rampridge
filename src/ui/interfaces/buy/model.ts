@@ -239,17 +239,6 @@ export function afterFeesText(fiat: bigint, usdcNet: bigint, currency: FiatCode)
   return rate === null ? null : `After fees: ${rateText(rate, currency)}`;
 }
 
-/**
- * True when no RampRidge fee was taken from this order: the seller's deposit
- * carries Galleon's TOFIAT referral code, so Curator's own leg already pays
- * RampRidge's wallet and the intent was signed without the 50 bps fee (or
- * the quote never priced it). An order rebuilt from the chain has no fees on
- * record (null) and says nothing.
- */
-export function feeWaived(order: Pick<BuyOrder, "fees">): boolean {
-  return order.fees !== null && order.fees.referrer === 0n;
-}
-
 /** How far above the cheapest method a method may price before the buyer is warned, in basis points. */
 export const OVER_CHEAPEST_WARN_BPS = 300n;
 
@@ -737,11 +726,6 @@ export function paymentChecklist(info: Pick<PaymentInstructions, "warning" | "ru
   const warningSentences = sentences(warning);
   const repeats = (i: number) => inWarning(i) || sentences(rules[i]!.text).some((s) => warningSentences.some((w) => sameWords(s, w)));
   return [{ kind: "warn", text: warning, important: true }, ...rules.filter((_, i) => !repeats(i))];
-}
-
-/** The fee line under the Payment scroll's buttons: "Fees already taken: 1.20 USDC Peer + 0.63 USDC RampRidge (0.5%)." */
-export function feesTakenText(breakdown: string): string {
-  return `Fees already taken: ${breakdown}.`;
 }
 
 /** The expiry countdown turns to warning ink in its last 15 minutes. */
