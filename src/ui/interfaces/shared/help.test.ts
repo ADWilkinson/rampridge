@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { HELP_HANDLE, HELP_URL, orderDetailsText, type OrderDetailsInput } from "./help";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CopyFailed, HELP_HANDLE, HELP_URL, copyText, orderDetailsText, type OrderDetailsInput } from "./help";
 
 const ORDER: OrderDetailsInput = {
   intentHash: `0x${"7e".repeat(32)}`,
@@ -9,6 +11,7 @@ const ORDER: OrderDetailsInput = {
   usdcExpected: 124_746_836n,
   signaledAt: Date.UTC(2026, 9, 11, 14, 3, 27),
 };
+const LINK = "https://www.rampridge.xyz/t/AbCdEf1234";
 
 describe("orderDetailsText", () => {
   it("lists the intent hash, payment, USDC expected and when the order was placed", () => {
@@ -49,5 +52,50 @@ describe("help contact", () => {
   it("points at the launch account on X", () => {
     expect(HELP_URL).toBe("https://x.com/andrewwilkinson");
     expect(HELP_HANDLE).toBe("@andrewwilkinson");
+  });
+});
+
+describe("copyText", () => {
+  /** A page where the browser's older copy command answers `works`; returns what was selected for it. */
+  function stubPage(works: boolean): string[] {
+    const selected: string[] = [];
+    vi.stubGlobal("document", {
+      createElement: () => {
+        const area = { value: "", style: {}, setAttribute: () => undefined, select: () => selected.push(area.value), remove: () => undefined };
+        return area;
+      },
+      body: { appendChild: () => undefined },
+      execCommand: () => works,
+    });
+    return selected;
+  }
+  const blocked = { writeText: () => Promise.reject(new Error("NotAllowedError")) };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("copies the older way where the clipboard API is missing or blocked", async () => {
+    for (const navigator of [{}, { clipboard: blocked }]) {
+      vi.stubGlobal("navigator", navigator);
+      const selected = stubPage(true);
+      expect(await copyText(LINK)).toBe(true);
+      expect(selected).toEqual([LINK]);
+    }
+  });
+
+  it("says so when neither way is allowed", async () => {
+    vi.stubGlobal("navigator", { clipboard: blocked });
+    stubPage(false);
+    expect(await copyText(LINK)).toBe(false);
+  });
+});
+
+describe("CopyFailed", () => {
+  it("says the copy failed and gives the whole text to select", () => {
+    const html = renderToStaticMarkup(createElement(CopyFailed, { what: "this link", text: LINK }));
+    expect(html).toContain('role="alert"');
+    expect(html.replace(/<[^>]+>/g, "")).toBe(`Couldn&#x27;t copy. Select this link and copy it: ${LINK}`);
+    expect(html).toMatch(new RegExp(`rs-selectable[^>]*>${LINK}<`));
   });
 });

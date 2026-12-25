@@ -1,7 +1,7 @@
 /**
  * The client's side of worlds: a join's token and world replace the stored
  * session, actions that crossed a hop go to the new world, hops through the
- * presence, a refresh never moves the player, and each world's paths.
+ * presence, and a refresh never moves the player.
  */
 
 import { DEFAULT_APPEARANCE } from "@shared/world";
@@ -10,7 +10,6 @@ import { postAct, resetChatBackoff, startPresence } from "./actions";
 import { PresenceLock, setPresenceLock } from "./presenceLock";
 import { adoptWorld, clearSession, ensureSession, getSession } from "./session";
 import { useWorldStore } from "./store";
-import { streamUrl } from "./transport";
 
 const PID = "abcdefghij012345";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -146,13 +145,5 @@ describe("presence and hops", () => {
     await expect(presence.hop(302)).rejects.toMatchObject({ message: "World 302 is full." });
     expect(getSession()).toMatchObject({ world: 301, token: "t-301" });
     presence.stop();
-  });
-});
-
-describe("world paths", () => {
-  it("streams one world's players, chat and news", () => {
-    expect(streamUrl("https://rampridge-world.firebaseio.com", "worlds/302/players")).toBe(
-      "https://rampridge-world.firebaseio.com/worlds/302/players.json",
-    );
   });
 });

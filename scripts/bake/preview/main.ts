@@ -3,7 +3,7 @@
  * baked output so it can be screenshotted headlessly; document.title flips
  * to READY (or ERROR) when the frame is final.
  *
- * Pages: ?page=world (default) | minimap | sprites | items | ui
+ * Pages: ?page=world (default) | minimap | sprites | ui
  */
 const hudEl = document.getElementById("hud")!;
 const hud = (s: string) => {

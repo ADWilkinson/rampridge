@@ -20,10 +20,10 @@ export interface MinimapGeo {
 }
 
 /**
- * The seed image public/game/world/minimap.png is map square (49, 53):
- * world 3136..3199 x 3392..3455 at 4 px per tile.
+ * Where the baked public/game/world/minimap.png lies when its minimap.json
+ * can't be read: world 3164..3206 x 3414..3462 at 4 px per tile.
  */
-export const SEED_MINIMAP_GEO: MinimapGeo = { originX: 3136, originY: 3392, widthTiles: 64, heightTiles: 64, pxPerTile: 4 };
+export const SEED_MINIMAP_GEO: MinimapGeo = { originX: 3164, originY: 3414, widthTiles: 43, heightTiles: 49, pxPerTile: 4 };
 
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;

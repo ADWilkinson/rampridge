@@ -21,11 +21,13 @@ import {
   fiatOfferLabel,
   fiatUnits,
   isDepositQuote,
+  noteHolds,
   onchainDepositId,
   openingTradeAmount,
   rateText,
   stallPeerPayOnly,
   txInFlight,
+  type TradeNote,
 } from "./model";
 import { BuyErrorPanel, PendingPayout, BuyNotice, ComputerAck, ComputerNotice, CurrencyIcon, DismissOfferPrompt, GasNote, LoginButton, Waiting, usdcItem } from "./parts";
 import { PracticeNote, usePractice } from "./practiceContext";
@@ -123,7 +125,7 @@ function TradeBody({ target, market, buy, onDecline }: { target: TradeTarget; ma
   const marketFallback = target.kind === "stall" && mode === "market";
 
   const [matching, setMatching] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<TradeNote | null>(null);
   // A merchant opens at the amount its shout quoted, so the window shows the advertised rate.
   const [amount, setAmount] = useState(() => openingTradeAmount(target.kind === "merchant" ? target.fiatAmount : undefined, currency, platformInfo));
   const settled = useDebounced(amount);
@@ -228,7 +230,8 @@ function TradeBody({ target, market, buy, onDecline }: { target: TradeTarget; ma
       } else {
         deps.store.getState().reset();
         setScreen("offer");
-        setNote(mode === "stall" ? (peerPayOnly ? peerPayOnlyText : "This stall can't fill that amount any more.") : "That offer is no longer available. Try another amount.");
+        const text = mode === "stall" ? (peerPayOnly ? peerPayOnlyText : "This stall can't fill that amount any more.") : "That offer is no longer available. Try another amount.";
+        setNote({ text, amount, at: Date.now() });
       }
     })();
     return () => {
@@ -413,7 +416,7 @@ function TradeBody({ target, market, buy, onDecline }: { target: TradeTarget; ma
         </section>
       </div>
       <div className="rb-trade__status rs-p12 rs-shadow" role="status">
-        {matching ? <Waiting className="rb-wait--inline" /> : note ? <span className="rs-c-stone-red">{note}</span> : status}
+        {matching ? <Waiting className="rb-wait--inline" /> : noteHolds(note, amount, quote && preview.dataUpdatedAt) ? <span className="rs-c-stone-red">{note.text}</span> : status}
       </div>
       {buy.step === "error" && !matching && <BuyErrorPanel onRetry={() => setMatching(buy.errorReturnStep === "idle" || buy.errorReturnStep === "quoted")} />}
       {needsComputer && <ComputerNotice className="rb-trade__computer" />}
