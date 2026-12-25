@@ -3,6 +3,7 @@ import { getAddress } from "viem";
 import { QrCode, StoneButton, Window, cx } from "@/ui/kit";
 import type { TxSender } from "@/wallet/types";
 import { useGame, type InterfaceProps } from "../context";
+import { copyText } from "../shared/help";
 import { useKeyboardFirst, useSendSize } from "./deps";
 import { GroupedAddress, LoggedOut } from "./SendInterface";
 
@@ -56,12 +57,7 @@ function ReceiveBody({ sender, layout, copyButton }: ReceiveBodyProps) {
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const copy = async () => {
     window.clearTimeout(timer.current);
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied("yes");
-    } catch {
-      setCopied("failed");
-    }
+    setCopied((await copyText(address)) ? "yes" : "failed");
     timer.current = window.setTimeout(() => setCopied(null), 2_000);
   };
   const qrSize = layout === "phone" ? 156 : layout === "landscape" ? 136 : 132;

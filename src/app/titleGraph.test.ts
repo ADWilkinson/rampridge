@@ -28,7 +28,6 @@ const LAZY_MODULES = [
   "src/peer/platforms.ts",
   "src/peer/client.ts",
   "src/net/world.ts",
-  "src/net/index.ts",
   "src/wallet/index.ts",
   "src/wallet/publicClient.ts",
   "src/wallet/balances.ts",

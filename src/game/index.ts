@@ -16,4 +16,4 @@ export function createEngine(options: CreateEngineOptions = {}): Engine {
 
 export type { Engine, EngineOptions, EngineStats } from "./engine";
 export type * from "./types";
-export { formatUsdc, platformName, stallSuffix, stallTag } from "./menu";
+export { formatUsdc, stallSuffix, stallTag } from "./menu";

@@ -49,10 +49,11 @@ const TERMS: readonly { heading: string; body: ReactNode }[] = [
   },
 ];
 
-/** The terms as a parchment scroll. Usable outside the game (title screen) as it needs only `onClose`. */
-export function TermsScroll({ onClose }: { onClose: () => void }) {
+/** The terms as a parchment scroll. */
+export function TermsInterface() {
+  const { close } = useGame();
   return (
-    <ParchmentScroll title="Terms" onClose={onClose} width={480} className="info-scroll info-terms">
+    <ParchmentScroll title="Terms" onClose={close} width={480} className="info-scroll info-terms">
       {TERMS.map((t) => (
         <section key={t.heading} className="info-terms__section">
           <h3 className="info-terms__heading rs-b12">{t.heading}</h3>
@@ -67,10 +68,4 @@ export function TermsScroll({ onClose }: { onClose: () => void }) {
       </p>
     </ParchmentScroll>
   );
-}
-
-/** The in-game "Terms" interface. */
-export function TermsInterface() {
-  const { close } = useGame();
-  return <TermsScroll onClose={close} />;
 }

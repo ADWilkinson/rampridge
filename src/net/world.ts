@@ -10,7 +10,7 @@ import { FIREBASE_CONFIG } from "@/config";
 import { CHAT_MAX_AGE_MS, type ChatRecord, type PlayerRecord, type WorldEventRecord } from "@shared/protocol";
 import { parseChatRecord, parsePlayerRecord, parseWorldEventRecord } from "@shared/validate";
 import type { ConnectionStatus } from "./store";
-import { serverNow as storeServerNow, useWorldStore } from "./store";
+import { serverNow, useWorldStore } from "./store";
 import { CHAT_HISTORY, createFirebaseTransport, createSseTransport } from "./transport";
 import type { ChildOp, TransportSink, WorldStream, WorldTransport } from "./transport";
 
@@ -33,12 +33,8 @@ export type WorldClientListener = (event: WorldClientEvent) => void;
 export interface WorldClientOptions {
   /** The world to watch (shared/worlds.ts). */
   world: number;
-  databaseURL?: string;
-  /**
-   * "auto" (default) tries the Firebase SDK and falls back to the REST event
-   * stream. A function supplies the transport itself (tests).
-   */
-  transport?: "auto" | "firebase" | "sse" | (() => WorldTransport);
+  /** Supplies the transport (tests). By default the Firebase SDK, or the REST event stream when it cannot initialise. */
+  transport?: () => WorldTransport;
 }
 
 /**
@@ -64,49 +60,17 @@ function byTimeThenKey([ka, a]: [string, WindowLine], [kb, b]: [string, WindowLi
 }
 
 export class WorldClient {
-  private readonly options: Required<WorldClientOptions>;
   private readonly listeners = new Set<WorldClientListener>();
   private readonly playerMap = new Map<string, PlayerRecord>();
   private transport: WorldTransport | null = null;
   private currentStatus: ConnectionStatus = "idle";
-  private transportOffsetMs: number | null = null;
   /** The chat lines the transport's last-CHAT_HISTORY window currently holds. */
   private readonly chatWindow = new Map<string, WindowLine>();
   /** Chat removals waiting for the rest of their batch (see flushChatRemovals). */
   private readonly chatRemovals = new Set<string>();
   private chatFlushQueued = false;
 
-  constructor(options: WorldClientOptions) {
-    this.options = {
-      world: options.world,
-      databaseURL: options.databaseURL ?? FIREBASE_CONFIG.databaseURL,
-      transport: options.transport ?? "auto",
-    };
-  }
-
-  /** The world this client watches. */
-  get world(): number {
-    return this.options.world;
-  }
-
-  /** Players currently in the world, keyed by pid. */
-  get players(): ReadonlyMap<string, PlayerRecord> {
-    return this.playerMap;
-  }
-
-  get status(): ConnectionStatus {
-    return this.currentStatus;
-  }
-
-  /** Which transport is running, once started. */
-  get transportKind(): "firebase" | "sse" | null {
-    return this.transport?.kind ?? null;
-  }
-
-  /** Server time estimate, ms: Firebase's offset when known, else API response samples. */
-  serverNow(): number {
-    return this.transportOffsetMs === null ? storeServerNow() : Date.now() + this.transportOffsetMs;
-  }
+  constructor(private readonly options: WorldClientOptions) {}
 
   on(listener: WorldClientListener): () => void {
     this.listeners.add(listener);
@@ -129,16 +93,13 @@ export class WorldClient {
   }
 
   private createTransport(): WorldTransport {
-    const { world, databaseURL, transport } = this.options;
-    if (typeof transport === "function") return transport();
-    if (transport === "sse") return createSseTransport(databaseURL, world);
-    const config = { ...FIREBASE_CONFIG, databaseURL };
-    if (transport === "firebase") return createFirebaseTransport(config, world);
+    const { world, transport } = this.options;
+    if (transport) return transport();
     try {
-      return createFirebaseTransport(config, world);
+      return createFirebaseTransport(FIREBASE_CONFIG, world);
     } catch (err) {
       console.warn("Realtime SDK unavailable, using the event stream:", err instanceof Error ? err.message : err);
-      return createSseTransport(databaseURL, world);
+      return createSseTransport(FIREBASE_CONFIG.databaseURL, world);
     }
   }
 
@@ -161,10 +122,7 @@ export class WorldClient {
   private sink(): TransportSink {
     return {
       status: (status) => this.setStatus(status),
-      offset: (offsetMs) => {
-        this.transportOffsetMs = offsetMs;
-        this.emit({ type: "offset", offsetMs });
-      },
+      offset: (offsetMs) => this.emit({ type: "offset", offsetMs }),
       child: (stream, op, key, value, live) => this.onChild(stream, op, key, value, live),
     };
   }
@@ -241,7 +199,7 @@ export class WorldClient {
     this.chatFlushQueued = false;
     if (this.chatRemovals.size === 0) return;
     const full = this.chatWindow.size >= CHAT_HISTORY;
-    const expired = this.serverNow() - CHAT_MAX_AGE_MS + CLOCK_MARGIN_MS;
+    const expired = serverNow() - CHAT_MAX_AGE_MS + CLOCK_MARGIN_MS;
     const ordered = [...this.chatWindow].sort(byTimeThenKey);
     const ids: string[] = [];
     const pids = new Set<string>();
@@ -298,7 +256,7 @@ export function connectWorldStore(world: number | WorldClient): () => void {
     }
   });
   // The server prunes silent players on a schedule; hide them as soon as they time out.
-  const sweep = setInterval(() => useWorldStore.getState().sweepPlayers(client.serverNow()), SWEEP_MS);
+  const sweep = setInterval(() => useWorldStore.getState().sweepPlayers(serverNow()), SWEEP_MS);
   try {
     client.start();
   } catch (err) {

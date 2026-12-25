@@ -4,7 +4,6 @@ import { cx } from "@/ui/kit/cx";
 import { useEscapeLayer, useLayoutMode } from "@/ui/kit/hooks";
 import { isTextField } from "@/ui/kit/promptKeys";
 import { Chatbox, type ChatboxProps } from "./Chatbox";
-import { ClickBlocker } from "./ClickBlocker";
 import { canHideHud, frameLayout } from "./frameLayout";
 import { HudVisibilityContext, hudKeyAction, type HudVisibility } from "./hud";
 import { HudHoverContext } from "./hudHover";
@@ -19,8 +18,8 @@ export interface GameFrameProps {
   /** The engine's `hover` event payload. */
   hover?: { first: MenuEntry; more: number } | null;
   minimap: MinimapPanelProps;
-  chat: ChatboxProps;
-  side: SidePanelProps;
+  chat: Omit<ChatboxProps, "mobile" | "expanded" | "onExpandedChange">;
+  side: Omit<SidePanelProps, "mobile">;
   /** Open interfaces (Window, ParchmentScroll...), centred above the chatbox. */
   interfaces?: ReactNode;
   /** The open Choose Option menu (a <ContextMenu/>), drawn above everything. */
@@ -175,7 +174,7 @@ function GameFrameLayout({ viewport, hover = null, minimap, chat, side, interfac
         )}
       >
         <div className="rs-gameframe__viewport">{viewport}</div>
-        {blocking && <ClickBlocker className="rs-gameframe__blocker" />}
+        {blocking && <div className="rs-gameframe__blocker" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()} />}
         {!mode.sheet && !hudHidden && <MouseoverText first={first} more={more} className="rs-gameframe__mouseover" />}
         {!contained && (
           <p className="rs-gameframe__hud-hint rs-b12 rs-shadow" role="status">
