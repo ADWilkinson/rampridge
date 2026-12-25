@@ -4,7 +4,12 @@ import { claimRequestedName } from "../../api/_lib/names";
 // @ts-expect-error -- plain ESM helper without type declarations
 import * as lib from "./_lib.mjs";
 
-const nameClaims = (lib as { nameClaims: (names: Record<string, unknown>, skeletons: Record<string, unknown>, isHeldBy: (owner: unknown) => boolean) => string[] }).nameClaims;
+type Claims = Record<string, unknown>;
+type Look = { names: Claims; skeletons: Claims; profiles: Claims };
+const { nameClaims, orphanClaims } = lib as {
+  nameClaims: (names: Claims, skeletons: Claims, isHeldBy: (owner: unknown) => boolean) => string[];
+  orphanClaims: (before: Look, after: Look) => string[];
+};
 
 const REMOVED = "p-removed";
 
@@ -27,11 +32,28 @@ describe("removing a player", () => {
     await expect(claimRequestedName(db, "p-new", "Zezlma", null)).rejects.toThrow("looks too much like");
   });
 
-  it("finds a look-alike claim left behind by an earlier removal", async () => {
+  const look = async (db: MemoryDb, profiles: Claims): Promise<Look> => ({
+    names: (await db.get<Claims>("names")) ?? {},
+    skeletons: (await db.get<Claims>("nameSkeletons")) ?? {},
+    profiles,
+  });
+
+  it("finds a look-alike claim left behind by an earlier removal, and leaves a player's own", async () => {
     const db = new MemoryDb();
     await claimRequestedName(db, REMOVED, "Wilkinson", null);
+    await claimRequestedName(db, "p-other", "Zezima", null);
     await db.transaction("names/wilkinson", () => null);
-    const profiles: Record<string, unknown> = { "p-other": {} };
-    expect(await release(db, (owner) => typeof owner !== "string" || !profiles[owner])).toEqual(["nameSkeletons/wllklnson"]);
+    const now = await look(db, { "p-other": {} });
+    expect(orphanClaims(now, now)).toEqual(["nameSkeletons/wllklnson"]);
+  });
+
+  it("leaves the claims of somebody who was signing up at the first look", async () => {
+    const db = new MemoryDb();
+    await claimRequestedName(db, "p-new", "Zezima", null);
+    const before = await look(db, {});
+    expect(orphanClaims(before, await look(db, { "p-new": {} }))).toEqual([]);
+    // Nor any claim first seen at the second look: its profile may still be on the way.
+    await claimRequestedName(db, "p-newer", "Lynx", null);
+    expect(orphanClaims(before, await look(db, { "p-new": {} }))).toEqual([]);
   });
 });

@@ -18,17 +18,19 @@
  * every world, nonce, rate-limit buckets and moderation record. Share pages
  * (shares/{id}) are left alone: they are public links to real on-chain
  * trades. A removed player who comes back gets a profile rebuilt from their
- * session token.
+ * session token, with their old name if nobody has taken it or one like it.
  *
  * --legacy deletes what the single room left behind once worlds shipped:
  * `world/` (players, chat, events), `meta/room` and `meta/chatWindow`. Run it
  * once after the worlds deploy; nothing reads them any more.
  */
 
-import { ago, fmt, nameClaims, numberFlag, openDatabase, parseArgs, PLAYER_TIMEOUT_MS, printTarget, read, WORLD_IDS } from "./_lib.mjs";
+import { ago, fmt, nameClaims, numberFlag, openDatabase, orphanClaims, parseArgs, PLAYER_TIMEOUT_MS, printTarget, read, WORLD_IDS } from "./_lib.mjs";
 
 const BATCH = 500;
 const DAY = 86_400_000;
+/** Far longer than signing up takes between claiming a name and writing the profile. */
+const SIGN_UP_MS = 15_000;
 
 const { flags } = parseArgs(process.argv.slice(2), ["apply", "orphans", "legacy"]);
 const apply = flags.apply === true;
@@ -177,7 +179,14 @@ try {
   if (flags.orphans) {
     console.log("");
     console.log("Orphans");
-    const orphanNames = nameClaims(names, skeletons, (owner) => typeof owner !== "string" || !profiles[owner]);
+    const first = { names, skeletons, profiles };
+    let orphanNames = orphanClaims(first, first);
+    if (apply && orphanNames.length) {
+      console.log(`  Looking again in ${SIGN_UP_MS / 1000} s, in case somebody is signing up`);
+      await new Promise((resolve) => setTimeout(resolve, SIGN_UP_MS));
+      const [namesNow, skeletonsNow, profilesNow] = await Promise.all([children("names"), children("nameSkeletons"), children("profiles")]);
+      orphanNames = orphanClaims(first, { names: namesNow, skeletons: skeletonsNow, profiles: profilesNow });
+    }
     const orphanStalls = Object.keys(stalls)
       .filter((pid) => !players[pid])
       .map((pid) => `stalls/${pid}`);
