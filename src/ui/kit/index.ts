@@ -21,7 +21,7 @@ export {
   type TextTone,
 } from "./buttons";
 export { ChatPromptProvider, ChatboxPrompt, useChatPrompt, type ChatPromptRequest, type ChatboxPromptProps } from "./ChatPrompt";
-export { Checkbox, Toggle, VolumeSlider, type CheckboxProps, type ToggleProps, type VolumeSliderProps } from "./Checkbox";
+export { Checkbox, VolumeSlider, type CheckboxProps, type VolumeSliderProps } from "./Checkbox";
 export { CountdownText, type CountdownTextProps } from "./CountdownText";
 export { cx } from "./cx";
 export { ChatArea, Dialogue, type DialogueOption, type DialogueProps, type DialogueSpeaker } from "./Dialogue";
@@ -79,24 +79,13 @@ export { Sprite, spriteSize, type SpriteProps } from "./Sprite";
 export {
   SPRITES,
   SPRITE_BASE,
-  UI_SPRITE_IDS,
-  UI_SPRITE_REFS,
   coinsSpriteFor,
   ensureSprites,
-  loadSprite,
-  parseSpriteManifest,
-  spriteBackground,
-  spriteFileName,
   spriteState,
-  spriteUrl,
-  spritesSettled,
   useSprite,
-  useSpriteById,
   useSpritesReady,
   type SpriteDef,
-  type SpriteManifest,
   type SpriteName,
-  type SpriteRef,
   type SpriteState,
   type SpriteStatus,
 } from "./sprites";
