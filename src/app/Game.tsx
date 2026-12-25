@@ -19,7 +19,7 @@ import { placementOf, useOpenInterface } from "./openInterface";
 import { WorldSession } from "./session";
 import { SAFETY_LINE, clearWorldRequest, requestedWorld, takeWelcome, WORLD_SWITCHER_HINT, worldWelcome } from "./share/arrival";
 import { TOUCH_HINT, introSeen, loadAppearance, saveAppearance, takeTouchHint, useSettingsStore } from "./settings";
-import { uiSounds } from "./sound";
+import { gainForVolume, uiSounds } from "./sound";
 import { useMerchants } from "./useMerchants";
 import { hasPrivySession, isOAuthReturn, loadWalletStack, useAppWallet, useWalletBridge } from "./wallet";
 
@@ -46,7 +46,7 @@ function entryError(err: unknown): string {
 function useApplySettings(runtime: GameRuntime): void {
   const settings = useSettingsStore((s) => s.settings);
   useEffect(() => {
-    runtime.engine.setSoundEnabled(settings.soundVolume > 0);
+    runtime.engine.setSoundVolume(gainForVolume(settings.soundVolume));
     uiSounds.setVolume(settings.soundVolume);
   }, [runtime, settings.soundVolume]);
   useEffect(() => {

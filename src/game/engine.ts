@@ -1184,6 +1184,10 @@ export class GameEngine implements Engine {
     this.sound.setEnabled(enabled);
   }
 
+  setSoundVolume(gain: number): void {
+    this.sound.setVolume(gain);
+  }
+
   setReducedMotion(enabled: boolean): void {
     this.motion.setSetting(enabled);
   }
