@@ -12,7 +12,8 @@
  *   bun scripts/ops/db-maintenance.mjs --legacy                 # the single room from before worlds
  *   bun scripts/ops/db-maintenance.mjs --keep-errors-days 14 --keep-metrics-days 0 --apply
  *
- * Removing a player deletes profiles/{pid}, their names/{key} claim, their
+ * Removing a player deletes profiles/{pid}, their names/{key} and
+ * nameSkeletons/{skeleton} claims (so the name is free again), their
  * record in every world and presence/{pid}, stall index entry, chat lines and announcements in
  * every world, nonce, rate-limit buckets and moderation record. Share pages
  * (shares/{id}) are left alone: they are public links to real on-chain
@@ -24,7 +25,7 @@
  * once after the worlds deploy; nothing reads them any more.
  */
 
-import { ago, fmt, numberFlag, openDatabase, parseArgs, PLAYER_TIMEOUT_MS, printTarget, read, WORLD_IDS } from "./_lib.mjs";
+import { ago, fmt, nameClaims, numberFlag, openDatabase, parseArgs, PLAYER_TIMEOUT_MS, printTarget, read, WORLD_IDS } from "./_lib.mjs";
 
 const BATCH = 500;
 const DAY = 86_400_000;
@@ -69,9 +70,10 @@ try {
   const now = Date.now();
 
   // Inventory. Players, chat and events are per world (worlds/{id}/...); keys here are "{world}/{key}".
-  const [profiles, names, worldNodes, legacyWorld, ops, stalls, shares, moderation] = await Promise.all([
+  const [profiles, names, skeletons, worldNodes, legacyWorld, ops, stalls, shares, moderation] = await Promise.all([
     children("profiles"),
     children("names"),
+    children("nameSkeletons"),
     Promise.all(WORLD_IDS.map((world) => read(db, `worlds/${world}`))),
     read(db, "world"),
     children("ops"),
@@ -161,16 +163,11 @@ try {
     const pids = new Set(selected.keys());
     const paths = [];
     for (const pid of pids) {
-      const profile = selected.get(pid);
       paths.push(`profiles/${pid}`, `stalls/${pid}`, `presence/${pid}`, `nonces/${pid}`, `moderation/${pid}`);
       if (players[pid]) paths.push(`worlds/${players[pid].world}/players/${pid}`);
       paths.push(`ratelimits/act/${pid}`, `ratelimits/chain/${pid}`);
-      if (typeof profile?.k === "string" && names[profile.k] === pid) paths.push(`names/${profile.k}`);
     }
-    // Name claims held by these pids under keys their profile no longer lists.
-    for (const [key, owner] of Object.entries(names)) {
-      if (pids.has(owner) && !paths.includes(`names/${key}`)) paths.push(`names/${key}`);
-    }
+    paths.push(...nameClaims(names, skeletons, (owner) => pids.has(owner)));
     for (const [key, line] of Object.entries(chat)) if (pids.has(line?.pid)) paths.push(`worlds/${key.replace("/", "/chat/")}`);
     for (const [key, event] of Object.entries(events)) if (pids.has(event?.pid)) paths.push(`worlds/${key.replace("/", "/events/")}`);
     await removeAll(paths, "path(s) belonging to them");
@@ -180,9 +177,7 @@ try {
   if (flags.orphans) {
     console.log("");
     console.log("Orphans");
-    const orphanNames = Object.entries(names)
-      .filter(([, owner]) => typeof owner !== "string" || !profiles[owner])
-      .map(([key]) => `names/${key}`);
+    const orphanNames = nameClaims(names, skeletons, (owner) => typeof owner !== "string" || !profiles[owner]);
     const orphanStalls = Object.keys(stalls)
       .filter((pid) => !players[pid])
       .map((pid) => `stalls/${pid}`);
