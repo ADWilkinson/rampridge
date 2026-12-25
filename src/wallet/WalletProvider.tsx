@@ -362,14 +362,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const env = useMemo<SenderEnvironment>(
     () => ({
       reader: publicClient,
+      getAuthorizationToken: privy.getAccessToken,
       onSettled: () => void queryClient.invalidateQueries({ queryKey: walletQueryKeys.all }),
     }),
-    [queryClient],
+    [queryClient, privy.getAccessToken],
   );
   const sender = useMemo<TxSender | null>(() => {
     if (!readySource || !readyAddress) return null;
-    return { ...buildSender(readySource, readyAddress, readySponsored, live, env), getAuthorizationToken: privy.getAccessToken };
-  }, [readySource, readyAddress, readySponsored, env, privy.getAccessToken]);
+    return buildSender(readySource, readyAddress, readySponsored, live, env);
+  }, [readySource, readyAddress, readySponsored, env]);
 
   const fallbackEoa = useMemo(() => fallbackEoaAddress(user, selection), [user, selection]);
   const fallbackConnected = Boolean(

@@ -941,7 +941,7 @@ describe("a smart-wallet signal (Privy user operation through the CDP bundler an
         receiptWith(hash, [beforeExecution(), intentSignaledLog(), fundsLockedLog(), userOpEvent(BUYER, true)]),
       ),
     };
-    const sender = createSmartSender(BUYER, { sendBatch, signMessage: vi.fn(), signTypedData: vi.fn() }, { reader });
+    const sender = createSmartSender(BUYER, { sendBatch, signMessage: vi.fn(), signTypedData: vi.fn() }, { getAuthorizationToken: async () => null, reader });
     const confirm = async () => {
       ctx.store.getState().bindSender(sender);
       await flush();
@@ -1506,7 +1506,7 @@ describe("launch telemetry", () => {
     const ctx = setup();
     const sendBatch = vi.fn().mockRejectedValueOnce(cdpPolicyRefusal());
     const reader = { getBalance: vi.fn(async () => 0n), request: vi.fn(async () => null), waitForTransactionReceipt: vi.fn() };
-    const sender = createSmartSender(BUYER, { sendBatch, signMessage: vi.fn(), signTypedData: vi.fn() }, { reader });
+    const sender = createSmartSender(BUYER, { sendBatch, signMessage: vi.fn(), signTypedData: vi.fn() }, { getAuthorizationToken: async () => null, reader });
     ctx.store.getState().bindSender(sender);
     await flush();
     await ctx.store.getState().requestQuotes({ fiatAmount: "50", currency: "USD" });
