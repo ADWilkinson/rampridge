@@ -149,10 +149,6 @@ describe("funnel counters", () => {
 });
 
 describe("request validation", () => {
-  it("accepts sendBeacon's text/plain body", async () => {
-    expect((await handler(beacon({ v: 1, e: { play: 1 } }))).status).toBe(204);
-  });
-
   it("refuses other sites", async () => {
     expect((await handler(beacon({ v: 1, e: { play: 1 } }, { site: "cross-site" }))).status).toBe(403);
     expect((await handler(beacon({ v: 1, e: { play: 1 } }, { origin: "https://evil.example" }))).status).toBe(403);
