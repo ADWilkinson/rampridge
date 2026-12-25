@@ -11,7 +11,7 @@ import { CHAT_MAX_AGE_MS, type ChatRecord, type PlayerRecord, type WorldEventRec
 import { parseChatRecord, parsePlayerRecord, parseWorldEventRecord } from "@shared/validate";
 import type { ConnectionStatus } from "./store";
 import { serverNow, useWorldStore } from "./store";
-import { CHAT_HISTORY, createFirebaseTransport, createSseTransport, openFirebaseConnection } from "./transport";
+import { CHAT_HISTORY, createFirebaseTransport, createSseTransport, openFirebaseConnection, reopenFirebaseConnection } from "./transport";
 import type { ChildOp, TransportSink, WorldStream, WorldTransport } from "./transport";
 
 export type WorldClientEvent =
@@ -233,6 +233,15 @@ export function openRealtime(): () => void {
   } catch {
     // The view reports it and uses the event stream, which has nothing to open before the world is known.
     return () => undefined;
+  }
+}
+
+/** Replaces a connection that looks open but has gone quiet: a browser can take a minute to notice a dead one. */
+export function reopenRealtime(): void {
+  try {
+    reopenFirebaseConnection(FIREBASE_CONFIG);
+  } catch {
+    // The event stream reconnects by itself.
   }
 }
 

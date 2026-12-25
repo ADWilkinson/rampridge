@@ -37,7 +37,7 @@ vi.mock("firebase/database", () => {
 });
 
 const { createFirebaseTransport } = await import("./transport");
-const { openRealtime } = await import("./world");
+const { openRealtime, reopenRealtime } = await import("./world");
 
 const CONFIG = { databaseURL: "https://example.firebaseio.com" };
 const SINK = { child: () => undefined, status: () => undefined, offset: () => undefined };
@@ -109,9 +109,20 @@ describe("the realtime connection", () => {
     to.stop();
   });
 
+  it("can be replaced under a view, which still closes it when it stops", async () => {
+    const view = createFirebaseTransport(CONFIG, 302);
+    view.start(SINK);
+    reopenRealtime();
+    expect(sdk.log).toEqual(["online", ...watching(302), "offline", "online"]);
+    view.stop();
+    await settle();
+    expect(sdk.online).toBe(false);
+  });
+
   it("leaves a browser the SDK can't run in to the event stream", () => {
     sdk.broken = true;
     expect(() => openRealtime()()).not.toThrow();
+    expect(() => reopenRealtime()).not.toThrow();
     expect(sdk.log).toEqual([]);
   });
 });

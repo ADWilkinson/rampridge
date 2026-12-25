@@ -14,6 +14,7 @@ vi.mock("@/net/world", () => ({
     realtime.log.push("open");
     return () => realtime.log.push("let go");
   },
+  reopenRealtime: () => realtime.log.push("reopen"),
   connectWorldStore: (world: number) => {
     realtime.log.push(`watch ${world}`);
     realtime.watch(world);
@@ -130,6 +131,7 @@ describe("entering a world", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     session.leave();
     vi.unstubAllGlobals();
   });
@@ -188,6 +190,47 @@ describe("entering a world", () => {
     await expect(entered).rejects.toThrow("You left the bank.");
     await vi.waitFor(() => expect(realtime.log).toEqual(["open", "let go"]));
     expect(placed).toEqual([]);
+  });
+
+  it.each([
+    ["starts a fresh connection, once, when an open one brings no record", "online", 1],
+    ["leaves a connection that is still opening alone", "connecting", 0],
+  ] as const)("%s", async (_what, status, reopened) => {
+    const bringRecord = realtime.watch;
+    realtime.watch = () => useWorldStore.getState().setStatus(status);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const entered = enter();
+    await answer(joined(302));
+    await vi.waitFor(() => expect(realtime.log).toEqual(["open", "watch 302", "let go"]));
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(realtime.log.filter((entry) => entry === "reopen")).toHaveLength(reopened);
+    expect(placed).toEqual([]);
+    bringRecord(302);
+    expect(await entered).toBe(302);
+    expect(placed).toHaveLength(1);
+  });
+
+  it("doesn't open one again after the player has left", async () => {
+    realtime.watch = () => useWorldStore.getState().setStatus("online");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const entered = enter();
+    await answer(joined(302));
+    await vi.waitFor(() => expect(realtime.log.at(-1)).toBe("let go"));
+    session.leave();
+    await vi.advanceTimersByTimeAsync(6_000);
+    await entered;
+    expect(realtime.log).not.toContain("reopen");
+  });
+
+  it("keeps a connection that brought the record", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const entered = enter();
+    await answer(joined(302));
+    await entered;
+    useWorldStore.getState().setStatus("online");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(realtime.log).toEqual(["open", "watch 302", "let go"]);
   });
 
   it("switches worlds on the connection it has", async () => {

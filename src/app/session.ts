@@ -16,6 +16,8 @@ import { lazyChunk } from "./lazyChunk";
  */
 
 const RECORD_WAIT_MS = 6_000;
+/** A record that hasn't come over an open connection by now isn't coming: the connection is dead. */
+const DEAD_CONNECTION_MS = 2_500;
 
 /**
  * The realtime client and the Firebase SDK under it, as their own chunk: the
@@ -158,7 +160,8 @@ export class WorldSession {
     this.appearance = appearance;
     this.firstRequest = request;
     // Normally already in: the realtime client downloads while the title shows.
-    const connection = loadWorldClient().then(({ openRealtime }) => openRealtime());
+    const client = loadWorldClient();
+    const connection = client.then(({ openRealtime }) => openRealtime());
     this.presence?.stop();
     const since = serverNow() - JOIN_SLACK_MS;
     this.rejoinNotice.inWorld = false;
@@ -193,7 +196,12 @@ export class WorldSession {
         () => undefined,
       );
     }
+    // The connection opened before the join was answered. If it has died since, it still looks open, so start a fresh one.
+    const reopen = setTimeout(() => {
+      if (this.presence === presence && useWorldStore.getState().status === "online") void client.then(({ reopenRealtime }) => reopenRealtime());
+    }, DEAD_CONNECTION_MS);
     const record = await waitForRecord(session.pid, since, RECORD_WAIT_MS);
+    clearTimeout(reopen);
     this.place(session, record);
     this.engine.setTitleMode(false);
     this.watchRejoins(session.pid);

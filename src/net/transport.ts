@@ -100,6 +100,13 @@ export function openFirebaseConnection(config: FirebaseWorldConfig): () => void 
   return holdConnection(databaseFor(config));
 }
 
+/** Drops the connection and opens a new one, which starts every listener afresh. */
+export function reopenFirebaseConnection(config: FirebaseWorldConfig): void {
+  const db = databaseFor(config);
+  goOffline(db);
+  goOnline(db);
+}
+
 /** Throws if the SDK cannot be initialised with this configuration. */
 export function createFirebaseTransport(config: FirebaseWorldConfig, world: number): WorldTransport {
   const db = databaseFor(config);
