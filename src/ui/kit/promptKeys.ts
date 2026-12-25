@@ -128,3 +128,21 @@ export function promptOutcome(raw: string, kind: "amount" | "text", decimals = 0
   const amount = parseAmount(raw, { decimals });
   return amount === null ? { type: "invalid" } : { type: "submit", value: raw, amount };
 }
+
+/**
+ * Handles a prompt form's submit (OK, or a phone keyboard's Go) on the form
+ * itself. The prompt can open inside another form (the Sell offer), and
+ * browsers stop a nested form's submit event at the outer form, before
+ * React's listener on the page root: an onSubmit prop would never run, and
+ * the browser would submit the prompt by reloading the page. Returns a
+ * function that stops listening.
+ */
+export function listenForPromptSubmit(form: EventTarget, submit: () => void): () => void {
+  const onSubmit = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    submit();
+  };
+  form.addEventListener("submit", onSubmit);
+  return () => form.removeEventListener("submit", onSubmit);
+}
