@@ -1,6 +1,6 @@
 /**
- * Opens the local OSRS cache (the newest one registered under .cache/osrs, as
- * the main bake does) with the vendored rs-map-viewer decoders. Bake-only;
+ * Opens the local OSRS cache (the one the main bake uses, see
+ * ../lib/pick-cache.ts) with the vendored rs-map-viewer decoders. Bake-only;
  * never shipped.
  */
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { CacheFiles } from "../vendor/rs-map-viewer/src/rs/cache/CacheFiles";
-import { type CacheInfo, getLatestCache } from "../vendor/rs-map-viewer/src/rs/cache/CacheInfo";
+import type { CacheInfo } from "../vendor/rs-map-viewer/src/rs/cache/CacheInfo";
 import { CacheSystem } from "../vendor/rs-map-viewer/src/rs/cache/CacheSystem";
 import { ConfigType } from "../vendor/rs-map-viewer/src/rs/cache/ConfigType";
 import { IndexType } from "../vendor/rs-map-viewer/src/rs/cache/IndexType";
@@ -19,6 +19,7 @@ import { ArchiveTypeLoader } from "../vendor/rs-map-viewer/src/rs/config/TypeLoa
 import { IdkType } from "../vendor/rs-map-viewer/src/rs/config/idktype/IdkType";
 
 import { CACHE_DIR } from "../lib/paths";
+import { pickCache } from "../lib/pick-cache";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, "../../..");
@@ -34,8 +35,7 @@ export interface OpenedCache {
 
 export function openCache(): OpenedCache {
   const infos = JSON.parse(fs.readFileSync(path.join(CACHE_ROOT, "caches.json"), "utf8")) as CacheInfo[];
-  const info = getLatestCache(infos.filter((c) => c.game === "oldschool"));
-  if (!info) throw new Error(`no oldschool cache listed in ${CACHE_ROOT}/caches.json`);
+  const info = pickCache(infos);
   const dir = path.join(CACHE_ROOT, info.name);
   const files = new Map<string, ArrayBuffer>();
   for (const name of fs.readdirSync(dir)) {
