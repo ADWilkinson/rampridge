@@ -10,7 +10,7 @@ import { SPRITE_PACK, SPRITE_PACK_BYTES, SPRITE_PACK_HASH, type PackedSpriteName
 
 /** A sprite's PNG and its place inside the cache sprite's canvas. */
 export interface PackedSprite {
-  /** Object URL of the PNG, good for the life of the page. */
+  /** The PNG as a data URL. A phone short of memory can drop the images behind object URLs. */
   url: string;
   w: number;
   h: number;
@@ -64,8 +64,8 @@ function unpack(bytes: ArrayBuffer): SpritePack {
   const pack = new Map<PackedSpriteName, PackedSprite>();
   for (const name of Object.keys(SPRITE_PACK) as PackedSpriteName[]) {
     const [start, length, w, h, offsetX, offsetY, canvasW, canvasH] = SPRITE_PACK[name];
-    const png = new Blob([new Uint8Array(bytes, start, length)], { type: "image/png" });
-    pack.set(name, { url: URL.createObjectURL(png), w, h, offsetX, offsetY, canvasW, canvasH });
+    const png = btoa(String.fromCharCode(...new Uint8Array(bytes, start, length)));
+    pack.set(name, { url: `data:image/png;base64,${png}`, w, h, offsetX, offsetY, canvasW, canvasH });
   }
   return pack;
 }
