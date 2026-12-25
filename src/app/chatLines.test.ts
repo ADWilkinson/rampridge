@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { ChatLine as WorldChatLine, WorldEventEntry } from "@/net/store";
 import { BACKLOG_NEWS_MAX_AGE_MS, showsNews, toChatboxLines } from "./chatLines";
 
-const name = (p: string) => (p === "revolut" ? "Revolut" : p);
 const NOW = 1_800_000_000_000;
 
 function line(partial: Partial<WorldChatLine> & Pick<WorldChatLine, "id" | "kind" | "text" | "t">): WorldChatLine {
@@ -31,25 +30,24 @@ describe("toChatboxLines", () => {
       line({ id: "b", kind: "public", pid: "p1", name: "Zezima", text: "hello", fx: "red:wave", t: 2_000 }),
       line({ id: "a", kind: "game", text: "Welcome to RampRidge.", t: 1_000 }),
     ];
-    const lines = toChatboxLines(chat, [], name, NOW);
+    const lines = toChatboxLines(chat, [], NOW);
     expect(lines.map((l) => l.id)).toEqual(["a", "b"]);
     expect(lines[1]).toEqual({ id: "b", kind: "public", name: "Zezima", text: "hello", time: 2_000 });
     expect(lines[0]).toEqual({ id: "a", kind: "game", text: "Welcome to RampRidge.", time: 1_000 });
   });
 
-  it("draws news from verified events with exact two-decimal amounts, not from the store's news lines", () => {
-    const chat = [line({ id: "news-e1", kind: "news", text: "Alice bought 125.4 USDC!", t: 5_000 })];
+  it("draws news from verified events with exact two-decimal amounts", () => {
     const events: WorldEventEntry[] = [
       { id: "e1", kind: "bought", pid: "p2", n: "Alice", usdc: "125.4", fiat: "101.5", currency: "GBP", platform: "revolut", tx: "0x1", t: 5_000, live: true },
     ];
-    const lines = toChatboxLines(chat, events, name, NOW);
+    const lines = toChatboxLines([], events, NOW);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ id: "news-e1", kind: "news", text: "Alice bought 125.40 USDC for 101.50 GBP on Revolut." });
   });
 
   it("keeps arrival order for lines with the same timestamp", () => {
     const chat = [line({ id: "x", kind: "game", text: "one", t: 10 }), line({ id: "y", kind: "game", text: "two", t: 10 })];
-    expect(toChatboxLines(chat, [], name, NOW).map((l) => l.text)).toEqual(["one", "two"]);
+    expect(toChatboxLines(chat, [], NOW).map((l) => l.text)).toEqual(["one", "two"]);
   });
 
   it("leaves small and stale backlog news out of an arrival's chatbox, but shows every live event", () => {
@@ -59,7 +57,7 @@ describe("toChatboxLines", () => {
       event({ id: "recent", usdc: "40", t: NOW - 3_600_000 }),
       event({ id: "live-small", usdc: "3.00", live: true, t: NOW - 1_000 }),
     ];
-    expect(toChatboxLines([], events, name, NOW).map((l) => l.id)).toEqual(["news-recent", "news-live-small"]);
+    expect(toChatboxLines([], events, NOW).map((l) => l.id)).toEqual(["news-recent", "news-live-small"]);
   });
 });
 

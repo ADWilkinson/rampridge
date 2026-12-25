@@ -13,6 +13,7 @@ import {
   liquidCurrencies,
   plainShout,
   selectQuotedBooks,
+  tradableWith,
   type CachedQuote,
   type LiveMerchant,
   type QuotedBook,
@@ -21,17 +22,6 @@ import {
 const MARKET_REFRESH_MS = 60_000;
 const MARKET_RETRY_MS = 15_000;
 const MOBILE_MERCHANTS = 6;
-
-type Platforms = typeof import("@/peer/platforms");
-
-/** Only platforms and currencies the buy flow can actually signal get a merchant. */
-function tradableWith({ BUY_PLATFORMS, isBuyPlatformId, isFiatCode, isPlatformLive }: Platforms): (platform: string, currency: string) => boolean {
-  return (platform, currency) => {
-    const id = platform.toLowerCase();
-    const code = currency.toUpperCase();
-    return isBuyPlatformId(id) && isPlatformLive(id) && isFiatCode(code) && BUY_PLATFORMS[id].currencies.includes(code);
-  };
-}
 
 /** Curator's best buy rate (18 decimals) for this book's platform and currency at `fiatAmount`, or null. */
 async function curatorRate(book: MarketBook, fiatAmount: number): Promise<bigint | null> {

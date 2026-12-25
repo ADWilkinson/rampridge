@@ -54,8 +54,7 @@ describe("line builders", () => {
   it("phrases world events as News lines", () => {
     const base: WorldEventRecord = { kind: "bought", pid: "p", n: "Alice", usdc: "125.4", fiat: "101.5", currency: "GBP", platform: "revolut", tx: "0x", t: 7 };
     expect(lineText(fromWorldEvent("e1", base))).toBe("News: Alice bought 125.40 USDC for 101.50 GBP on Revolut.");
-    expect(fromWorldEvent("e2", { ...base, kind: "listed", fiat: null }, (p) => p.toUpperCase()).text).toBe("Alice is selling 125.40 USDC for GBP on REVOLUT.");
-    expect(fromWorldEvent("e3", { ...base, kind: "sold", fiat: null, currency: null }).text).toBe("Alice sold 125.40 USDC on Revolut.");
+    expect(fromWorldEvent("e2", { ...base, kind: "listed", fiat: null, platform: "xmoney" }).text).toBe("Alice is selling 125.40 USDC for GBP on X Money.");
   });
 
   it("renders plain text like the chatbox", () => {

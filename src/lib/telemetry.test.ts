@@ -10,7 +10,8 @@ import {
   report,
   track,
 } from "./telemetry";
-import type { LogBatch, TelemetryHost, TelemetryOptions } from "./telemetry";
+import type { LogBatch } from "@shared/telemetry";
+import type { TelemetryHost, TelemetryOptions } from "./telemetry";
 
 function fakeHost(overrides: Partial<TelemetryHost> = {}) {
   const sent: LogBatch[] = [];
@@ -28,7 +29,6 @@ function fakeHost(overrides: Partial<TelemetryHost> = {}) {
     cancel(handle) {
       (handle as { cancelled: boolean }).cancelled = true;
     },
-    random: () => 0,
     build: () => "index-abc123",
     path: () => "/",
     referrer: () => "x",
@@ -143,14 +143,6 @@ describe("errors", () => {
     expect(sent[0]?.x).toHaveLength(MAX_ERRORS_PER_BATCH);
   });
 
-  it("samples distinct errors", () => {
-    const { telemetry, sent } = setup({ enabled: true, errorSampleRate: 0.5 }, { random: () => 0.9 });
-    telemetry.report(new Error("sampled out"));
-    telemetry.track("play");
-    telemetry.flush();
-    expect(sent).toEqual([{ v: 1, b: "index-abc123", e: { play: 1 } }]);
-  });
-
   it("trims what it sends", () => {
     const { telemetry, sent } = setup();
     telemetry.report(new Error("y".repeat(5_000)));
@@ -196,10 +188,11 @@ describe("installTelemetry", () => {
   async function boot(env: { prod: boolean; host: string; webdriver?: boolean; flag?: string; referrer?: string; search?: string }) {
     const listeners: Record<string, Listener> = {};
     const beacons: Array<{ url: string; body: LogBatch }> = [];
+    const timers: Array<() => void> = [];
     vi.stubGlobal("window", {
       addEventListener: (type: string, fn: Listener) => (listeners[type] = fn),
       location: { hostname: env.host, pathname: "/", search: env.search ?? "" },
-      setTimeout: () => 0,
+      setTimeout: (fn: () => void) => timers.push(fn),
       clearTimeout: () => undefined,
     });
     vi.stubGlobal("document", {
@@ -216,7 +209,7 @@ describe("installTelemetry", () => {
     if (env.flag !== undefined) vi.stubEnv("VITE_TELEMETRY", env.flag);
     const mod = await import("./telemetry");
     mod.installTelemetry();
-    return { mod, listeners, beacons };
+    return { mod, listeners, beacons, timers };
   }
 
   it("is on for the production build on www.rampridge.xyz and counts the page view with its source", async () => {
@@ -254,10 +247,10 @@ describe("installTelemetry", () => {
     ["an automated browser", { prod: true, host: "www.rampridge.xyz", webdriver: true }],
     ["VITE_TELEMETRY=0", { prod: true, host: "www.rampridge.xyz", flag: "0" }],
   ])("is off for %s", async (_label, env) => {
-    const { listeners, beacons, mod } = await boot(env);
+    const { listeners, beacons, timers, mod } = await boot(env);
     mod.track("play");
     listeners.pagehide?.({});
-    mod.flushTelemetry();
+    timers.forEach((fn) => fn());
     expect(beacons).toEqual([]);
     expect(listeners.error).toBeUndefined();
   });

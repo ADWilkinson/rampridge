@@ -1,7 +1,7 @@
 import { formatUnits } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import type { MarketBook, MarketResponse } from "@shared/world";
-import { BUY_PLATFORMS, isBuyPlatformId, isFiatCode, isPlatformLive } from "@/peer/platforms";
+import * as platforms from "@/peer/platforms";
 import { formatUnitsTruncated } from "@/wallet/format";
 import {
   REQUOTE_MS,
@@ -16,6 +16,7 @@ import {
   selectQuotedBooks,
   shoutFiatAmount,
   shoutUsdc,
+  tradableWith,
   type CachedQuote,
   type ShoutQuote,
 } from "./merchants";
@@ -307,12 +308,7 @@ describe("liquidCurrencies", () => {
 });
 
 describe("Alipay and UPI merchants", () => {
-  // The same rule useMerchants applies: only a live buy platform and a currency it takes get a merchant.
-  const tradable = (platform: string, currency: string) => {
-    const id = platform.toLowerCase();
-    const code = currency.toUpperCase();
-    return isBuyPlatformId(id) && isPlatformLive(id) && isFiatCode(code) && BUY_PLATFORMS[id].currencies.includes(code);
-  };
+  const tradable = tradableWith(platforms);
   const alipay = book("alipay", "CNY", 2_400, "7.1234");
   const upi = book("upi", "INR", 1_800, "88.4321");
 

@@ -38,7 +38,6 @@ function history(from: number, to: number, pidOf: (i: number) => string = () => 
 beforeEach(() => {
   useWorldStore.getState().resetWorld();
   const transport: WorldTransport = {
-    kind: "sse",
     start: (s) => {
       sink = s;
     },
@@ -185,7 +184,7 @@ describe("chat removals", () => {
   });
 
   it("keeps world events when their window slides", async () => {
-    const event = { kind: "sold", pid: "p", n: "Lynx", usdc: "10", fiat: null, currency: null, platform: "wise", tx: "0x1", t: 5 };
+    const event = { kind: "bought", pid: "p", n: "Lynx", usdc: "10", fiat: null, currency: null, platform: "wise", tx: "0x1", t: 5 };
     sink.child("events", "added", "e1", event, true);
     sink.child("events", "removed", "e1", event, true);
     await settle();

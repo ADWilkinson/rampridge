@@ -3,6 +3,7 @@
  */
 
 import { CHAT_MAX_LENGTH, type WorldEventRecord } from "@shared/protocol";
+import { platformLabel } from "@shared/share";
 import { formatDecimal } from "@/ui/kit/format";
 
 export type ChatKind = "game" | "public" | "trade" | "news";
@@ -68,28 +69,21 @@ export function gameMessage(text: string, time?: number): ChatLine {
   return chatLine("game", text, { time });
 }
 
-function defaultPlatformName(platform: string): string {
-  if (!platform) return platform;
-  return platform.charAt(0).toUpperCase() + platform.slice(1);
-}
-
 /** The broadcast sentence for a verified world event, without the "News:" prefix. */
-export function worldEventText(event: WorldEventRecord, platformName: (id: string) => string = defaultPlatformName): string {
+export function worldEventText(event: WorldEventRecord): string {
   const usdc = `${formatDecimal(event.usdc, 2)} USDC`;
-  const on = event.platform ? ` on ${platformName(event.platform)}` : "";
+  const on = event.platform ? ` on ${platformLabel(event.platform)}` : "";
   switch (event.kind) {
     case "bought":
       return `${event.n} bought ${usdc}${event.fiat && event.currency ? ` for ${formatDecimal(event.fiat, 2)} ${event.currency}` : ""}${on}.`;
     case "listed":
       return `${event.n} is selling ${usdc}${event.currency ? ` for ${event.currency}` : ""}${on}.`;
-    case "sold":
-      return `${event.n} sold ${usdc}${event.fiat && event.currency ? ` for ${formatDecimal(event.fiat, 2)} ${event.currency}` : ""}${on}.`;
   }
 }
 
 /** A `world/events/{pushId}` record as a News line. */
-export function fromWorldEvent(id: string, event: WorldEventRecord, platformName?: (id: string) => string): ChatLine {
-  return { id, kind: "news", name: event.n, text: worldEventText(event, platformName), time: event.t };
+export function fromWorldEvent(id: string, event: WorldEventRecord): ChatLine {
+  return { id, kind: "news", name: event.n, text: worldEventText(event), time: event.t };
 }
 
 /**

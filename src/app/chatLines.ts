@@ -28,22 +28,14 @@ export function showsNews(event: Pick<WorldEventEntry, "live" | "usdc" | "t">, n
 export function toChatboxLines(
   chat: readonly WorldChatLine[],
   events: readonly WorldEventEntry[],
-  platformName: (platform: string) => string,
   now: number,
 ): ChatLine[] {
   const lines: ChatLine[] = [];
   for (const line of chat) {
-    if (line.kind === "public") {
-      lines.push({ id: line.id, kind: "public", name: line.name ?? "", text: line.text, time: line.t });
-    } else if (line.kind === "game") {
-      lines.push({ id: line.id, kind: "game", text: line.text, time: line.t });
-    }
-    // "news" lines are drawn from `events` below.
+    if (line.kind === "public") lines.push({ id: line.id, kind: "public", name: line.name ?? "", text: line.text, time: line.t });
+    else lines.push({ id: line.id, kind: "game", text: line.text, time: line.t });
   }
-  for (const event of events) if (showsNews(event, now)) lines.push(fromWorldEvent(`news-${event.id}`, event, platformName));
-  // Stable time order: history, live chat and local messages interleave by timestamp.
-  return lines
-    .map((line, i) => ({ line, i }))
-    .sort((a, b) => a.line.time - b.line.time || a.i - b.i)
-    .map((x) => x.line);
+  for (const event of events) if (showsNews(event, now)) lines.push(fromWorldEvent(`news-${event.id}`, event));
+  // Time order: history, live chat and local messages interleave by timestamp.
+  return lines.sort((a, b) => a.time - b.time);
 }
