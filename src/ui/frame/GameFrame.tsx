@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { ChatPromptProvider, useChatPrompt } from "@/ui/kit/ChatPrompt";
 import { cx } from "@/ui/kit/cx";
 import { useEscapeLayer, useLayoutMode } from "@/ui/kit/hooks";
+import { isTextField } from "@/ui/kit/promptKeys";
 import { Chatbox, type ChatboxProps } from "./Chatbox";
 import { ClickBlocker } from "./ClickBlocker";
 import { canHideHud, frameLayout } from "./frameLayout";
@@ -70,10 +71,6 @@ function useHasChildren(ref: RefObject<HTMLElement | null>): boolean {
     return () => mo.disconnect();
   }, [ref]);
   return has;
-}
-
-function isTextField(el: EventTarget | null): boolean {
-  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 }
 
 /** How long the "Interface hidden" hint shows after hiding the HUD. */

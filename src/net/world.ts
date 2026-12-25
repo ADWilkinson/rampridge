@@ -7,7 +7,7 @@
  */
 
 import { FIREBASE_CONFIG } from "@/config";
-import type { ChatRecord, PlayerRecord, WorldEventRecord } from "@shared/protocol";
+import { CHAT_MAX_AGE_MS, type ChatRecord, type PlayerRecord, type WorldEventRecord } from "@shared/protocol";
 import { parseChatRecord, parsePlayerRecord, parseWorldEventRecord } from "@shared/validate";
 import type { ConnectionStatus } from "./store";
 import { serverNow as storeServerNow, useWorldStore } from "./store";
@@ -49,6 +49,9 @@ export interface WorldClientOptions {
  * committed slightly out of order.
  */
 const BACKFILL_MARGIN_MS = 5_000;
+
+/** How far the server time estimate may lag the clock the prune used. */
+const CLOCK_MARGIN_MS = 5_000;
 
 /** A line in the subscribed chat window: enough to tell a purge from the window sliding. */
 interface WindowLine {
@@ -227,9 +230,10 @@ export class WorldClient {
    * Decides what a batch of chat removals was. Each transport reports one
    * database update synchronously (the SDK raises its removals, then the
    * older lines that slide back into the window), so by this microtask the
-   * batch is complete. The window sliding, and the age prune, take lines from
-   * the oldest end of a full window; anything else (a line behind a surviving
-   * line, or a removal from a window that is not full) is moderation deleting
+   * batch is complete. The window sliding takes lines from the oldest end of
+   * a full window, and the age prune takes lines past CHAT_MAX_AGE_MS from the
+   * oldest end of any window; anything else (a line behind a surviving line,
+   * or a newer line from a window that is not full) is moderation deleting
    * lines, and leaves the chatbox. Checked against the emulator with both
    * transports.
    */
@@ -237,6 +241,7 @@ export class WorldClient {
     this.chatFlushQueued = false;
     if (this.chatRemovals.size === 0) return;
     const full = this.chatWindow.size >= CHAT_HISTORY;
+    const expired = this.serverNow() - CHAT_MAX_AGE_MS + CLOCK_MARGIN_MS;
     const ordered = [...this.chatWindow].sort(byTimeThenKey);
     const ids: string[] = [];
     const pids = new Set<string>();
@@ -247,7 +252,7 @@ export class WorldClient {
         continue;
       }
       this.chatWindow.delete(key);
-      if (oldestEnd && full) continue;
+      if (oldestEnd && (full || line.t < expired)) continue;
       ids.push(key);
       pids.add(line.pid);
     }
