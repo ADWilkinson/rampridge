@@ -77,6 +77,8 @@ describe("postAct", () => {
     const sent = postAct({ type: "heartbeat" }).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(100);
     expect(attempts()).toBe(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(attempts()).toBe(2);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await sent).toMatchObject({ status: 503 });
     expect(attempts()).toBe(3);
