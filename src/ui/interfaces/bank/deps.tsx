@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import { getCashClient, type SellExtensionDeps } from "@/peer/sell";
 import { useIsMobile } from "@/ui/kit";
+import type { TxSender } from "@/wallet/types";
 
 /**
  * Dependencies the bank interfaces read beyond useGame(). Production uses the
@@ -20,10 +21,15 @@ export function BankDepsProvider({ value, children }: { value: BankDeps; childre
   return <BankDepsContext.Provider value={value}>{children}</BankDepsContext.Provider>;
 }
 
-/** The Peer Cash client for the sell hooks (the production singleton unless overridden). */
-export function useCashClient(): CashClient {
+/**
+ * The Peer Cash client for the sell hooks (the production one unless
+ * overridden). Listing passes the seller's wallet, so a handle Peer lets only
+ * its owner register is tried again as that owner (getCashClient).
+ */
+export function useCashClient(seller?: Pick<TxSender, "getAuthorizationToken">): CashClient {
   const { cashClient } = useContext(BankDepsContext);
-  return cashClient ?? getCashClient();
+  const token = seller?.getAuthorizationToken;
+  return useMemo(() => cashClient ?? getCashClient(token), [cashClient, token]);
 }
 
 /** PeerAuth for the sell flow: undefined means the real extension (`src/peer/extension.ts`). */

@@ -111,7 +111,7 @@ interface SellBodyProps {
 function SellBody({ sender, mobile, initialPlatform, initialCurrency }: SellBodyProps) {
   const game = useGame();
   const { message, playSound, announce, publicClient } = game;
-  const client = useCashClient();
+  const client = useCashClient(sender);
   const balanceQuery = useUsdcBalance(sender.address);
   const balance = balanceQuery.data ?? null;
 
