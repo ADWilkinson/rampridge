@@ -68,9 +68,6 @@ best of several row filters and zlib strategies. Pixels are kept exactly,
 including the colour of fully transparent pixels. Against pngjs at level 9
 this took the sprite and minimap PNGs from 606 KB to 210 KB, the GLB textures
 from 113 KB to 32 KB and logo.png from 162 KB to 113 KB.
-`bun run optimize-png [dirs]` re-encodes existing files the same way (default
-`public/game/ui`), checking every pixel, for images a step didn't regenerate
-(the Chrome-rendered wordmarks, the app icons).
 
 ### Coordinate frame
 
@@ -424,7 +421,6 @@ assets.lock.json    shipped untracked files and their hashes (../assets.ts)
 lib/                cache, paths, region, grid, placement, locs,
                     sprite-decode, item-icons, interfaces, synth, png,
                     png-encode, chrome
-optimize-png.ts     lossless re-encode of existing PNGs
 steps/              collision, world, minimap, sprites, fonts, sounds, ui
 render/             logo.html (Chrome render page)
 preview/            dev harness pages + shoot.ts
