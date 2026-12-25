@@ -17,15 +17,8 @@ import type { BakeCache } from "./cache";
 export const ICON_WIDTH = 36;
 export const ICON_HEIGHT = 32;
 /** The client's inventory icon shadow colour. */
-export const INVENTORY_SHADOW = 0x302020;
+const INVENTORY_SHADOW = 0x302020;
 const FOCAL = 512;
-
-export interface IconOptions {
-  /** 0 none, 1 black outline, 2 black + white outline (selected). */
-  border?: number;
-  /** Drop shadow colour, 0 for none. */
-  shadow?: number;
-}
 
 /** Resolves the definition the client would draw for a stack of `quantity`. */
 function resolveStack(cache: BakeCache, id: number, quantity: number): ObjType {
@@ -42,8 +35,8 @@ function resolveStack(cache: BakeCache, id: number, quantity: number): ObjType {
 }
 
 /** Item icon as ARGB pixels (0 = transparent), 36x32. */
-export function renderItemIcon(cache: BakeCache, id: number, quantity: number, opts: IconOptions = {}): Uint32Array {
-  return render(cache, id, quantity, opts.border ?? 1, opts.shadow ?? INVENTORY_SHADOW, false);
+export function renderItemIcon(cache: BakeCache, id: number, quantity: number): Uint32Array {
+  return render(cache, id, quantity, INVENTORY_SHADOW, false);
 }
 
 /**
@@ -51,31 +44,29 @@ export function renderItemIcon(cache: BakeCache, id: number, quantity: number, o
  * the note template's model, then the unnoted item drawn over it smaller.
  * Works for any item, including ones the game never notes (coins).
  */
-export function renderNotedIcon(cache: BakeCache, unnotedId: number, templateId: number, opts: IconOptions = {}): Uint32Array {
+export function renderNotedIcon(cache: BakeCache, unnotedId: number, templateId: number, shadow = INVENTORY_SHADOW): Uint32Array {
   const objTypes = cache.factory.getObjTypeLoader();
   const template = objTypes.load(templateId);
-  const aux = render(cache, unnotedId, 10, 1, 0, true);
-  const base = draw(cache, template, cache.objModelLoader.getModel(templateId, 1), opts.border ?? 1, opts.shadow ?? INVENTORY_SHADOW, false);
+  const aux = render(cache, unnotedId, 10, 0, true);
+  const base = draw(cache, template, cache.objModelLoader.getModel(templateId, 1), shadow, false);
   // aux sprite drawn over the finished note (drawTransBgAt: only non-zero pixels)
   for (let i = 0; i < base.length; i++) if (aux[i] !== 0) base[i] = aux[i]!;
   return base;
 }
 
-function render(cache: BakeCache, id: number, quantity: number, border: number, shadow: number, noted: boolean): Uint32Array {
+/** `shadow` is the drop shadow colour, 0 for none. */
+function render(cache: BakeCache, id: number, quantity: number, shadow: number, noted: boolean): Uint32Array {
   const obj = resolveStack(cache, id, quantity);
   if (obj.noteTemplate !== -1) {
-    return renderNotedIcon(cache, obj.note, obj.noteTemplate, { border, shadow });
+    return renderNotedIcon(cache, obj.note, obj.noteTemplate, shadow);
   }
   const model = cache.objModelLoader.getModel(obj.id, 1);
-  return draw(cache, obj, model, border, shadow, noted);
+  return draw(cache, obj, model, shadow, noted);
 }
 
-function draw(cache: BakeCache, obj: ObjType, model: Model | undefined, border: number, shadow: number, noted: boolean): Uint32Array {
+function draw(cache: BakeCache, obj: ObjType, model: Model | undefined, shadow: number, noted: boolean): Uint32Array {
   if (!model) throw new Error(`item ${obj.id} (${obj.name}) has no model`);
-  let zoom = obj.zoom2d;
-  if (noted) zoom = Math.trunc(zoom * 1.5);
-  else if (border === 2) zoom = Math.trunc(zoom * 1.04);
-  let out = renderModelSprite(cache, model, {
+  const sprite = renderModelSprite(cache, model, {
     width: ICON_WIDTH,
     height: ICON_HEIGHT,
     centerX: 16,
@@ -83,12 +74,11 @@ function draw(cache: BakeCache, obj: ObjType, model: Model | undefined, border: 
     xan: obj.xan2d,
     yan: obj.yan2d,
     zan: obj.zan2d,
-    zoom,
+    zoom: noted ? Math.trunc(obj.zoom2d * 1.5) : obj.zoom2d,
     offsetX: obj.offsetX2d,
     offsetY: obj.offsetY2d,
   });
-  if (border >= 1) out = outline(out, 1);
-  if (border >= 2) out = outline(out, 0xffffff);
+  const out = outline(sprite);
   if (shadow !== 0) dropShadow(out, shadow);
   return out;
 }
@@ -120,15 +110,14 @@ export function renderModelSprite(cache: BakeCache, model: Model, p: ModelSprite
   const sin = (SINE[p.xan]! * p.zoom) >> 16;
   const cos = (COSINE[p.xan]! * p.zoom) >> 16;
   model.calculateBoundsCylinder();
-  project(cache, model, 0, p.yan, p.zan, p.xan, p.offsetX, ((model.height / 2) | 0) + sin + p.offsetY, cos + p.offsetY);
+  project(cache, model, p.yan, p.zan, p.xan, p.offsetX, ((model.height / 2) | 0) + sin + p.offsetY, cos + p.offsetY);
   return Uint32Array.from(pixels, (v) => v >>> 0);
 }
 
-/** Model.method2774: rotate (z, x-axis by `pitch`, y), offset, rotate by xan2d, project, paint. */
+/** Model.method2774: rotate (z, y), offset, rotate by xan2d, project, paint. */
 function project(
   cache: BakeCache,
   model: Model,
-  pitch: number,
   yan: number,
   zan: number,
   xan: number,
@@ -138,7 +127,6 @@ function project(
 ) {
   const cx = Rasterizer3D.centerX;
   const cy = Rasterizer3D.centerY;
-  const s1 = SINE[pitch]!, c1 = COSINE[pitch]!;
   const sy = SINE[yan]!, cyw = COSINE[yan]!;
   const sz = SINE[zan]!, cz = COSINE[zan]!;
   const sx = SINE[xan]!, cxw = COSINE[xan]!;
@@ -152,11 +140,6 @@ function project(
       t = (y * sz + x * cz) >> 16;
       y = (y * cz - x * sz) >> 16;
       x = t;
-    }
-    if (pitch !== 0) {
-      t = (y * c1 - z * s1) >> 16;
-      z = (y * s1 + z * c1) >> 16;
-      y = t;
     }
     if (yan !== 0) {
       t = (z * sy + x * cyw) >> 16;
@@ -265,8 +248,9 @@ function paint(cache: BakeCache, model: Model, vx: Int32Array, vy: Int32Array, v
   }
 }
 
-/** SpritePixels.outline: transparent pixels touching an opaque one take `color`. */
-function outline(px: Uint32Array, color: number, w = ICON_WIDTH, h = ICON_HEIGHT): Uint32Array {
+/** SpritePixels.outline: transparent pixels touching an opaque one turn near-black (1). */
+function outline(px: Uint32Array): Uint32Array {
+  const w = ICON_WIDTH, h = ICON_HEIGHT, color = 1;
   const out = new Uint32Array(px.length);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {

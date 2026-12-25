@@ -18,15 +18,21 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "types": [
-      "node"
-    ]
+      "node",
+      "vite/client"
+    ],
+    "paths": {
+      "@shared/*": [
+        "../../shared/*"
+      ]
+    }
   },
   "include": [
     "index.ts",
     "fetch-cache.ts",
     "fetch-fonts.ts",
     "setup.ts",
-    "optimize-png.ts",
+    "actors/**/*.ts",
     "lib/**/*.ts",
     "steps/**/*.ts",
     "preview/**/*.ts",

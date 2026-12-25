@@ -7,8 +7,6 @@
  *
  *   cd scripts/bake && bunx tsx actors/index.ts
  *
- * or `import { bakeActors } from "./actors/index.ts"` from a bake orchestrator.
- *
  * The runtime (src/game/osrs) merges, recolours, lights and animates these
  * models in the browser the way the client does, so nothing here is
  * appearance-specific.
@@ -16,7 +14,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 
 import type { ModelData } from "../vendor/rs-map-viewer/src/rs/model/ModelData";
@@ -34,11 +31,12 @@ import {
   type SequenceSource,
 } from "../../../src/game/osrs/format";
 import { BAKED_PLAYER_SEQUENCES, BANKER_NPC_IDS } from "../../../src/game/osrs/sequences";
-import { openCache, REPO_ROOT } from "./cache";
+import { REPO_DIR } from "../lib/paths";
+import { openCache } from "./cache";
 import { CLIENT_COLOR_CHANNELS, hsl16 } from "./palettes";
 
-const OUT_BIN = path.join(REPO_ROOT, "public/game/actors/actors.bin");
-const OUT_TS = path.join(REPO_ROOT, "src/game/osrs/catalog.generated.ts");
+const OUT_BIN = path.join(REPO_DIR, "public/game/actors/actors.bin");
+const OUT_TS = path.join(REPO_DIR, "src/game/osrs/catalog.generated.ts");
 /** Uncompressed budget for the shipped file. */
 const MAX_BYTES = 1_500_000;
 
@@ -107,19 +105,10 @@ function decodeIdentityKit(id: number, data: Int8Array): IdentityKit {
   return kit;
 }
 
-export interface ActorBakeSummary {
-  bytes: number;
-  gzip: number;
-  hash: string;
-  models: number;
-  kits: number;
-  sequences: number;
-}
-
 /** Bakes public/game/actors/actors.bin and src/game/osrs/catalog.generated.ts. */
-export function bakeActors(): ActorBakeSummary {
+async function bakeActors(): Promise<void> {
   const started = Date.now();
-  const cache = openCache();
+  const cache = await openCache();
   const { factory } = cache;
   const modelLoader = factory.getModelLoader();
   const npcLoader = factory.getNpcTypeLoader();
@@ -294,7 +283,7 @@ export function bakeActors(): ActorBakeSummary {
     JSON.stringify(
       {
         cache: cache.info.name,
-        out: path.relative(REPO_ROOT, OUT_BIN),
+        out: path.relative(REPO_DIR, OUT_BIN),
         bytes: bytes.length,
         gzip: gz,
         brotli: br,
@@ -314,7 +303,6 @@ export function bakeActors(): ActorBakeSummary {
       2,
     ),
   );
-  return { bytes: bytes.length, gzip: gz, hash, models: models.length, kits: kits.length, sequences: sequences.length };
 }
 
 function toModelSource(id: number, m: ModelData): ModelSource {
@@ -386,4 +374,4 @@ export const DESIGNER_COLOR_COUNTS: readonly number[] = [${colorCounts}];
 `;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) bakeActors();
+await bakeActors();
