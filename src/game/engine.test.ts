@@ -67,7 +67,7 @@ describe("a merchant trading with the player", () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    engine = new GameEngine(characters, { worldMeta: { ...(bundledWorldMeta() as object), merchantArea: MERCHANT_TILES } });
+    engine = new GameEngine(characters, { worldMeta: { ...bundledWorldMeta, merchantArea: MERCHANT_TILES } });
     await engine.load();
     engine.setMerchants([merchant("wise"), merchant("revolut")]);
     engine.setLocalPlayer({ pid: "me", name: "Me", appearance: DEFAULT_APPEARANCE, tile: PLAYER });
