@@ -7,8 +7,7 @@
  * overlay=0|1, fov=deg.
  */
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { loadWorld } from "../../../src/game/render/worldScene";
 
 interface Grid {
   originX: number;
@@ -57,14 +56,14 @@ export async function runWorld(hud: (s: string) => void): Promise<void> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
 
-  const [grid, meta, gltf] = await Promise.all([
+  const [grid, meta, world] = await Promise.all([
     fetch("/shared/collision.json").then((r) => r.json() as Promise<Grid>),
     fetch("/shared/world-meta.json").then((r) => r.json() as Promise<Meta>),
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/game/world/varrock-west-bank.glb"),
+    loadWorld(),
   ]);
-  scene.add(gltf.scene);
+  scene.add(world.root);
   let tris = 0;
-  gltf.scene.traverse((o) => {
+  world.root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       const g = (o as THREE.Mesh).geometry;
       tris += (g.index ? g.index.count : g.attributes.position!.count) / 3;

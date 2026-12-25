@@ -173,6 +173,7 @@ const REFERENCING_FILES = [
   "public/manifest.webmanifest",
   "vercel.json",
   "src/styles/fonts.css",
+  "src/game/render/worldScene.ts",
   "api/_lib/shareCard.ts",
   "api/_lib/sharePage.ts",
 ];

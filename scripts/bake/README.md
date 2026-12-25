@@ -52,7 +52,7 @@ disagrees with the code (an asset the code loads by name that the lock lacks,
 | Step | Files | Consumers |
 |---|---|---|
 | `collision` | `shared/collision.json`, `shared/world-meta.json` | engine pathfinding and placement, API move validation |
-| `world` | `public/game/world/varrock-west-bank.glb` | engine scene |
+| `world` | `public/game/world/varrock-west-bank-objects.glb` | engine scene |
 | `minimap` | `public/game/world/minimap.png`, `minimap.json`, `minimap-icons/*.png` | engine minimap |
 | `sprites` | `public/game/sprites/pack.bin`, `src/lib/spritePack.generated.ts` | UI interfaces, engine click crosses and minimap |
 | | `public/game/sprites/*.png`, `manifest.json` | bake previews and tests |
@@ -81,12 +81,12 @@ tile (3176, 3428), so tile (X, Y) has its centre at
 so use `world-meta.json` `heightMap` (tile-corner heights, interpolate
 bilinearly like the client) for anything outside. Models face south by default.
 
-### varrock-west-bank.glb
+### varrock-west-bank-objects.glb
 
 - Area: world x 3164-3206, y 3414-3462. The core room (3176-3194 x 3428-3452)
   plus a ring of street and neighbouring buildings so the doorway and windows
   look out on Varrock.
-- One node, `plane0`, under `varrock_west_bank`: map level 0 only. The 2007
+- One drawn node, `plane0`, under `varrock_west_bank`: map level 0 only. The 2007
   client hid levels 1-3 (upper floors and every building's roof) while the
   player stood on a tile flagged indoors (`world-meta.json` `indoors`), and
   RampRidge players never leave the hall and its street strip, so the engine
@@ -94,7 +94,7 @@ bilinearly like the client) for anything outside. Models face south by default.
   (1.08 MB to 0.79 MB brotli) with plane 0 bit-identical.
 - Built by rs-map-viewer's `SceneBuilder`: the client's floor blending, loc
   placement and rotation, ground contouring and Gouraud lighting, baked into
-  `COLOR_0`. Materials are `KHR_materials_unlit` (three.js
+  the vertex colours. Materials are `KHR_materials_unlit` (three.js
   `MeshBasicMaterial` with vertex colours), single-sided like the client's
   back-face culling. Palette and textures use the client's default brightness
   (0.8). Textured faces carry their light level as a linear vertex colour that
@@ -105,13 +105,23 @@ bilinearly like the client) for anything outside. Models face south by default.
   their front and floor decorations (the rug) are lifted 0.75 units.
 - Multiloc/animated locs are shown in their default state at frame 0 (booth
   34810 resolves to 10583).
-- Compressed with gltf-transform dedup, weld, quantize and meshopt
-  (`EXT_meshopt_compression`, `KHR_mesh_quantization`); textures are indexed
-  PNGs (`lib/png-encode.ts`). Re-encoding at meshopt `medium`, dropping the
-  constant alpha of opaque vertex colours or reordering for size made no
-  difference after brotli (checked 2026-10-11). Load with three.js
-  `GLTFLoader().setMeshoptDecoder(MeshoptDecoder)`
-  (`three/examples/jsm/libs/meshopt_decoder.module.js`).
+- Positions are int16 in eighths of an RS unit from the middle of the area,
+  the grid the client's own whole units, the lift and the priority nudges
+  already sit on. `plane0`'s translation and scale turn them into tiles.
+- The untextured surface (all but 0.9% of the triangles) is packed by
+  `lib/world-pack.ts`: each distinct object (floor or loc as placed, turned and
+  lit) once, around its tile's corner, with its HSL16 colours in `_HSL`. A
+  second node, `placements`, lists where each copy stands (`POSITION`, on the
+  same grid) and which object it is (`_OBJECT`: number, face count). 1,899
+  objects are 1,220 distinct ones, a third fewer triangles.
+- Compressed with meshopt (`EXT_meshopt_compression`, `KHR_mesh_quantization`);
+  textures are indexed PNGs (`lib/png-encode.ts`). Not gltf-transform's bundled
+  `meshopt()` step, which rounds positions to its own 14-bit grid.
+- Load it with the game's `loadWorld` (`src/game/render/worldScene.ts`), which
+  lays the copies out into one mesh, so drawing costs what it did before. A
+  plain glTF viewer shows the ground and one uncoloured heap of objects.
+- Change the packing and the file needs a new name (here, `worldScene.ts` and
+  `index.html`): browsers keep the old one for a day.
 
 ### collision.json
 
@@ -426,12 +436,12 @@ setup.ts            fresh-clone setup     fetch-fonts.ts   RuneStar font downloa
 assets.lock.json    shipped untracked files and their hashes (../assets.ts)
 lib/                cache, paths, region, grid, placement, locs,
                     sprite-decode, item-icons, interfaces, synth, png,
-                    png-encode, chrome
+                    png-encode, world-pack, chrome
 steps/              collision, world, minimap, sprites, fonts, sounds, ui
 render/             logo.html (Chrome render page)
 preview/            dev harness pages + shoot.ts
-tests/              checks on the shipped outputs and the placement rules
-                    (run by the root vitest)
+tests/              checks on the shipped outputs, the world's packing and the
+                    placement rules (run by the root vitest)
 types/              declarations for untyped JS deps
 vendor/rs-map-viewer   dennisdev/rs-map-viewer d3c569b (BSD-2-Clause)
 vendor/cinzel          Cinzel (SIL OFL 1.1)

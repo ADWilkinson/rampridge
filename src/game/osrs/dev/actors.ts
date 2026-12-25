@@ -32,10 +32,9 @@ import {
   WebGLRenderer,
   type Camera,
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { EMOTES, type Appearance, type EmoteId } from "@shared/protocol";
 
+import { loadWorld } from "../../render/worldScene";
 import {
   BANKER_NPC_IDS,
   EMOTE_SEQUENCES,
@@ -112,10 +111,7 @@ function bankTile(x: number, y: number): [number, number] {
 }
 
 async function buildBank(): Promise<void> {
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync("/game/world/varrock-west-bank.glb");
-  scene.add(gltf.scene);
+  scene.add((await loadWorld()).root);
   const bankers: [number, number, number][] = [
     [2898, 3187, 3438],
     [2897, 3187, 3440],

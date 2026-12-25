@@ -38,7 +38,7 @@ describe("middleware", () => {
     expect(pattern.test("/terms")).toBe(true);
     expect(pattern.test("/api/act")).toBe(false);
     expect(pattern.test("/assets/index-abc.js")).toBe(false);
-    expect(pattern.test("/game/world/varrock-west-bank.glb")).toBe(false);
+    expect(pattern.test("/game/world/varrock-west-bank-objects.glb")).toBe(false);
   });
 
   it("continues the request untouched when there is nothing to pin (Skew Protection off in tests)", () => {

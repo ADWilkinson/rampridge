@@ -96,7 +96,7 @@ curl -s https://www.rampridge.xyz/api/health | jq '{ok, revision, id: .deploymen
 curl -sI https://www.rampridge.xyz/game/actors/actors.bin | grep -i cache-control
 curl -sI https://www.rampridge.xyz/game/sprites/pack.bin | grep -i cache-control
 #    both: public, max-age=31536000, immutable
-curl -sI https://www.rampridge.xyz/game/world/varrock-west-bank.glb | grep -i cache-control
+curl -sI https://www.rampridge.xyz/game/world/varrock-west-bank-objects.glb | grep -i cache-control
 curl -sI https://www.rampridge.xyz/game/sprites/manifest.json | grep -i cache-control
 #    both: public, max-age=3600, stale-while-revalidate=86400
 

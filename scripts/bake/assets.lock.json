@@ -205,7 +205,7 @@
     "public/game/world/minimap-icons/staff_shop.png": { "bytes": 165, "sha256": "d75c754541e2fb3af6f4154e6631fcde8ac7ea8f22760134bbe25562fbd28ee3" },
     "public/game/world/minimap.json": { "bytes": 2302, "sha256": "4fef548250d5cefd808114e4a56ffe98e3e825019f917afcc9444ad1282ba8e3" },
     "public/game/world/minimap.png": { "bytes": 3617, "sha256": "6c4e047137c571aa3fa86a1692f98b3ef21453607cec76df3425f48367f8bb50" },
-    "public/game/world/varrock-west-bank.glb": { "bytes": 1727152, "sha256": "c45e8efe746b3ae755bf7d0c1ee68ea32e54e4826c4293ad0d46185f3c4a1bc9" },
+    "public/game/world/varrock-west-bank-objects.glb": { "bytes": 926872, "sha256": "cc00a23130dd1d52c4c03e3f3e63ad3dbeb243aaab63c651e8492986fedbe57e" },
     "public/og-bg.png": { "bytes": 381203, "sha256": "35883aa5cce2b8617b6bfb1f631e727b14700a949348c6608719e9a439afcd3f" },
     "public/og-coins.png": { "bytes": 1075, "sha256": "74f28938e6cf2a404a2b60b01130285213530a5e2c425fd4376572bc09f613c5" },
     "public/og-square.png": { "bytes": 747707, "sha256": "4a9566a6613face3524dbc751acc79237cd224fb8dcfdfb8e3898dcbfef9d927" },
