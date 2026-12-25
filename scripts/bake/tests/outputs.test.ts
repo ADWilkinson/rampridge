@@ -2,8 +2,7 @@
  * Checks the bake's outputs (no OSRS cache needed), so the engine/UI
  * contracts hold: walkable and reachable gameplay tiles using the masks
  * world-meta.json documents (shared/, committed), and for the files in
- * public/game: identical collision copies, manifests that point at real
- * files, and a plane-0-only GLB. public/game is Jagex's art and is not
+ * public/game: manifests that point at real files, and a plane-0-only GLB. public/game is Jagex's art and is not
  * committed, so those checks skip until `bun run setup:assets` has baked it.
  */
 import fs from "node:fs";
@@ -15,7 +14,7 @@ const ROOT = path.resolve(__dirname, "../../..");
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p));
 const json = <T>(p: string) => JSON.parse(read(p).toString("utf8")) as T;
 /** Whether this checkout has the baked public/game (it is not in git). */
-const baked = fs.existsSync(path.join(ROOT, "public/game/world/collision.json"));
+const baked = fs.existsSync(path.join(ROOT, "public/game/world/varrock-west-bank.glb"));
 
 interface Tile {
   x: number;
@@ -37,9 +36,7 @@ interface Rect {
 interface Meta {
   origin: Tile;
   floorHeight: number;
-  exported: Rect;
   bounds: Rect;
-  interior: Rect;
   indoors: number[];
   heightMap: { originX: number; originY: number; width: number; height: number; values: number[] };
   spawn: Tile[];
@@ -108,10 +105,6 @@ describe("collision + world-meta", () => {
   it("has one flag per tile of the grid, from the world-meta origin", () => {
     expect(grid.flags).toHaveLength(grid.width * grid.height);
     expect({ x: grid.originX, y: grid.originY }).toEqual(meta.origin);
-  });
-
-  it.skipIf(!baked)("ships identical collision copies for the browser and the API", () => {
-    expect(read("public/game/world/collision.json").equals(read("shared/collision.json"))).toBe(true);
   });
 
   it("marks exactly the tiles outside bounds as OUT_OF_BOUNDS", () => {
