@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feeSentence } from "./fees";
+import { feeSentence, finishedFeeSentence } from "./fees";
 
 describe("feeSentence", () => {
   it("says Peer takes the fee on a live quote, and that RampRidge may get a share of it", () => {
@@ -36,7 +36,22 @@ describe("feeSentence", () => {
     );
   });
 
-  it("says so when there is no fee", () => {
-    expect(feeSentence({ serviceBps: 0, service: 0n, manager: 0n, referrer: 0n, referrerBps: null, total: 0n })).toBe("No fee is taken from this order.");
+  it("doesn't say there is no fee when the quote lists none", () => {
+    expect(feeSentence({ serviceBps: 0, service: 0n, manager: 0n, referrer: 0n, referrerBps: null, total: 0n })).toBe("Any fee is already out of the USDC you receive.");
+  });
+});
+
+describe("finishedFeeSentence", () => {
+  const fees = { serviceBps: 295, service: 2_950_000n, manager: 0n, referrer: 0n, referrerBps: null, total: 2_950_000n };
+  const order = { fees, usdcExpected: 97_050_000n };
+
+  it("gives the quoted fee when the order paid out in full", () => {
+    expect(finishedFeeSentence(order, 97_050_000n)).toBe(feeSentence(fees));
+    expect(finishedFeeSentence(order, 97_049_999n)).toBe(feeSentence(fees));
+  });
+
+  it("says nothing when a short payment released less, or no fees are on record", () => {
+    expect(finishedFeeSentence(order, 48_525_000n)).toBeNull();
+    expect(finishedFeeSentence({ ...order, fees: null }, 97_050_000n)).toBeNull();
   });
 });

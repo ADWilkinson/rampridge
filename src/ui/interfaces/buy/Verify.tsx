@@ -8,7 +8,7 @@ import { useGame } from "../context";
 import { ShareButton } from "../shared/ShareButton";
 import { useBuy, useBuyDeps } from "./deps";
 import { useBuyOrderEvents } from "./events";
-import { feeSentence } from "./fees";
+import { finishedFeeSentence } from "./fees";
 import { useEnterKey, useWindowFocus } from "./hooks";
 import { addExtensionLabel, expectedUsdcText, extensionsPage, paidClaimed, paymentRowAmount, paymentRowDate, peerAuthVersionText, rowMatchesOrder, verifySite } from "./model";
 import { BuyErrorPanel, PendingPayout, HelpLine, LoginButton, VERIFY_ON_COMPUTER_TEXT, Waiting, usdcItem } from "./parts";
@@ -477,7 +477,7 @@ function Completed({ buy, order }: { buy: BuyFlowStore; order: BuyOrder }) {
             <p className="rs-p12 rs-c-orange rs-shadow">
               It's in your wallet. You paid {formatFiat(buy.completion?.fiatSent ?? order.fiatToSend, order.currency)} on {BUY_PLATFORMS[order.platform].name}.
             </p>
-            {order.fees && <p className="rs-p11 rs-c-quiet rs-shadow">{feeSentence(order.fees)}</p>}
+            <p className="rs-p11 rs-c-quiet rs-shadow">{finishedFeeSentence(order, usdc)}</p>
           </>
         )}
         <div className="rb-buttons">

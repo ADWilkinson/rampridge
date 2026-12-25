@@ -18,7 +18,7 @@ import { useMyCashOrders, type SellOrderRow } from "@/peer/sell";
 import { AmountPad, CountdownText, ItemSlot, ProgressBar, Sprite, StoneButton, TextButton, Window, cx, useIsMobile, useNow, useSprite, type ItemData } from "@/ui/kit";
 import { useGame, type InterfaceProps } from "../context";
 import { PlatformIcon } from "../shared/PlatformIcon";
-import { feeSentence } from "./fees";
+import { feeSentence, finishedFeeSentence } from "./fees";
 import { useBuy, useBuyDeps, useNeedsComputer, useVerificationError } from "./deps";
 import { useBuyOrderEvents } from "./events";
 import { useDebounced, useEnterKey } from "./hooks";
@@ -874,7 +874,7 @@ function CollectView({ buy, onDone }: { buy: BuyFlowStore; onDone: () => void })
               You bought {formatUsdc(completion?.usdcReceived ?? order.usdcExpected)} USDC for {formatFiat(completion?.fiatSent ?? order.fiatToSend, order.currency)} on {BUY_PLATFORMS[order.platform].name}.
             </p>
             <p className="rs-p12 rs-c-orange rs-shadow">The USDC is in your wallet.</p>
-            {order.fees && <p className="rs-p11 rs-c-quiet rs-shadow">{feeSentence(order.fees)}</p>}
+            <p className="rs-p11 rs-c-quiet rs-shadow">{finishedFeeSentence(order, completion?.usdcReceived ?? order.usdcExpected)}</p>
           </>
         ) : order ? (
           <>

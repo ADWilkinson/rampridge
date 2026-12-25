@@ -1,4 +1,5 @@
 import { formatUsdc } from "@/peer/format";
+import type { BuyOrder } from "@/peer/buy";
 import type { BuyQuoteFees } from "@/peer/market";
 
 const usdc = (value: bigint) => `${formatUsdc(value, { rounding: "ceil" })} USDC`;
@@ -27,10 +28,21 @@ export function feeSentence(fees: BuyQuoteFees): string {
     ["RampRidge", ours],
   ];
   const parts = takers.filter(([, fee]) => fee > 0n).map(([who, fee], i) => (i === 0 ? `${who} takes a ${usdc(fee)} fee` : `${who} takes ${usdc(fee)}`));
-  if (!parts.length) return "No fee is taken from this order.";
+  // Peer may leave the fee fields out of a quote, so nothing here says there is no fee.
+  if (!parts.length) return "Any fee is already out of the USDC you receive.";
 
   const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
   const shared = peer > 0n && ours === 0n ? `, and ${parts.length === 1 ? "may share part of it" : "Peer may share part of its fee"} with RampRidge` : "";
   const text = `${list}, already out of the USDC you receive${shared}.`;
   return text[0]!.toUpperCase() + text.slice(1);
+}
+
+/**
+ * The sentence for a finished order, or null when its fees aren't on record or
+ * no longer fit: a payment that came up short releases less USDC and pays a
+ * smaller fee than the one quoted.
+ */
+export function finishedFeeSentence(order: Pick<BuyOrder, "fees" | "usdcExpected">, received: bigint): string | null {
+  const short = order.usdcExpected - received >= 10_000n; // a cent
+  return order.fees && !short ? feeSentence(order.fees) : null;
 }
