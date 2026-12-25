@@ -35,7 +35,7 @@ const COORD_MAX = 16_383;
 const SIGNATURE_MAX_LENGTH = 20_000;
 const MESSAGE_MAX_LENGTH = 1_000;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

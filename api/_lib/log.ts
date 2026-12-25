@@ -21,6 +21,7 @@
 import { createHash } from "node:crypto";
 import { ServerValue } from "firebase-admin/database";
 import { isReferrerClass, type ReferrerClass } from "../../shared/referrer.js";
+import { isRecord } from "../../shared/validate.js";
 import type { Db } from "./db.js";
 import type { ApiDeps } from "./deps.js";
 import { assertSameSite, badRequest, clientIp, rateLimited, readJson, withErrors } from "./http.js";
@@ -137,10 +138,6 @@ export interface ParsedBatch {
   referrer: ReferrerClass | null;
   events: Array<[FunnelEvent, number]>;
   errors: ClientErrorReport[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

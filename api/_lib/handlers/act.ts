@@ -11,7 +11,7 @@
 import { sanitiseChat } from "../../../shared/chat.js";
 import { encodePath } from "../../../shared/protocol.js";
 import type { ActRequest, ActResponse, ChatRecord, PlayerRecord, Tile, WorldEventRecord, WorldRequest } from "../../../shared/protocol.js";
-import { validateActRequest } from "../../../shared/validate.js";
+import { isRecord, validateActRequest } from "../../../shared/validate.js";
 import { checkPath, currentTiles, isWalkable, PATH_ERROR_MESSAGES, pickSpawnTile } from "../../../shared/world.js";
 import type { CollisionGrid } from "../../../shared/world.js";
 import { chatPath, eventsPath } from "../../../shared/worlds.js";
@@ -367,10 +367,6 @@ async function dispatch(ctx: Context, action: ActRequest): Promise<ActResult | v
     case "announce":
       return announce(ctx, action);
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function createActHandler(deps: ApiDeps): (request: Request) => Promise<Response> {
