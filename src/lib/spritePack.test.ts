@@ -30,7 +30,7 @@ describe("loadSpritePack", () => {
     expect([...one.keys()]).toEqual(Object.keys(SPRITE_PACK));
     const [start, length, w, h] = SPRITE_PACK.compass;
     const compass = one.get("compass")!;
-    expect(compass).toMatchObject({ w, h });
+    expect(compass).toMatchObject({ w, h, url: expect.stringMatching(/^data:image\/png;base64,/) });
     vi.unstubAllGlobals();
     const png = await globalThis.fetch(compass.url);
     expect(png.headers.get("content-type")).toBe("image/png");
