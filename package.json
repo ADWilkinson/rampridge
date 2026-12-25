@@ -35,7 +35,7 @@
     "bake": "cd scripts/bake && bun install && bun run bake",
     "setup:assets": "cd scripts/bake && bun install --frozen-lockfile && bun run setup",
     "assets:lock": "bun scripts/assets.ts lock",
-    "check": "bun run --parallel typecheck lint test && bun run build",
+    "check": "bun run typecheck && bun run lint && bun run test && bun run build",
     "deploy:prod": "bash scripts/deploy.sh",
     "ops:status": "bun scripts/ops/status.mjs --watch 30",
     "ops:matrix": "bun scripts/ops/peer-matrix.ts"
