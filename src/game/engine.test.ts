@@ -141,6 +141,7 @@ describe("the engine's sprites", () => {
     await engine.load();
     const sprites = engine["sprites"];
     expect(sprites).toEqual({ cross: [], compass: null, npcDot: null, playerDot: null, marker: null });
+    expect(engine["minimap"]!["sprites"]).toBe(sprites);
 
     online = true;
     const pack = await loadSpritePack();

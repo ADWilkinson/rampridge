@@ -24,9 +24,8 @@ bun run bake -- --no-lock            # leave assets.lock.json alone
 bun run typecheck                    # bake sources (strict)
 ```
 
-Requirements: Bun, Node (the bake runs under `tsx` on Node, not Bun: Bun's
-`node:zlib` deflates differently, so 27 sprites come out pixel-identical but
-not byte-identical to the lock), `unzip` (to unpack the downloads), the OSRS
+Requirements: Bun, Node 22 or later (the bake runs under `tsx`; every version
+writes the same bytes), `unzip` (to unpack the downloads), the OSRS
 cache under `.cache/osrs/caches` (`bun run setup:assets` or `bun run fetch-cache`, see
 below) and Google Chrome for the wordmark in the `ui` step (`CHROME_PATH`
 overrides the macOS default; profiles are throwaway temp dirs under
@@ -66,7 +65,9 @@ Every PNG the bake writes (sprites, item icons, minimap, GLB textures,
 branding) goes through `lib/png-encode.ts`, the smallest lossless encoding it
 can find: an indexed PNG (palette plus tRNS, 1 to 8 bits) when the image has
 at most 256 colours, as cache art does, otherwise RGB or RGBA, each with the
-best of several row filters and zlib strategies. Pixels are kept exactly,
+best of several row filters and zlib strategies. It deflates with `pako`,
+because `node:zlib` gives different bytes from one Node version to the next,
+which would break the lock and the sprite pack. Pixels are kept exactly,
 including the colour of fully transparent pixels. Against pngjs at level 9
 this took the sprite and minimap PNGs from 606 KB to 210 KB, the GLB textures
 from 113 KB to 32 KB and logo.png from 162 KB to 113 KB.
