@@ -334,8 +334,9 @@ export function renderChathead(container: HTMLElement, who: ChatheadSubject, opt
 }
 
 /** Remembers which banker the player uses, for that banker's chathead. */
-function useBankerWatch(engine: Engine): void {
+function useBankerWatch(engine: Engine | undefined): void {
   useEffect(() => {
+    if (!engine) return;
     loadBankerNpcIds();
     return engine.on("interact", ({ target }) => {
       if (target.kind === "banker") lastBankerIndex = target.npcIndex;
@@ -343,9 +344,9 @@ function useBankerWatch(engine: Engine): void {
   }, [engine]);
 }
 
-function celebrate(engine: Engine): void {
+function celebrate(engine: Engine | undefined): void {
   const pid = useWorldStore.getState().me?.pid;
-  if (!pid) return;
+  if (!pid || !engine) return;
   // Reduced motion: no fireworks. The interface that completed the trade plays the coins sound.
   if (useSettingsStore.getState().settings.reducedMotion) return;
   engine.celebrate(pid);
@@ -363,7 +364,8 @@ export function BuyInterfaceContext({ children }: { children: ReactNode }) {
   return value ? <GameContext.Provider value={value}>{children}</GameContext.Provider> : children;
 }
 
-export function GameProvider({ engine, buy, children }: { engine: Engine; buy: BuyBinding; children: ReactNode }) {
+/** `engine` is missing while the title waits for the world: nothing on it needs one. */
+export function GameProvider({ engine, buy, children }: { engine: Engine | undefined; buy: BuyBinding; children: ReactNode }) {
   const wallet = useAppWallet();
   const me = useMe();
   const stallDepositId = useWorldStore((s) => (s.me ? (s.players[s.me.pid]?.s?.depositId ?? null) : null));

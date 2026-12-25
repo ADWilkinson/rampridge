@@ -59,6 +59,7 @@ import {
   waitForIndexedFulfillment,
   type FulfillResult,
   type PayeeLookup,
+  type PayeeRecord,
   type SentSignal,
   type SignalReconciliation,
   type SignalResult,
@@ -550,6 +551,14 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
       }
     };
 
+    /** The payee on screen for this order, when complete. Storage never keeps it, so a stored order always lacks it. */
+    const shownPayee = (order: BuyOrder): PayeeRecord | null => {
+      const shown = get().order;
+      if (!shown?.payeeHandle || !sameHash(shown.intentHash, order.intentHash)) return null;
+      if (needsRecipientId(shown.platform) && !shown.recipientId) return null;
+      return { handle: shown.payeeHandle, business: shown.payeeBusiness === true, recipientId: shown.recipientId ?? null };
+    };
+
     /**
      * Re-reads the owner's order from the chain and applies the result. The
      * visible variant (bind, "Try again") shows the stored order at once and
@@ -580,7 +589,8 @@ export function createBuyStore(overrides: Partial<BuyDeps> = {}): StoreApi<BuyFl
           owner,
           stored: evaluating,
           now: deps.now(),
-          lookupOrderPayee,
+          // The background variant asks Peer only for payee details that are missing.
+          lookupOrderPayee: async (order) => (visible ? null : shownPayee(order)) ?? lookupOrderPayee(order),
           dismissed: dismissedFor(owner),
         });
         if (epoch !== ownerEpoch) return;

@@ -22,13 +22,17 @@ coins sound and a world announcement; a sell order shows in the bank as a
 ## Screens
 
 1. **Loading**: black background, the classic orange loading bar with
-   "Loading - please wait." and a percentage while assets stream.
+   "Loading - please wait." and a percentage, until the title can show, and
+   for a download that failed ("Try again").
 2. **Title screen**: the RampRidge logo in the gold bevelled RuneScape
-   wordmark style over a dark scene of the bank (rendered from the real
-   scene, slowly orbiting). Buttons: "Play now" (enter as a guest with a
-   generated name) and "Existing user" (opens Privy). A one-line explanation
-   under the logo: "Buy and sell USDC for cash with real players. Settled
-   on-chain by Peer." Footer links: How it works, Peer, Terms.
+   wordmark style over a dark scene of the bank: a still picture of it while
+   the world downloads, then the real scene, slowly orbiting, fades in.
+   Everything on it works from the start; a player who presses Play before
+   the world is in sees the download's percentage in the title box. Buttons:
+   "Play now" (enter as a guest with a generated name) and "Existing user"
+   (opens Privy). A one-line explanation under the logo: "Buy and sell USDC
+   for cash with real players. Settled on-chain by Peer." Footer links: How
+   it works, Peer, Terms.
 3. **Character design** (first visit only, skippable): the original
    "Welcome to RampRidge" design interface with arrows for head, jaw, torso,
    arms, hands, legs, feet, colour swatches, male/female, and a display-name
@@ -135,10 +139,14 @@ dollars as the stack size and show exact cents on hover/examine).
   enter the fiat amount with the original amount buttons (+10, +100, +1K,
   custom "..."), see "Guide price" = best live rate and "You will receive
   ~X USDC". "Find offers" requests quotes; the best quote shows the seller (maker
-  short address), rate, fees, and USDC received. Fees are itemised on
-  every buy confirm screen using the selected quote’s actual amounts and
-  net USDC. Public SDK quotes currently ignore the requested 50 bps referral
-  allocation; the configured rate alone cannot establish a fee. "Confirm offer" signals the
+  short address), rate, fees, and USDC received. One sentence on every buy
+  confirm screen says the fee and who takes it, from the selected quote’s
+  actual amounts (`feeSentence` in `src/ui/interfaces/buy/fees.ts`). Public
+  SDK quotes currently ignore the requested 50 bps referral
+  allocation; the configured rate alone cannot establish a fee. Peer signs a
+  share of its own fee to RampRidge's wallet when the seller listed with the
+  TOFIAT code, which a quote doesn't show, so the sentence says Peer "may
+  share" it. "Confirm offer" signals the
   intent (wallet prompt or sponsored, invisible gas). A wallet that pays its
   own gas and has no ETH on Base is stopped before anything is sent: add a
   little and try again, or log in with email or Google, where the bank pays
@@ -176,8 +184,8 @@ A parchment clue scroll with one job per section, every fact said once:
   account." Zelle's bank choice and a missing pay code live here too.
 - **3. Prove your payment:** the PeerAuth step (Add to Chrome, waiting,
   update, or "PeerAuth is installed"), or "verify on a computer" on phones.
-- Footer: "I have paid" and a quiet "Cancel offer", then the fees already
-  taken and the help line, all quieter than the steps.
+- Footer: "I have paid" and a quiet "Cancel offer", then the fee sentence
+  and the help line, all quieter than the steps.
 
 Ink is dark brown on lightened parchment; warnings are deep ink red (no
 bright red on parchment), every text colour at least 4.5:1 on the paper.
@@ -274,7 +282,7 @@ through to Congratulations and the fireworks.
   no Peer API, chain, Privy, paymaster or world writes, no stored order.
 - It trades Revolut in the visitor's currency when Revolut sells it (else
   USD), at the live best Revolut rate from the merchants' book
-  (`GET /api/market`), with illustrative practice fees. Live confirmations use the amounts
+  (`GET /api/market`), less an example fee like Peer's own. Live confirmations use the amounts
   returned by the selected quote.
 - The payee is `@practice-seller`. The scroll shows no QR code or pay link and
   says there is no seller to pay; the extension step is described, not run,

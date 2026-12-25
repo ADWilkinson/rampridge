@@ -42,14 +42,16 @@ async function curatorRate(book: MarketBook, fiatAmount: number): Promise<bigint
  * the last good set while the market or Curator is unreachable. Also
  * publishes which currencies have liquidity (useMarketStore). The portrait
  * phone layout gets the short shouts, rebuilt when the layout changes.
- * Returns the current merchants by id.
+ * Returns the current merchants by id. Waits for the engine, so nothing here
+ * competes with the world's download.
  */
-export function useMerchants(engine: Engine, chatEffects: boolean): { readonly current: ReadonlyMap<string, LiveMerchant> } {
+export function useMerchants(engine: Engine | undefined, chatEffects: boolean): { readonly current: ReadonlyMap<string, LiveMerchant> } {
   const [quoted, setQuoted] = useState<{ books: QuotedBook[]; round: number } | null>(null);
   const short = useIsMobile();
   const merchants = useMemo(() => (quoted ? buildMerchants(quoted.books, quoted.round, { short }) : []), [quoted, short]);
   const byId = useRef<ReadonlyMap<string, LiveMerchant>>(new Map());
   useEffect(() => {
+    if (!engine) return;
     let stopped = false;
     let timer = 0;
     let round = 0;
@@ -109,11 +111,11 @@ export function useMerchants(engine: Engine, chatEffects: boolean): { readonly c
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, []);
+  }, [engine]);
   useEffect(() => {
     byId.current = new Map(merchants.map((m) => [m.spec.id, m]));
     const specs = merchants.map((m) => m.spec);
-    engine.setMerchants(chatEffects ? specs : specs.map((m) => ({ ...m, shout: plainShout(m.shout) })));
+    engine?.setMerchants(chatEffects ? specs : specs.map((m) => ({ ...m, shout: plainShout(m.shout) })));
   }, [engine, merchants, chatEffects]);
   return byId;
 }

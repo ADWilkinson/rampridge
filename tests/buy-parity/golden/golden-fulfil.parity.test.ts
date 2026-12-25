@@ -195,7 +195,7 @@ function forkSender(address: Address): { sender: TxSender; calls: WalletCall[] }
   const inner = createExternalSender(
     address,
     { getProvider: async () => forkProvider, switchToBase: async () => undefined },
-    { reader: forkClient as unknown as ChainReader, receiptTimeoutMs: 120_000 },
+    { reader: forkClient as unknown as ChainReader, getAuthorizationToken: async () => null, receiptTimeoutMs: 120_000 },
   );
   const calls: WalletCall[] = [];
   const sender: TxSender = {

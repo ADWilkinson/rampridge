@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { feeBreakdown } from "./fees";
+import { feeSentence } from "./fees";
 import { useQuery } from "@tanstack/react-query";
 import type { Address } from "viem";
 import type { BuyFlowStore } from "@/peer/buy";
@@ -516,7 +516,7 @@ function ConfirmScreen({
           <dt className="rs-c-orange">Rate:</dt> <dd className="rs-c-white">{rateText(quote.rate, quote.currency)}</dd>
         </div>
         <div>
-          <dt className="rs-c-orange">Fees:</dt> <dd className="rs-c-white">{feeBreakdown(quote.fees)}, already taken from what you receive</dd>
+          <dt className="rs-c-orange">Fees:</dt> <dd className="rs-c-white">{feeSentence(quote.fees)}</dd>
         </div>
         <div>
           <dt className="rs-c-orange">Seller:</dt>{" "}

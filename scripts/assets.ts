@@ -185,7 +185,7 @@ const DESCRIBED_ASSETS = [
 ] as const;
 
 /** `/game/...` and `og*.png` paths (relative to public/) in HTML, JSON, CSS or TS source. */
-const ASSET_REFERENCE = /(?<![\w-])(game\/[\w./-]+?\.(?:png|ttf|glb|bin|wav|json|css)|og(?:-[a-z]+)?\.png)(?![\w.])/g;
+const ASSET_REFERENCE = /(?<![\w-])(game\/[\w./-]+?\.(?:png|webp|ttf|glb|bin|wav|json|css)|og(?:-[a-z]+)?\.png)(?![\w.])/g;
 
 /**
  * Where the code at `root` and the lock disagree: a referenced asset the lock
