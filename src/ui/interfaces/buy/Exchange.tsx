@@ -563,7 +563,7 @@ function SetupView({
           currency={currency}
           value={platform}
           prices={prices.data}
-          pricesLoading={prices.isPending}
+          pricesLoading={settled > 0 && prices.isPending}
           onPick={pickPlatform}
           onSell={(p) => game.open({ id: "sell", platform: p, currency })}
           onCancel={() => setPicker(null)}
@@ -575,6 +575,7 @@ function SetupView({
   const fiatShown = formatFiat(fiatUnits(amount, currency), currency);
   let guideLine: ReactNode;
   if (!platform) guideLine = <span className="rs-c-orange rs-shadow">Choose how you will pay to see the guide price.</span>;
+  else if (amount <= 0) guideLine = <span className="rs-c-orange rs-shadow">Enter an amount to see the guide price.</span>;
   else if (prices.isPending || settled !== amount) guideLine = <Waiting text="Checking prices" className="rb-wait--inline" />;
   else if (prices.isError) guideLine = <span className="rs-c-stone-red rs-shadow">Prices are unavailable right now. <TextButton tone="yellow" onClick={() => void prices.refetch()}>Retry prices</TextButton></span>;
   // Venmo and PayPal: the book is empty for a known reason, not because of this amount.
