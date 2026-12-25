@@ -58,7 +58,7 @@ export async function runWorld(hud: (s: string) => void): Promise<void> {
   scene.background = new THREE.Color(0x000000);
 
   const [grid, meta, gltf] = await Promise.all([
-    fetch("/game/world/collision.json").then((r) => r.json() as Promise<Grid>),
+    fetch("/shared/collision.json").then((r) => r.json() as Promise<Grid>),
     fetch("/shared/world-meta.json").then((r) => r.json() as Promise<Meta>),
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/game/world/varrock-west-bank.glb"),
   ]);
