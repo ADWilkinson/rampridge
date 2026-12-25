@@ -4,7 +4,7 @@
  */
 import type { PackedSprite } from "@/lib/spritePack";
 
-export function defaultAssetBase(): string {
+export function gameAssetBase(): string {
   const base = import.meta.env.BASE_URL || "/";
   return `${base.endsWith("/") ? base : `${base}/`}game/`;
 }

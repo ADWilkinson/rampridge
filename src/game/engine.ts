@@ -15,8 +15,8 @@ import { decodePath, type Appearance, type EmoteId, type PlayerRecord, type Stal
 import { loadSpritePack, spritePackArrived, type SpritePack } from "@/lib/spritePack";
 import type { PackedSpriteName } from "@/lib/spritePack.generated";
 import {
-  defaultAssetBase,
   fetchJsonOptional,
+  gameAssetBase,
   joinUrl,
   loadEngineFonts,
   loadImage,
@@ -79,7 +79,7 @@ import type {
   RemotePlayerView,
   TargetRef,
 } from "./types";
-import { hashString, mix } from "./util/hash";
+import { mix } from "./util/hash";
 import { ReducedMotion } from "./util/reducedMotion";
 import { Chase } from "./world/chase";
 import { CollisionMap } from "./world/collision";
@@ -99,16 +99,10 @@ import { bundledCollision, bundledWorldMeta, parseWorldMeta, type BakedWorldMeta
 export interface EngineOptions {
   /** World metadata (defaults to the bundled shared/world-meta.json). */
   worldMeta?: BakedWorldMeta;
-  /** Draws the collision grid and tile coordinates (defaults to `?debug=1`). */
-  debug?: boolean;
-  /** Base URL of public/game (defaults to `${BASE_URL}game/`). */
-  assetBase?: string;
 }
 
 /** EngineApi plus the extras the shell may use. */
 export interface Engine extends EngineApi {
-  /** Draws the rotating compass into `canvas`; pressing it faces north. */
-  attachCompass(canvas: HTMLCanvasElement): void;
   /**
    * Current camera yaw in radians, the client's camAngleY: 0 looks north;
    * positive puts the camera east of the player looking west, so the minimap
@@ -117,8 +111,6 @@ export interface Engine extends EngineApi {
   getCameraYaw(): number;
   /** Viewport position (CSS px) of an entity or tile, or null when off screen. */
   projectTarget(target: TargetRef): { x: number; y: number } | null;
-  /** Smoothed frame statistics: fps, CPU ms spent simulating and drawing, draw calls. */
-  getStats(): EngineStats;
   /**
    * A HUD area drawn over the view (the minimap) that overhead text moves out
    * of rather than hiding under, in CSS px from the view's top-left; null for none.
@@ -126,15 +118,6 @@ export interface Engine extends EngineApi {
   setOverlayExclusion(rect: ExclusionRect | null): void;
   /** Releases every resource; the engine cannot be used afterwards. */
   destroy(): void;
-}
-
-export interface EngineStats {
-  fps: number;
-  tickMs: number;
-  renderMs: number;
-  drawCalls: number;
-  triangles: number;
-  actors: number;
 }
 
 type Listener<K extends EngineEventName> = (payload: EngineEvents[K]) => void;
@@ -185,10 +168,11 @@ interface Cheer {
 }
 
 const CROSS_MS = 400;
+/** Radius of the title screen's orbit, in tiles. */
+const TITLE_RADIUS = 12;
 const HOVER_REPICK_MS = 100;
 const ENGAGE_MS = 60_000;
 const EMOTE_FRESH_MS = 8_000;
-const MOTIONS = ["wave", "scroll"] as const;
 const CANT_REACH = "I can't reach that!";
 /** Overhead stacking group of merchant shouts. */
 const MERCHANT_GROUP = 1;
@@ -226,8 +210,7 @@ function layoutKey(pitch: readonly Tile[], cadence: ShoutCadence): string {
 
 export class GameEngine implements Engine {
   private readonly characters: CharacterFactory;
-  private readonly options: EngineOptions;
-  private readonly assetBase: string;
+  private readonly worldMeta: BakedWorldMeta;
   private readonly listeners = new Map<EngineEventName, Set<Listener<EngineEventName>>>();
   private loadPromise: Promise<void> | null = null;
   private loaded = false;
@@ -244,9 +227,9 @@ export class GameEngine implements Engine {
   private readonly fireworks: Fireworks;
   private readonly boothBoxes: Box3[] = [];
   private readonly titleCentre = new Vector3();
-  private titleRadius = 12;
   private debugGrid: { group: Group; dispose(): void } | null = null;
-  private readonly debug: boolean;
+  /** `?debug=1` draws the collision grid, tile coordinates and frame statistics. */
+  private readonly debug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
 
   // Mount
   private renderer: WebGLRenderer | null = null;
@@ -291,16 +274,14 @@ export class GameEngine implements Engine {
 
   // Input and view state
   private titleMode = false;
-  private inputEnabled = true;
   private readonly pointer = { x: 0, y: 0, inside: false, moved: false, lastPick: 0 };
   private hoverKey = "";
   private lastMenuPoint = { x: 0, y: 0 };
   private cross: { x: number; y: number; red: boolean; startedAt: number } | null = null;
   /** Filled in when the sprite pack arrives (loadSprites); a missing one isn't drawn. */
-  private readonly sprites: MinimapSprites & { cross: (SpriteFrame | null)[] } = { cross: [], compass: null, npcDot: null, playerDot: null, marker: null };
+  private readonly sprites: MinimapSprites & { cross: (SpriteFrame | null)[] } = { cross: [], npcDot: null, playerDot: null, marker: null };
   private minimap: Minimap | null = null;
   private minimapCanvas: HTMLCanvasElement | null = null;
-  private compassCanvas: HTMLCanvasElement | null = null;
   private readonly dots = new DotBuffer();
   private readonly sound = new SoundBoard();
   private readonly motion = new ReducedMotion((reduced) => this.applyReducedMotion(reduced));
@@ -333,14 +314,12 @@ export class GameEngine implements Engine {
   /** Actor indices of merchants with something overhead, in placing order (reused each frame). */
   private readonly merchantOverheads: number[] = [];
   private readonly shoutPicker = new ShoutPicker();
-  private readonly stats = { fps: 0, tickMs: 0, renderMs: 0, drawCalls: 0, triangles: 0 };
+  /** Smoothed frame statistics for the debug label. */
+  private readonly stats = { fps: 0, tickMs: 0, renderMs: 0, drawCalls: 0 };
 
   constructor(characters: CharacterFactory, options: EngineOptions = {}) {
     this.characters = characters;
-    this.options = options;
-    this.assetBase = options.assetBase ?? defaultAssetBase();
-    this.debug =
-      options.debug ?? (typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1");
+    this.worldMeta = options.worldMeta ?? bundledWorldMeta;
     this.scene.background = new Color(0x000000);
     this.scene.fog = new Fog(0x000000, 20, 38);
     this.scene.add(this.actorGroup);
@@ -391,14 +370,13 @@ export class GameEngine implements Engine {
       return sprite ? loadSpriteFrame(sprite) : null;
     };
     const names = ENGINE_SPRITES;
-    const [cross, compass, npcDot, playerDot, marker] = await Promise.all([
+    const [cross, npcDot, playerDot, marker] = await Promise.all([
       Promise.all(names.cross.map(frame)),
-      frame(names.compass),
       frame(names.npcDot),
       frame(names.playerDot),
       frame(names.marker),
     ]);
-    Object.assign(this.sprites, { cross, compass, npcDot, playerDot, marker });
+    Object.assign(this.sprites, { cross, npcDot, playerDot, marker });
   }
 
   private async doLoad(): Promise<void> {
@@ -409,14 +387,15 @@ export class GameEngine implements Engine {
     };
     report("Loading world data");
 
-    const meta = parseWorldMeta(this.options.worldMeta ?? bundledWorldMeta);
+    const assetBase = gameAssetBase();
+    const meta = parseWorldMeta(this.worldMeta);
     const map = CollisionMap.from(bundledCollision);
     map.setBounds(meta.bounds);
     this.meta = meta;
     this.map = map;
     this.frame = { originX: meta.origin.x, originY: meta.origin.y, floorHeight: meta.floorHeight, heights: meta.heights };
 
-    const worldTask = loadWorld(joinUrl(this.assetBase, "world/varrock-west-bank.glb"), (p) => {
+    const worldTask = loadWorld(joinUrl(assetBase, "world/varrock-west-bank.glb"), (p) => {
       parts.world = p;
       report("Loading Varrock West Bank");
     }).then((w) => {
@@ -449,7 +428,7 @@ export class GameEngine implements Engine {
         () => undefined,
       ),
     );
-    const minimapBase = joinUrl(this.assetBase, "world/");
+    const minimapBase = joinUrl(assetBase, "world/");
     const minimapTask = assetStep(
       Promise.all([
         loadImage(joinUrl(minimapBase, "minimap.png")),
@@ -458,8 +437,8 @@ export class GameEngine implements Engine {
         ),
       ]),
     );
-    const fontTask = assetStep(loadEngineFonts(this.assetBase));
-    const soundTask = assetStep(this.sound.load(this.assetBase));
+    const fontTask = assetStep(loadEngineFonts(assetBase));
+    const soundTask = assetStep(this.sound.load(assetBase));
 
     const [world, , , [minimapImage, [minimapJson, minimapIcons]]] = await Promise.all([
       worldTask,
@@ -482,11 +461,9 @@ export class GameEngine implements Engine {
       geo,
       this.sprites,
       (tile) => this.onMinimapWalk(tile),
-      () => this.onCompassPress(),
       minimapIcons,
     );
     if (this.minimapCanvas) this.minimap.attach(this.minimapCanvas);
-    if (this.compassCanvas) this.minimap.attachCompass(this.compassCanvas);
 
     this.buildStatic(meta, map);
     if (this.debug) {
@@ -533,19 +510,13 @@ export class GameEngine implements Engine {
 
     // Title camera orbits the middle of the banking hall.
     const tiles = [...meta.booths.map((b) => b.tile), ...meta.merchantArea];
-    if (tiles.length > 0) {
-      let sx = 0;
-      let sy = 0;
-      for (const t of tiles) {
-        sx += t.x;
-        sy += t.y;
-      }
-      this.titleCentre.set(sx / tiles.length - f.originX + 0.5, f.floorHeight, -(sy / tiles.length - f.originY + 0.5));
-    } else {
-      const b = meta.bounds;
-      this.titleCentre.set((b.minX + b.maxX) / 2 - f.originX + 0.5, f.floorHeight, -((b.minY + b.maxY) / 2 - f.originY + 0.5));
+    let sx = 0;
+    let sy = 0;
+    for (const t of tiles) {
+      sx += t.x;
+      sy += t.y;
     }
-    this.titleRadius = 12;
+    this.titleCentre.set(sx / tiles.length - f.originX + 0.5, f.floorHeight, -(sy / tiles.length - f.originY + 0.5));
     this.rebuildActorList();
   }
 
@@ -604,13 +575,12 @@ export class GameEngine implements Engine {
         if (!this.titleMode) this.cam.zoomBy(steps);
       },
       key: (key, down) => {
-        const used = down && !this.titleMode && this.inputEnabled;
+        const used = down && !this.titleMode;
         this.cam.setKey(key, used);
         return used;
       },
       gesture: () => this.sound.unlock(),
     });
-    this.input.enabled = this.inputEnabled;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(wrapper);
@@ -656,7 +626,6 @@ export class GameEngine implements Engine {
     this.debugGrid?.dispose();
     this.debugGrid = null;
     this.minimap?.detach();
-    this.minimap?.detachCompass();
     this.sound.dispose();
     this.listeners.clear();
   }
@@ -746,17 +715,10 @@ export class GameEngine implements Engine {
     if (dt > 0) st.fps += (1 / dt - st.fps) * k;
     st.tickMs += (t1 - t0 - st.tickMs) * k;
     st.renderMs += (t2 - t1 - st.renderMs) * k;
-    if (this.renderer) {
-      st.drawCalls = this.renderer.info.render.calls;
-      st.triangles = this.renderer.info.render.triangles;
-    }
+    if (this.renderer) st.drawCalls = this.renderer.info.render.calls;
     // Phones draw fewer pixels while frames stay slow.
     if (this.loaded && this.governor && dt > 0 && this.governor.frame(dt * 1000, this.pixelRatio)) this.resize();
   };
-
-  getStats(): EngineStats {
-    return { ...this.stats, actors: this.actors.length };
-  }
 
   setOverlayExclusion(rect: ExclusionRect | null): void {
     this.exclusion = rect && rect.right > rect.left && rect.bottom > rect.top ? { ...rect } : null;
@@ -986,7 +948,9 @@ export class GameEngine implements Engine {
     }
     // Merchant i of n takes pitch i of the merchant area and turn i of the
     // shouts, so every client with the same list places them alike.
-    const pitches = merchantPitches(this.merchantArea(), merchants.length, this.map!);
+    const map = this.map!;
+    const area = this.meta!.merchantArea.filter((t) => map.isWalkable(t.x, t.y));
+    const pitches = merchantPitches(area, merchants.length, map);
     const now = this.clock();
     const ids = new Set(merchants.map((m) => m.id));
     let changed = false;
@@ -1003,7 +967,7 @@ export class GameEngine implements Engine {
       const pitch = pitches[index]!;
       const cadence = shoutCadence(index, merchants.length);
       const key = layoutKey(pitch, cadence);
-      const shout = this.merchantShout(spec);
+      const shout = parseEffects(spec.shout);
       const existing = this.merchants.get(spec.id);
       if (existing) {
         existing.spec = spec;
@@ -1021,7 +985,7 @@ export class GameEngine implements Engine {
       }
       const schedule = createSchedule(seed, pitch, cadence);
       const segment = segmentAt(schedule, now);
-      const motion = segmentMotion(this.map!, schedule, segment);
+      const motion = segmentMotion(map, schedule, segment);
       const start = motion.path[0]!;
       const handle = this.characters.createPlayer(this.characters.randomAppearance(seed));
       const actor = new Actor("merchant", spec.id, spec.name, handle, start, this.frame);
@@ -1043,29 +1007,6 @@ export class GameEngine implements Engine {
       changed = true;
     });
     if (changed) this.rebuildActorList();
-  }
-
-  private merchantShout(spec: MerchantSpec): { text: string; effects: ChatEffects } {
-    const { effects, text } = parseEffects(spec.shout);
-    if (!effects.motion && effects.color === "yellow" && spec.shout === text) {
-      // Plain shouts get the traders' classic wave or scroll.
-      return { text, effects: { color: "yellow", motion: MOTIONS[hashString(spec.seed || spec.id) % 2]! } };
-    }
-    return { text, effects };
-  }
-
-  private merchantArea(): Tile[] {
-    const map = this.map!;
-    const meta = this.meta!;
-    const area = meta.merchantArea.filter((t) => map.isWalkable(t.x, t.y));
-    if (area.length > 0) return area;
-    const spawn = meta.spawn.filter((t) => map.isWalkable(t.x, t.y));
-    if (spawn.length > 0) return spawn;
-    const centre = map.nearestWalkable({
-      x: Math.round((meta.bounds.minX + meta.bounds.maxX) / 2),
-      y: Math.round((meta.bounds.minY + meta.bounds.maxY) / 2),
-    }, 16);
-    return centre ? [centre] : [];
   }
 
   showChat(actor: { pid: string } | { merchantId: string }, text: string, fx?: string | null): void {
@@ -1168,11 +1109,6 @@ export class GameEngine implements Engine {
     this.minimap?.attach(canvas);
   }
 
-  attachCompass(canvas: HTMLCanvasElement): void {
-    this.compassCanvas = canvas;
-    this.minimap?.attachCompass(canvas);
-  }
-
   getCameraYaw(): number {
     return this.cam.yaw;
   }
@@ -1193,22 +1129,13 @@ export class GameEngine implements Engine {
     this.motion.setSetting(enabled);
   }
 
-  setInputEnabled(enabled: boolean): void {
-    this.inputEnabled = enabled;
-    if (this.input) this.input.enabled = enabled;
-    if (!enabled) {
-      this.cam.releaseKeys();
-      this.setHover(null, 0);
-    }
-  }
-
   // ------------------------------------------------------------------ input
 
   private canAct(): boolean {
-    return this.loaded && !this.titleMode && this.inputEnabled && !!this.local;
+    return this.loaded && !this.titleMode && !!this.local;
   }
 
-  /** A minimap click walks like a world click: it closes interfaces and obeys setInputEnabled. */
+  /** A minimap click walks like a world click: it closes interfaces and does nothing on the title screen. */
   private onMinimapWalk(tile: Tile): void {
     this.sound.unlock();
     if (!this.canAct()) return;
@@ -1216,14 +1143,8 @@ export class GameEngine implements Engine {
     this.walkTo(tile);
   }
 
-  private onCompassPress(): void {
-    this.sound.unlock();
-    if (!this.loaded || this.titleMode || !this.inputEnabled) return;
-    this.cam.resetNorth();
-  }
-
   private onClick(x: number, y: number): void {
-    if (!this.loaded || this.titleMode || !this.inputEnabled) return;
+    if (!this.loaded || this.titleMode) return;
     this.emit("worldClick", undefined);
     if (!this.canAct()) return;
     const options = this.menuAt(x, y);
@@ -1234,7 +1155,7 @@ export class GameEngine implements Engine {
   }
 
   private onMenu(x: number, y: number): void {
-    if (!this.loaded || this.titleMode || !this.inputEnabled) return;
+    if (!this.loaded || this.titleMode) return;
     this.emit("worldClick", undefined);
     if (!this.canAct()) return;
     const options = this.menuAt(x, y);
@@ -1571,7 +1492,7 @@ export class GameEngine implements Engine {
 
     if (this.titleMode || !local) {
       // The title orbit holds still under reduced motion.
-      this.cam.updateTitle(this.motion.reduced ? 0 : dt, this.titleCentre, this.titleRadius);
+      this.cam.updateTitle(this.motion.reduced ? 0 : dt, this.titleCentre, TITLE_RADIUS);
     } else {
       this.cam.update(dt, local.position);
     }
