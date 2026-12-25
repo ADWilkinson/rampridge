@@ -50,7 +50,6 @@ const FLOOR_DECORATION_LIFT = 0.75;
 const LEVEL = 0;
 
 type Bucket = {
-  level: number;
   textureId: number;
   blend: boolean;
   pos: number[];
@@ -60,27 +59,18 @@ type Bucket = {
 
 const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
-export interface WorldStats {
-  file: string;
-  bytes: number;
-  rawBytes: number;
-  triangles: number;
-  levels: number[];
-  textures: number[];
-}
-
-export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
+export async function bakeWorld(cache: BakeCache): Promise<void> {
   const area = SURROUNDINGS;
   const { scene, baseX, baseY } = buildAreaScene(cache, area, true);
   const textureLoader = cache.factory.getTextureLoader();
   const locTypes = cache.factory.getLocTypeLoader();
 
   const buckets = new Map<string, Bucket>();
-  const bucket = (level: number, textureId: number, blend: boolean): Bucket => {
-    const key = `${level}:${textureId}:${blend ? 1 : 0}`;
+  const bucket = (textureId: number, blend: boolean): Bucket => {
+    const key = `${textureId}:${blend ? 1 : 0}`;
     let b = buckets.get(key);
     if (!b) {
-      b = { level, textureId, blend, pos: [], col: [], uv: [] };
+      b = { textureId, blend, pos: [], col: [], uv: [] };
       buckets.set(key, b);
     }
     return b;
@@ -115,7 +105,7 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
       for (const face of tm.faces) {
         const v0 = face.vertices[0]!;
         if (v0.hsl === INVALID_HSL_COLOR) continue;
-        const b = bucket(LEVEL, v0.textureId, false);
+        const b = bucket(v0.textureId, false);
         for (const v of face.vertices) push(b, v.x, v.y, v.z, v.hsl, 0xff, v.u, v.v);
         triangles++;
       }
@@ -123,7 +113,7 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
   }
 
   // ---- locs ------------------------------------------------------------------
-  const addModel = (model: Model, level: number, sceneX: number, height: number, sceneZ: number, lift: number) => {
+  const addModel = (model: Model, sceneX: number, height: number, sceneZ: number, lift: number) => {
     const vy = model.contourVerticesY ?? model.verticesY;
     const uvs = model.uvs;
     for (const face of getModelFaces(model)) {
@@ -133,7 +123,7 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
       let c = model.faceColors3[i]!;
       if (c === -1) c = b = a;
       const transparent = face.alpha < 0xff;
-      const bk = bucket(level, face.textureId, transparent);
+      const bk = bucket(face.textureId, transparent);
       const idx = [model.indices1[i]!, model.indices2[i]!, model.indices3[i]!];
       const xs = idx.map((k) => sceneX + model.verticesX[k]!);
       const ys = idx.map((k) => height + vy[k]! - lift);
@@ -175,7 +165,6 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
   const emit = (
     entity: unknown,
     sceneLoc: SceneLoc,
-    level: number,
     offX: number,
     offY: number,
     lift: number,
@@ -188,26 +177,26 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
     else if (entity instanceof LocEntity) model = resolveEntity(entity);
     if (!model) return;
     // Multiloc entities were stored without contouring; their sceneLoc.height is the tile centre.
-    addModel(model, level, sx, sceneLoc.height, sz, lift);
+    addModel(model, sx, sceneLoc.height, sz, lift);
   };
 
   for (let tx = 0; tx < scene.sizeX; tx++) {
     for (let ty = 0; ty < scene.sizeY; ty++) {
       const tile = scene.tiles[LEVEL]![tx]![ty];
       if (!tile) continue;
-      if (tile.floorDecoration) emit(tile.floorDecoration.entity, tile.floorDecoration, LEVEL, 0, 0, FLOOR_DECORATION_LIFT);
+      if (tile.floorDecoration) emit(tile.floorDecoration.entity, tile.floorDecoration, 0, 0, FLOOR_DECORATION_LIFT);
       if (tile.wall) {
-        emit(tile.wall.entity0, tile.wall, LEVEL, 0, 0, 0);
-        emit(tile.wall.entity1, tile.wall, LEVEL, 0, 0, 0);
+        emit(tile.wall.entity0, tile.wall, 0, 0, 0);
+        emit(tile.wall.entity1, tile.wall, 0, 0, 0);
       }
       if (tile.wallDecoration) {
         const d = tile.wallDecoration;
-        emit(d.entity0, d, LEVEL, d.offsetX, d.offsetY, 0);
-        emit(d.entity1, d, LEVEL, 0, 0, 0);
+        emit(d.entity0, d, d.offsetX, d.offsetY, 0);
+        emit(d.entity1, d, 0, 0, 0);
       }
       for (const loc of tile.locs) {
         if (loc.startX !== tx || loc.startY !== ty) continue;
-        emit(loc.entity, loc, LEVEL, 0, 0, 0);
+        emit(loc.entity, loc, 0, 0, 0);
       }
     }
   }
@@ -258,7 +247,6 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
     return m;
   };
 
-  const levels = [...new Set([...buckets.values()].map((b) => b.level))].sort();
   const mesh = doc.createMesh(`plane${LEVEL}`);
   const node = doc.createNode(`plane${LEVEL}`);
   root.addChild(node);
@@ -296,7 +284,6 @@ export async function bakeWorld(cache: BakeCache): Promise<WorldStats> {
   const file = path.join(WORLD_DIR, "varrock-west-bank.glb");
   writeIfChanged(file, glb);
   console.log(
-    `  world: ${triangles} triangles, levels ${levels.join(",")}, textures ${[...textures.keys()].join(",")}, ${(rawBytes / 1024).toFixed(0)} KB raw -> ${(glb.byteLength / 1024).toFixed(0)} KB -> ${rel(file)}`,
+    `  world: ${triangles} triangles, textures ${[...textures.keys()].join(",")}, ${(rawBytes / 1024).toFixed(0)} KB raw -> ${(glb.byteLength / 1024).toFixed(0)} KB -> ${rel(file)}`,
   );
-  return { file, bytes: glb.byteLength, rawBytes, triangles, levels, textures: [...textures.keys()] };
 }

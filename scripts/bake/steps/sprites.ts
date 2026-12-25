@@ -19,7 +19,7 @@ import type { BakeCache } from "../lib/cache";
 import { readInterface } from "../lib/interfaces";
 import { ICON_HEIGHT, ICON_WIDTH, iconToArgb, renderItemIcon, renderModelSprite, renderNotedIcon } from "../lib/item-icons";
 import { SPRITES_DIR, rel, writeIfChanged, writeJson } from "../lib/paths";
-import { encodePng } from "../lib/png";
+import { encodePng, fromArgb } from "../lib/png";
 import { decodeSpriteGroup, framePng } from "../lib/sprite-decode";
 
 /** [name, sprite group id, frame]. */
@@ -360,16 +360,7 @@ export async function bakeSprites(cache: BakeCache): Promise<Record<string, Spri
 
   for (const item of ITEMS) {
     const px = "noteOf" in item ? renderNotedIcon(cache, item.noteOf, item.template) : renderItemIcon(cache, item.id, item.quantity);
-    const argb = iconToArgb(px);
-    const png = new PNG({ width: ICON_WIDTH, height: ICON_HEIGHT });
-    for (let i = 0; i < argb.length; i++) {
-      const c = argb[i]!;
-      png.data[i * 4] = (c >>> 16) & 0xff;
-      png.data[i * 4 + 1] = (c >>> 8) & 0xff;
-      png.data[i * 4 + 2] = c & 0xff;
-      png.data[i * 4 + 3] = (c >>> 24) & 0xff;
-    }
-    put(item.name, encodePng(png), {
+    put(item.name, encodePng(fromArgb(iconToArgb(px), ICON_WIDTH, ICON_HEIGHT)), {
       w: ICON_WIDTH,
       h: ICON_HEIGHT,
       offsetX: 0,
