@@ -115,10 +115,6 @@ async function buildBank(): Promise<void> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.loadAsync("/game/world/varrock-west-bank.glb");
-  for (const name of ["plane1", "plane2", "plane3"]) {
-    const node = gltf.scene.getObjectByName(name);
-    if (node) node.visible = false;
-  }
   scene.add(gltf.scene);
   const bankers: [number, number, number][] = [
     [2898, 3187, 3438],

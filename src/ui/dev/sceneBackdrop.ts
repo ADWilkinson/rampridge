@@ -49,10 +49,6 @@ export function mountBankBackdrop(container: HTMLElement, { orbit = false }: Bac
   loader.setMeshoptDecoder(MeshoptDecoder);
   loader.load("/game/world/varrock-west-bank.glb", (gltf) => {
     if (disposed) return;
-    for (const name of ["plane1", "plane2", "plane3"]) {
-      const node = gltf.scene.getObjectByName(name);
-      if (node) node.visible = false;
-    }
     scene.add(gltf.scene);
   });
 

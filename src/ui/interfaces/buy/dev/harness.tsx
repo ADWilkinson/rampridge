@@ -167,9 +167,19 @@ async function bind(env: Env) {
   await waitFor(env.store, (s) => !s.recovering);
 }
 
-async function place(env: Env, o: { fiat: string; currency: FiatCode; platform: BuyPlatformId } = GBP_REVOLUT) {
+interface Wanted {
+  fiat: string;
+  currency: FiatCode;
+  platform: BuyPlatformId;
+}
+
+async function quoteFor(env: Env, o: Wanted = GBP_REVOLUT) {
   await bind(env);
   await env.store.getState().requestQuotes({ fiatAmount: o.fiat, currency: o.currency, platforms: [o.platform] });
+}
+
+async function place(env: Env, o: Wanted = GBP_REVOLUT) {
+  await quoteFor(env, o);
   const quote = env.store.getState().quotes[0];
   if (!quote) throw new Error("no fixture quote");
   env.store.getState().selectQuote(quote.id);
@@ -201,8 +211,7 @@ async function expiredNothingFound(env: Env & { emptyCapture?: boolean }) {
 
 /** Placing an offer is refused: an older open order from elsewhere blocks it. */
 async function blockedByOlder(env: Env) {
-  await bind(env);
-  await env.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
+  await quoteFor(env);
   env.store.getState().selectQuote(env.store.getState().quotes[0]!.id);
   await env.store.getState().confirm();
   await waitFor(env.store, (s) => s.step === "error" && s.blockingIntent !== null);
@@ -275,10 +284,7 @@ const SCENARIOS: Scenario[] = [
     label: "Slots: expired buy order",
     open: { id: "exchange" },
     sells: "none",
-    setup: async (e) => {
-      await place(e);
-      e.clock.offset = 7 * 3_600_000;
-    },
+    setup: placeExpired,
   },
   {
     id: "ex-completed",
@@ -369,10 +375,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: UPI quote with the Amazon Pay notice",
     open: { id: "exchange" },
     market: CNY_INR,
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: UPI_ORDER.fiat, currency: "INR", platforms: ["upi"] });
-    },
+    setup: (e) => quoteFor(e, UPI_ORDER),
   },
   {
     id: "ex-quoted-alipay",
@@ -380,10 +383,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: Alipay quote with its notice",
     open: { id: "exchange" },
     market: CNY_INR,
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: ALIPAY_ORDER.fiat, currency: "CNY", platforms: ["alipay"] });
-    },
+    setup: (e) => quoteFor(e, ALIPAY_ORDER),
   },
   {
     id: "ex-alipay-nopid",
@@ -393,8 +393,7 @@ const SCENARIOS: Scenario[] = [
     market: CNY_INR,
     pidMissing: true,
     setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: ALIPAY_ORDER.fiat, currency: "CNY", platforms: ["alipay"] });
+      await quoteFor(e, ALIPAY_ORDER);
       e.store.getState().selectQuote(e.store.getState().quotes[0]!.id);
       await e.store.getState().confirm();
     },
@@ -405,10 +404,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: Cash App quote 15% over the cheapest method",
     open: { id: "exchange" },
     market: US_LAUNCH,
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100.00", currency: "USD", platforms: ["cashapp"] });
-    },
+    setup: (e) => quoteFor(e, { fiat: "100.00", currency: "USD", platform: "cashapp" }),
   },
   {
     id: "ex-venmo-cap",
@@ -434,10 +430,7 @@ const SCENARIOS: Scenario[] = [
     group: "Exchange",
     label: "Buy offer: best quote",
     open: { id: "exchange" },
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
-    },
+    setup: (e) => quoteFor(e),
   },
   {
     id: "ex-quoted-manager",
@@ -445,10 +438,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: best quote with a rate-manager fee",
     open: { id: "exchange" },
     market: { managerFeeBps: 10 },
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "EUR", platforms: ["revolut"] });
-    },
+    setup: (e) => quoteFor(e, { fiat: "100", currency: "EUR", platform: "revolut" }),
   },
   {
     id: "ex-quoted-noref",
@@ -456,10 +446,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: best quote without RampRidge's fee (fallback)",
     open: { id: "exchange" },
     market: { referrerFee: false },
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
-    },
+    setup: (e) => quoteFor(e),
   },
   {
     id: "ex-quoted-external",
@@ -467,10 +454,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: best quote, external wallet pays gas",
     open: { id: "exchange" },
     sponsored: false,
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
-    },
+    setup: (e) => quoteFor(e),
   },
   {
     id: "ex-noquotes",
@@ -478,10 +462,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: no sellers (nearby amounts)",
     open: { id: "exchange" },
     market: { quotes: "none" },
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "2500", currency: "GBP", platforms: ["monzo"] });
-    },
+    setup: (e) => quoteFor(e, { fiat: "2500", currency: "GBP", platform: "monzo" }),
   },
   {
     id: "ex-quote-error",
@@ -489,10 +470,7 @@ const SCENARIOS: Scenario[] = [
     label: "Buy offer: quote error",
     open: { id: "exchange" },
     market: { quotes: "error" },
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
-    },
+    setup: (e) => quoteFor(e),
   },
   {
     id: "ex-signaling",
@@ -501,8 +479,7 @@ const SCENARIOS: Scenario[] = [
     open: { id: "exchange" },
     chain: { signal: "pending" },
     setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
+      await quoteFor(e);
       e.store.getState().selectQuote(e.store.getState().quotes[0]!.id);
       void e.store.getState().confirm();
       await waitFor(e.store, (s) => s.notice !== null && s.step === "signaling");
@@ -515,8 +492,7 @@ const SCENARIOS: Scenario[] = [
     open: { id: "exchange" },
     chain: { signal: "rejected" },
     setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
+      await quoteFor(e);
       e.store.getState().selectQuote(e.store.getState().quotes[0]!.id);
       await e.store.getState().confirm();
     },
@@ -526,10 +502,7 @@ const SCENARIOS: Scenario[] = [
     group: "Exchange",
     label: "Buy offer: Confirm offer (places it, opens Payment)",
     open: { id: "exchange" },
-    setup: async (e) => {
-      await bind(e);
-      await e.store.getState().requestQuotes({ fiatAmount: "100", currency: "GBP", platforms: ["revolut"] });
-    },
+    setup: (e) => quoteFor(e),
     clicks: ["Confirm offer"],
   },
   { id: "ex-gate", group: "Exchange", label: "Buy offer: blocked by open order", open: { id: "exchange", side: "buy" }, setup: (e) => place(e) },
@@ -700,10 +673,7 @@ const SCENARIOS: Scenario[] = [
     group: "Payment",
     label: "Expired order",
     open: { id: "payment" },
-    setup: async (e) => {
-      await place(e);
-      e.clock.offset = 7 * 3_600_000;
-    },
+    setup: placeExpired,
   },
   { id: "pay-cancel-confirm", group: "Payment", label: "Cancel: confirm", open: { id: "payment" }, setup: (e) => place(e), clicks: ["Cancel offer"] },
   { id: "pay-dismiss-confirm", group: "Payment", label: "Expired: dismiss (confirm)", open: { id: "payment" }, setup: placeExpired, clicks: ["Dismiss offer"] },

@@ -92,7 +92,6 @@ interface ShellState {
   hud: boolean;
   stall: string | null;
   usdc: bigint;
-  yaw: number;
 }
 let state: ShellState = {
   lines: [gameMessage("Welcome to RampRidge."), gameMessage("Trades only settle through the bank. Never send money to a player directly.")],
@@ -103,7 +102,6 @@ let state: ShellState = {
   hud: beat.hud !== false,
   stall: null,
   usdc: USDC(beat.usdc ?? 1250.4),
-  yaw: 0,
 };
 const listeners = new Set<() => void>();
 function setState(patch: Partial<ShellState>): void {
@@ -124,9 +122,8 @@ const useShell = () =>
 interface EngineInternals {
   pointer: { x: number; y: number; inside: boolean; moved: boolean; lastPick: number };
   onMenu(x: number, y: number): void;
-  onClick(x: number, y: number): void;
   resize(): void;
-  cam: { rotateBy(dYaw: number, dPitch: number): void; zoomTo(f: number): void; snap(): void; titleAngle: number };
+  cam: { rotateBy(dYaw: number, dPitch: number): void; zoomTo(f: number): void; snap(): void };
   sound: { play(name: string, volume?: number): void };
   renderer: { setPixelRatio(r: number): void; setSize(w: number, h: number, style: boolean): void } | null;
   overlay: { resize(w: number, h: number, r: number): void } | null;
@@ -187,9 +184,7 @@ function walkPlayer(pid: string, to: Tile, run = false): void {
   if (!record) return;
   const now = Date.now();
   const last = record.p.split(";").at(-1)!.split(",").map(Number);
-  const steps = record.p.split(";").length - 1;
-  const from = now >= record.t + steps * (record.r ? 300 : 600) ? { x: last[0]!, y: last[1]! } : { x: last[0]!, y: last[1]! };
-  const route = findPath(collision, from, to);
+  const route = findPath(collision, { x: last[0]!, y: last[1]! }, to);
   if (!route || route.length < 2) return;
   records.set(pid, { ...record, p: encodePath(route), t: now, r: run });
   syncPlayers();
@@ -199,8 +194,7 @@ function walkPlayer(pid: string, to: Tile, run = false): void {
 
 const buyTiming: Timing = { txMs: 0, quoteMs: 0, captureMs: 0 };
 const market = captureMarket(buyTiming);
-const buyClock = { offset: 0, now: () => Date.now() + buyClock.offset };
-const chain = fakeChain({ lockMs: 6 * 3_600_000, fulfil: "ok", signal: "ok", readMs: 0 }, buyTiming, buyClock.now);
+const chain = fakeChain({ lockMs: 6 * 3_600_000, fulfil: "ok", signal: "ok", readMs: 0 }, buyTiming, Date.now);
 const buyStorage = memoryOrderStorage();
 const extension = fakeExtension({ installed: true, state: "ready" }, buyTiming, () => {
   const order = buyStore.getState().order;
@@ -215,7 +209,6 @@ const buyStore = createBuyStore({
   quotes: market.quotes,
   fetchPayeeHandle: async () => DEMO_HANDLE,
   canInstallExtension: () => true,
-  now: buyClock.now,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 5_000))),
   random: () => 0.31,
   indexerTimeoutMs: 1_500,
@@ -228,7 +221,6 @@ const buyDeps: Partial<BuyUiDeps> = {
   getBestPricesByPlatform: market.getBestPricesByPlatform as BuyUiDeps["getBestPricesByPlatform"],
   getDepositQuote: market.getDepositQuote,
   cashClient: () => cash,
-  now: buyClock.now,
 };
 
 const SELLER_WALLET = "0x5e11e45e11e45e11e45e11e45e11e45e11e45e1" as const;
@@ -376,10 +368,8 @@ function interact(verb: InteractVerb, target: TargetRef): void {
 const director: Director = {
   engine,
   phone: PHONE,
-  local: LOCAL,
   merchants,
   wait: sleep,
-  cue,
   still: (name) => bus.stills.push({ t: bus.started >= 0 ? performance.now() - bus.started : 0, name }),
   async moveTo(x, y, ms) {
     await moveCursor(x, y, ms);
@@ -419,10 +409,6 @@ const director: Director = {
     internals.onMenu(cursor.x, cursor.y);
     await sleep(60);
     return state.menu?.options ?? [];
-  },
-  async leftClickWorld() {
-    tapRipple();
-    internals.onClick(cursor.x, cursor.y);
   },
   async choose(verb, ms = 380) {
     const menu = state.menu;
@@ -468,17 +454,12 @@ const director: Director = {
     }
   },
   open: (target) => setState({ current: target }),
-  tab: (tab) => setState({ tab }),
-  hud: (visible) => setState({ hud: visible }),
   game: (text) => setState({ lines: appendLines(state.lines, [gameMessage(text)]) }),
   news: (text, name) => setState({ lines: appendLines(state.lines, [chatLine("news", text, name ? { name } : {})]) }),
   say(pid, text, fx = null) {
     const name = pid === LOCAL.pid ? LOCAL.name : (CROWD.find((c) => c.pid === pid)?.name ?? pid);
     engine.showChat({ pid }, text, fx);
     setState({ lines: appendLines(state.lines, [chatLine("public", text, { name, fx })]) });
-  },
-  shout(merchantId, text) {
-    engine.showChat({ merchantId }, text, null);
   },
   emote: (pid, emote: EmoteId) => engine.playEmote(pid, emote),
   celebrate(pid) {
@@ -491,20 +472,11 @@ const director: Director = {
   setLocal(tile) {
     engine.setLocalPlayer({ pid: LOCAL.pid, name: LOCAL.name, appearance: characters.randomAppearance(LOCAL.seed), tile });
   },
-  walkLocal(tile) {
-    engine.walkTo(tile);
-  },
   camera(yaw, pitch = 0, zoom) {
     internals.cam.rotateBy(yaw, pitch);
     if (zoom !== undefined) internals.cam.zoomTo(zoom);
   },
-  snapCamera: () => internals.cam.snap(),
-  titleOrbit(enabled, angle) {
-    engine.setTitleMode(enabled);
-    if (angle !== undefined) internals.cam.titleAngle = angle;
-  },
   buy: buyStore,
-  buyClock,
   buyTiming,
   sender: chain.sender,
 };

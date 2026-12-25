@@ -24,7 +24,7 @@ const mode = (params.get("ext") ?? "ready") as ExtensionMode;
 const config = (await (await fetch("/__e2e/config")).json()) as { forkRpcUrl: string; chainId: number };
 const guard = installNetworkGuard(config.forkRpcUrl);
 const clock = { offset: Number(params.get("clock") ?? "0") || 0, now: () => Date.now() + clock.offset };
-const ext = installPeerExtensionSim({
+installPeerExtensionSim({
   mode,
   version: params.get("extVersion") ?? (mode === "outdated" ? "0.5.4" : "0.7.3"),
   captureDelayMs: Number(params.get("captureMs") ?? "1500"),
@@ -33,4 +33,4 @@ const ext = installPeerExtensionSim({
 });
 
 const { mountHarness } = await import("./app");
-mountHarness({ buyer, forkRpcUrl: config.forkRpcUrl, guard, clock, ext, open: params.get("open") ?? "exchange" });
+mountHarness({ buyer, forkRpcUrl: config.forkRpcUrl, guard, clock, open: params.get("open") ?? "exchange" });
