@@ -1157,16 +1157,6 @@ button.rs-slot:disabled {
   text-align: left;
 }
 
-.rs-clickblocker {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: transparent;
-}
-.rs-clickblocker--dim {
-  background: rgba(0, 0, 0, 0.45);
-}
-
 /* ---------- Arrow buttons (character design) ------------------------------ */
 
 .rs-arrowbtn {

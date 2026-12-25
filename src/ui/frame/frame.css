@@ -437,10 +437,6 @@
 .rs-chat__news {
   color: var(--rs-chat-news);
 }
-.rs-chat__private {
-  color: var(--rs-chat-private);
-  text-shadow: var(--rs-shadow);
-}
 .rs-chat__sep {
   position: absolute;
   left: 7px;

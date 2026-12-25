@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CHAT_MAX_LENGTH } from "@shared/protocol";
 import { ChatboxPrompt, useChatPrompt, type ChatPromptRequest } from "@/ui/kit/ChatPrompt";
 import { cx } from "@/ui/kit/cx";
-import { useLayoutMode } from "@/ui/kit/hooks";
 import { typingGoesToChat } from "@/ui/kit/promptKeys";
 import { ScrollArea } from "@/ui/kit/ScrollArea";
 import { CHAT_TABS, chatMessageOf, draftAfterFailedSend, latestTime, lineText, linesForTab, unreadTabs, type ChatLine, type ChatTab } from "./chat";
@@ -21,18 +20,13 @@ export interface ChatboxProps {
   inputDisabledReason?: string;
   /** Replaces the messages and input (dialogues), like the original. */
   overlay?: ReactNode;
-  /** Controlled tab (optional). */
-  tab?: ChatTab;
-  onTabChange?: (tab: ChatTab) => void;
   /** Send printable keystrokes typed anywhere to the chat input (default true). */
   captureTyping?: boolean;
-  maxLength?: number;
-  /** Force the phone layout (one line until tapped); defaults to the screen's layout mode. */
-  mobile?: boolean;
-  /** Phones: the full chatbox shows instead of one line. Controlled when set (GameFrame owns it). */
-  expanded?: boolean;
-  onExpandedChange?: (expanded: boolean) => void;
-  className?: string;
+  /** The phone layout: one line until tapped. */
+  mobile: boolean;
+  /** Phones: the full chatbox shows instead of one line. */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
 }
 
 /** A fresh prompt input for each request, so a chained prompt starts empty. */
@@ -56,12 +50,6 @@ function LineView({ line }: { line: ChatLine }) {
           <span className="rs-chat__public">{line.text}</span>
         </>
       );
-    case "private":
-      return (
-        <span className="rs-chat__private">
-          From {line.name}: {line.text}
-        </span>
-      );
     case "trade":
       return <span className="rs-chat__trade">{line.name ? `${line.name} ${line.text}` : line.text}</span>;
     case "news":
@@ -83,27 +71,14 @@ export function Chatbox({
   onSend,
   inputDisabledReason,
   overlay,
-  tab: tabProp,
-  onTabChange,
   captureTyping = true,
-  maxLength = CHAT_MAX_LENGTH,
-  mobile: mobileProp,
-  expanded: expandedProp,
+  mobile,
+  expanded,
   onExpandedChange,
-  className,
 }: ChatboxProps) {
-  const autoMobile = useLayoutMode().sheet;
-  const mobile = mobileProp ?? autoMobile;
-  const [tabState, setTabState] = useState<ChatTab>("all");
-  const tab = tabProp ?? tabState;
+  const [tab, setTab] = useState<ChatTab>("all");
   const [seen, setSeen] = useState<Partial<Record<ChatTab, number>>>({});
   const [draft, setDraft] = useState("");
-  const [expandedState, setExpandedState] = useState(false);
-  const expanded = expandedProp ?? expandedState;
-  const setExpanded = (next: boolean) => {
-    if (expandedProp === undefined) setExpandedState(next);
-    onExpandedChange?.(next);
-  };
   const input = useRef<HTMLInputElement>(null);
   const prompt = useChatPrompt();
 
@@ -116,11 +91,6 @@ export function Chatbox({
     setSeen((s) => (s[tab] === newest ? s : { ...s, [tab]: newest }));
   }, [tab, newest]);
 
-  const selectTab = (t: ChatTab) => {
-    if (tabProp === undefined) setTabState(t);
-    onTabChange?.(t);
-  };
-
   const promptRequest = prompt?.current ?? null;
   const covered = Boolean(overlay) || Boolean(promptRequest);
   const canType = !inputDisabledReason && !covered;
@@ -130,15 +100,15 @@ export function Chatbox({
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (!typingGoesToChat(e.key, document.activeElement)) return;
-      if (mobile && !expanded) setExpanded(true);
+      if (mobile && !expanded) onExpandedChange(true);
       input.current?.focus({ preventScroll: true });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [captureTyping, canType, mobile, expanded]);
+  }, [captureTyping, canType, mobile, expanded, onExpandedChange]);
 
   const send = () => {
-    const text = chatMessageOf(draft, maxLength);
+    const text = chatMessageOf(draft);
     if (!text) return;
     setDraft("");
     const sent = onSend(text);
@@ -154,7 +124,7 @@ export function Chatbox({
 
   if (mobile && !expanded && !covered) {
     return (
-      <button type="button" className={cx("rs-chat rs-chat--collapsed rs-game rs-p12", className)} onClick={() => setExpanded(true)} aria-label="Open chat">
+      <button type="button" className="rs-chat rs-chat--collapsed rs-game rs-p12" onClick={() => onExpandedChange(true)} aria-label="Open chat">
         <span className="rs-chat__peek">{last ? <LineView line={last} /> : <span className="rs-chat__game">Tap to chat.</span>}</span>
         {unread.size > 0 && <span className="rs-chat__peek-dot" aria-label="New messages" />}
       </button>
@@ -162,7 +132,7 @@ export function Chatbox({
   }
 
   return (
-    <section className={cx("rs-chat rs-game", mobile && "rs-chat--mobile", className)} aria-label="Chat">
+    <section className={cx("rs-chat rs-game", mobile && "rs-chat--mobile")} aria-label="Chat">
       <div className="rs-chat__area rs-chatarea">
         {promptRequest ? (
           <ChatboxPrompt key={requestKey(promptRequest)} request={promptRequest} onDone={() => prompt?.close(promptRequest)} />
@@ -200,7 +170,7 @@ export function Chatbox({
                   ref={input}
                   className="rs-chat__field"
                   value={draft}
-                  maxLength={maxLength}
+                  maxLength={CHAT_MAX_LENGTH}
                   aria-label="Chat message"
                   autoComplete="off"
                   autoCorrect="off"
@@ -222,7 +192,7 @@ export function Chatbox({
         )}
         {/* Over a prompt or dialogue the chat cannot be put away: they need an answer first. */}
         {mobile && !covered && (
-          <button type="button" className="rs-chat__collapse rs-p11" onClick={() => setExpanded(false)} aria-label="Hide chat">
+          <button type="button" className="rs-chat__collapse rs-p11" onClick={() => onExpandedChange(false)} aria-label="Hide chat">
             Hide
           </button>
         )}
@@ -235,7 +205,7 @@ export function Chatbox({
             role="tab"
             aria-selected={tab === t.id}
             className={cx("rs-chattab rs-p11", tab === t.id && "rs-chattab--selected", unread.has(t.id) && "rs-chattab--unread")}
-            onClick={() => selectTab(t.id)}
+            onClick={() => setTab(t.id)}
           >
             <span className="rs-chattab__name">{t.label}</span>
             {t.id !== "all" && <span className="rs-chattab__state">On</span>}

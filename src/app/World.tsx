@@ -564,7 +564,7 @@ export function World({ runtime, session, merchants, buy, onLogout }: WorldProps
         inputDisabledReason,
         overlay: elsewhereDialogue ?? (confirming ? <ConfirmDialogue /> : chatInterface ? <InterfaceSlot placement="chat" /> : undefined),
       }}
-      side={{ active: tab, onChange: setTab, panels, mobile }}
+      side={{ active: tab, onChange: setTab, panels }}
       interfaces={
         <>
           {renaming && me && <RenameWindow name={me.name} onDone={() => setRenaming(false)} />}

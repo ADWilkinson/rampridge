@@ -34,7 +34,7 @@ export function toChatboxLines(
   const lines: ChatLine[] = [];
   for (const line of chat) {
     if (line.kind === "public") {
-      lines.push({ id: line.id, kind: "public", name: line.name ?? "", text: line.text, fx: line.fx, time: line.t });
+      lines.push({ id: line.id, kind: "public", name: line.name ?? "", text: line.text, time: line.t });
     } else if (line.kind === "game") {
       lines.push({ id: line.id, kind: "game", text: line.text, time: line.t });
     }

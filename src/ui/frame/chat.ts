@@ -2,20 +2,18 @@
  * Chatbox line model and helpers. Pure: no DOM, no React.
  */
 
-import type { ChatRecord, WorldEventRecord } from "@shared/protocol";
+import { CHAT_MAX_LENGTH, type WorldEventRecord } from "@shared/protocol";
 import { formatDecimal } from "@/ui/kit/format";
 
-export type ChatKind = "game" | "public" | "trade" | "news" | "private";
+export type ChatKind = "game" | "public" | "trade" | "news";
 
 export interface ChatLine {
   /** Stable id (a realtime push id, or generated for local messages). */
   id: string;
   kind: ChatKind;
-  /** Speaker for public, private and trade lines. */
+  /** Speaker for public and trade lines. */
   name?: string;
   text: string;
-  /** Chat effect prefix ("red:wave"); only drawn overhead, kept for the record. */
-  fx?: string | null;
   /** Epoch ms. */
   time: number;
 }
@@ -32,8 +30,8 @@ export const CHAT_TABS: readonly { id: ChatTab; label: string }[] = [
 /** Most lines kept in memory; the client keeps a similar backlog. */
 export const CHAT_BACKLOG = 200;
 
-/** The filter tab a line belongs to (private messages only show under All). */
-export function tabOf(kind: ChatKind): ChatTab | null {
+/** The filter tab a line belongs to. */
+export function tabOf(kind: ChatKind): ChatTab {
   switch (kind) {
     case "game":
     case "news":
@@ -42,8 +40,6 @@ export function tabOf(kind: ChatKind): ChatTab | null {
       return "public";
     case "trade":
       return "trade";
-    case "private":
-      return null;
   }
 }
 
@@ -55,7 +51,7 @@ export function linesForTab(lines: readonly ChatLine[], tab: ChatTab): ChatLine[
 let counter = 0;
 
 /** A locally generated line (game messages, your own sends before the echo). */
-export function chatLine(kind: ChatKind, text: string, opts: { name?: string; fx?: string | null; time?: number; id?: string } = {}): ChatLine {
+export function chatLine(kind: ChatKind, text: string, opts: { name?: string; time?: number; id?: string } = {}): ChatLine {
   counter = (counter + 1) % 1_000_000;
   const time = opts.time ?? Date.now();
   return {
@@ -63,7 +59,6 @@ export function chatLine(kind: ChatKind, text: string, opts: { name?: string; fx
     kind,
     text,
     ...(opts.name !== undefined ? { name: opts.name } : {}),
-    ...(opts.fx !== undefined ? { fx: opts.fx } : {}),
     time,
   };
 }
@@ -71,11 +66,6 @@ export function chatLine(kind: ChatKind, text: string, opts: { name?: string; fx
 /** "Welcome to RampRidge." */
 export function gameMessage(text: string, time?: number): ChatLine {
   return chatLine("game", text, { time });
-}
-
-/** A public chat record from `world/chat/{pushId}`. */
-export function fromChatRecord(id: string, record: ChatRecord): ChatLine {
-  return { id, kind: "public", name: record.n, text: record.m, fx: record.fx ?? null, time: record.t };
 }
 
 function defaultPlatformName(platform: string): string {
@@ -131,7 +121,7 @@ export function unreadTabs(lines: readonly ChatLine[], selected: ChatTab, seen: 
   const allSeen = seen.all ?? 0;
   for (const l of lines) {
     const tab = tabOf(l.kind);
-    if (!tab || tab === selected || selected === "all") continue;
+    if (tab === selected || selected === "all") continue;
     if (l.time > Math.max(seen[tab] ?? 0, allSeen)) out.add(tab);
   }
   return out;
@@ -149,8 +139,6 @@ export function lineText(line: ChatLine): string {
   switch (line.kind) {
     case "public":
       return `${line.name ?? ""}: ${line.text}`;
-    case "private":
-      return `From ${line.name ?? ""}: ${line.text}`;
     case "trade":
       return line.name ? `${line.name} ${line.text}` : line.text;
     case "news":
@@ -160,9 +148,9 @@ export function lineText(line: ChatLine): string {
   }
 }
 
-/** The message a chat draft sends: whitespace runs collapsed, trimmed, capped at `maxLength`. */
-export function chatMessageOf(draft: string, maxLength: number): string {
-  return draft.replace(/\s+/g, " ").trim().slice(0, maxLength);
+/** The message a chat draft sends: whitespace runs collapsed, trimmed, capped at CHAT_MAX_LENGTH. */
+export function chatMessageOf(draft: string): string {
+  return draft.replace(/\s+/g, " ").trim().slice(0, CHAT_MAX_LENGTH);
 }
 
 /**

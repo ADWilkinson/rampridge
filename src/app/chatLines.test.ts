@@ -33,7 +33,7 @@ describe("toChatboxLines", () => {
     ];
     const lines = toChatboxLines(chat, [], name, NOW);
     expect(lines.map((l) => l.id)).toEqual(["a", "b"]);
-    expect(lines[1]).toEqual({ id: "b", kind: "public", name: "Zezima", text: "hello", fx: "red:wave", time: 2_000 });
+    expect(lines[1]).toEqual({ id: "b", kind: "public", name: "Zezima", text: "hello", time: 2_000 });
     expect(lines[0]).toEqual({ id: "a", kind: "game", text: "Welcome to RampRidge.", time: 1_000 });
   });
 
