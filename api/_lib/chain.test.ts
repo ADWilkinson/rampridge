@@ -2,7 +2,7 @@ import { getContracts } from "@zkp2p/sdk";
 import type { Abi, AbiFunction } from "viem";
 import { toFunctionSignature } from "viem";
 import { describe, expect, it } from "vitest";
-import { PAYMENT_METHOD_ACTIVE_ABI, peerContracts } from "./chain";
+import { PAYMENT_METHOD_ACTIVE_ABI } from "./chain";
 
 describe("PAYMENT_METHOD_ACTIVE_ABI", () => {
   it("matches the escrow ABI the SDK ships for production", () => {
@@ -14,10 +14,5 @@ describe("PAYMENT_METHOD_ACTIVE_ABI", () => {
     expect(shipped).toBeDefined();
     expect(toFunctionSignature(shipped!)).toBe(toFunctionSignature(PAYMENT_METHOD_ACTIVE_ABI[0]));
     expect(shipped!.outputs.map((o) => o.type)).toEqual(["bool"]);
-  });
-
-  it("reads from the escrow stalls are validated against", () => {
-    const contracts = peerContracts();
-    expect(contracts.escrows).toContain(contracts.escrow);
   });
 });

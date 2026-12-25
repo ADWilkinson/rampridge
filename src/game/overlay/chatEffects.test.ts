@@ -43,7 +43,6 @@ describe("chat colours", () => {
 
   it("formats CSS colours", () => {
     expect(cssColour(0xff00)).toBe("#00ff00");
-    expect(cssColour(0xff00)).toBe(cssColour(0xff00));
   });
 });
 

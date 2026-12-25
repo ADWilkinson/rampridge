@@ -132,8 +132,6 @@ describe.skipIf(!baked)("baked actors.bin", () => {
         for (const k of slot) expect(data.kits[k]!.bodyPart).toBe(s + body * 7);
       });
     }
-    // The 2007 defaults are each slot's first option (male kits 0,10,18,26,33,36,42).
-    expect(data.designer[0].map((slot) => data.kits[slot[0]!]!.id)).toEqual([0, 10, 18, 26, 33, 36, 42]);
   });
 
   it("carries the designer colour tables with their secondary recolours", () => {

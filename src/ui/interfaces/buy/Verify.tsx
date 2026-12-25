@@ -267,7 +267,6 @@ function UpdateExtension({ buy, name, minimum }: { buy: BuyFlowStore; name: stri
       </ol>
       <div className="rb-buttons">
         <StoneButton onClick={() => buy.openExtensionInstall()}>Update Peer extension</StoneButton>
-        {/* An updated extension is not re-injected into open tabs: reload rather than re-check. */}
         <StoneButton onClick={() => window.location.reload()}>I've updated it</StoneButton>
       </div>
       <p className="rs-p11 rs-c-yellow rs-shadow">Restarting the browser also updates it. Then reload this page. Your offer is saved.</p>

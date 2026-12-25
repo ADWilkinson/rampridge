@@ -115,7 +115,7 @@ const VENMO_STALL: OpenInterface = {
   id: "trade",
   target: { kind: "stall", pid: "p-woox", name: "Woox", stall: { ...STALL_DEPOSIT, platform: "venmo", currency: "USD", rate: "1.0200" } },
 };
-/** Currencies the fixture market fills (fakes.ts BASE_RATES), as the shell's market book would report them. */
+/** Currencies the fixture market fills (simulated.ts BASE_RATES), as the shell's market book would report them. */
 const FIXTURE_LIQUID = ["USD", "EUR", "GBP", "AUD", "CAD", "JPY", "MXN", "ARS", "INR", "CNY"];
 /** Yuan and rupees as Peer lists them: Alipay and UPI sellers, nobody selling yuan on Wise or rupees on Wise. */
 const CNY_INR: Partial<MarketOptions> = { rateFactors: { alipay: 0.99, revolut: 1.004, wise: null, upi: 1 } };

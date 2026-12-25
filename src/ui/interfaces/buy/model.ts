@@ -481,7 +481,6 @@ export function rowMatchesOrder(row: Pick<PaymentRow, "amount" | "currency">, or
   return paid !== null && owed !== null && paid === owed;
 }
 
-/** A captured payment amount for display ("£101.50"), or the raw text when it does not parse. */
 /**
  * A captured payment's date for display ("Oct 11, 2:00 PM"), like Peer's
  * formatDateTime. The extension's rows carry raw platform values: Revolut's
@@ -513,6 +512,7 @@ export function paymentRowDate(date: string | null, platform: BuyPlatformId): st
   );
 }
 
+/** A captured payment amount for display ("£101.50"), or the raw text when it does not parse. */
 export function paymentRowAmount(row: Pick<PaymentRow, "amount" | "currency">, fallback: FiatCode): string {
   if (!row.amount) return "Unknown amount";
   const code = (row.currency ?? fallback).toUpperCase();

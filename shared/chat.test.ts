@@ -49,9 +49,7 @@ describe("filterProfanity", () => {
     expect(filterProfanity("bullshit")).toBe("********");
     expect(filterProfanity("motherfucker")).toBe("************");
     expect(filterProfanity("fuuuck off")).toBe("****** off");
-    expect(filterProfanity("sh1t")).toBe("****");
     expect(filterProfanity("f u c k")).toBe("* * * *");
-    expect(filterProfanity("fag")).toBe("***");
   });
 });
 

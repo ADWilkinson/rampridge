@@ -17,7 +17,7 @@ import { playerPath, PRESENCE_REFRESH_MS } from "./players";
 import { pruneLight, prunePlayers } from "./prune";
 import { IP_CHAT_BUCKET, ipBucketKey, SESSION_CREATE_BUCKET } from "./ratelimit";
 import { ROOM_CAP_PATH, ROOM_FULL_MESSAGE, worldPopPath } from "./worlds";
-import { jsonRequest, readBody, testDeps } from "./testing";
+import { jsonRequest, readBody, recordWrites, testDeps } from "./testing";
 import type { TestDeps } from "./testing";
 
 type Player = SessionResponse & { token: string; pid: string; name: string; ip: string };
@@ -69,28 +69,6 @@ const WORLD = 301;
 
 function record(pid: string): PlayerRecord | null {
   return deps.memory.read(playerPath(WORLD, pid)) as PlayerRecord | null;
-}
-
-/** Records every database write the handlers make. */
-function recordWrites(): string[] {
-  const writes: string[] = [];
-  const memory = deps.memory;
-  const transaction = memory.transaction.bind(memory);
-  const set = memory.set.bind(memory);
-  const update = memory.update.bind(memory);
-  memory.transaction = (path, change) => {
-    writes.push(`transaction ${path}`);
-    return transaction(path, change);
-  };
-  memory.set = (path, value) => {
-    writes.push(`set ${path}`);
-    return set(path, value);
-  };
-  memory.update = (updates) => {
-    writes.push(...Object.entries(updates).map(([path, value]) => `update ${path}=${JSON.stringify(value)}`));
-    return update(updates);
-  };
-  return writes;
 }
 
 describe("ipBucketKey", () => {
@@ -201,7 +179,11 @@ describe("players per network", () => {
     expect((await act(players[1]!, { type: "leave" })).status).toBe(200);
     expect((await join(extra)).status).toBe(200);
     // The departed player's entry was dropped when the slot was reused.
-    expect(Object.keys(deps.memory.read(`ipjoins`) as Record<string, Record<string, number>>)).toHaveLength(2);
+    const joins = Object.values(deps.memory.read("ipjoins") as Record<string, Record<string, number>>);
+    expect(joins).toHaveLength(2);
+    const counted = joins.flatMap((pids) => Object.keys(pids));
+    expect(counted).toContain(extra.pid);
+    expect(counted).not.toContain(players[1]!.pid);
   });
 
   it("skips the per-address checks when the request carries no address", async () => {
@@ -289,7 +271,7 @@ describe("writes sized for a crowded room", () => {
   it("a move writes the path, start and run flag, nothing else", async () => {
     const player = await joined();
     const before = record(player.pid)!;
-    const writes = recordWrites();
+    const writes = recordWrites(deps);
     deps.clock.now += 1_000;
     const path = [SPAWN_TILE, { x: SPAWN_TILE.x + 1, y: SPAWN_TILE.y }];
     const encoded = `${SPAWN_TILE.x},${SPAWN_TILE.y};${SPAWN_TILE.x + 1},${SPAWN_TILE.y}`;
@@ -318,7 +300,7 @@ describe("writes sized for a crowded room", () => {
 
   it("an emote writes its two fields", async () => {
     const player = await joined();
-    const writes = recordWrites();
+    const writes = recordWrites(deps);
     deps.clock.now += 1_000;
     expect((await act(player, { type: "emote", emote: "cheer" })).status).toBe(200);
     expect(writes.filter((w) => w.includes("worlds/301/players"))).toEqual([
@@ -353,7 +335,6 @@ describe("writes sized for a crowded room", () => {
 
   it("a heartbeat keeps a quiet player for the whole timeout with half the writes", async () => {
     const player = await joined();
-    const writes = recordWrites();
     let lsWrites = 0;
     for (let t = 15_000; t <= 5 * 60_000; t += 15_000) {
       deps.clock.now += 15_000;
@@ -364,7 +345,6 @@ describe("writes sized for a crowded room", () => {
       expect((await prunePlayers(deps.memory, WORLD, deps.clock.now)).removed).toBe(0);
     }
     expect(lsWrites).toBe(10);
-    expect(writes.length).toBeGreaterThan(0);
     // Two missed heartbeats in a row still leave the player in the world.
     deps.clock.now += 2 * 15_000;
     expect((await prunePlayers(deps.memory, WORLD, deps.clock.now)).removed).toBe(0);
