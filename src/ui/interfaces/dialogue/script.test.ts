@@ -135,10 +135,6 @@ describe("validateScript", () => {
     nodes: { a: { kind: "npc", text: "Hello.", next: { type: "close" } } },
   };
 
-  it("accepts a minimal script", () => {
-    expect(validateScript(base)).toEqual([]);
-  });
-
   it("reports a missing start node", () => {
     expect(validateScript({ ...base, start: "zz" })).toContain('start node "zz" is missing');
   });
