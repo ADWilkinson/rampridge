@@ -33,7 +33,6 @@ import {
   StoneButton,
   Tabs,
   TextButton,
-  Toggle,
   TooltipBox,
   VolumeSlider,
   Window,
@@ -373,7 +372,6 @@ function WindowsSection() {
 
 function ControlsSection() {
   const [check, setCheck] = useState(true);
-  const [toggle, setToggle] = useState(true);
   const [vol, setVol] = useState(3);
   const [tab, setTab] = useState("buy");
   return (
@@ -411,13 +409,11 @@ function ControlsSection() {
           <ArrowButton direction="right" label="Next" disabled />
         </div>
       </Demo>
-      <Demo label="Checkbox, settings toggle, volume bar">
+      <Demo label="Checkbox, volume bar">
         <div className="g-row">
           <Checkbox checked={check} onChange={setCheck} label="Accept trades" />
           <Checkbox checked={false} onChange={() => undefined} label="Disabled" disabled />
-          <Toggle label="Chat effects" icon="optionIconChatEffects" fallbackText="Abc" pressed={toggle} onChange={setToggle} />
-          <Toggle label="Reduced motion" icon="optionIconWalk" fallbackText="RM" pressed={false} onChange={() => undefined} />
-          <VolumeSlider label="Music" icon="optionIconMusic" mutedIcon="optionIconMusicOff" value={vol} onChange={setVol} />
+          <VolumeSlider label="Sound effects" icon="optionIconSound" mutedIcon="optionIconSoundOff" value={vol} onChange={setVol} />
         </div>
       </Demo>
       <Demo label="Tabs">
@@ -476,17 +472,6 @@ function ScrollSection() {
                 <li key={r} className="rs-c-orange rs-shadow">
                   {r}
                 </li>
-              ))}
-            </ul>
-          </ScrollArea>
-        </div>
-      </Demo>
-      <Demo label="Parchment list">
-        <div className="g-boxed g-boxed--parchment">
-          <ScrollArea style={{ height: 160, width: 300 }} variant="parchment" label="Rules">
-            <ul className="g-list rs-p12">
-              {rows.map((r) => (
-                <li key={r}>{r}</li>
               ))}
             </ul>
           </ScrollArea>
@@ -617,12 +602,6 @@ function MiscSection() {
           <p className="rs-p12">Send exactly £101.50 to @revtag on Revolut.</p>
           <p className="rs-p12 g-red">Only pay the exact amount shown, to this handle, from your own account.</p>
         </ParchmentScroll>
-      </Demo>
-      <Demo label="Missing sprite falls back">
-        <div className="g-row">
-          <Sprite id={99999} fallback={<span className="rs-p11 rs-c-grey rs-shadow">(missing sprite)</span>} />
-          <Sprite name="optionBox" />
-        </div>
       </Demo>
     </Section>
   );

@@ -2,6 +2,7 @@
  * Asset locations and small loaders for the files under public/game. All
  * URLs derive from one base so the engine works under any deploy prefix.
  */
+import type { PackedSprite } from "@/lib/spritePack";
 
 export function gameAssetBase(): string {
   const base = import.meta.env.BASE_URL || "/";
@@ -12,13 +13,7 @@ export function joinUrl(base: string, path: string): string {
   return `${base.endsWith("/") ? base : `${base}/`}${path.replace(/^\/+/, "")}`;
 }
 
-export async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`${url} returned ${res.status}`);
-  return res.json();
-}
-
-/** Like fetchJson but resolves null when the file does not exist (or is the SPA fallback). */
+/** The JSON at `url`, or null when the file does not exist (or is the SPA fallback). */
 export async function fetchJsonOptional(url: string, signal?: AbortSignal): Promise<unknown> {
   try {
     const res = await fetch(url, { signal });
@@ -52,37 +47,12 @@ export interface SpriteFrame {
   maxHeight: number;
 }
 
-/** A frame in the bake's sprites/manifest.json, which is keyed by frame name. */
-interface ManifestFrame {
-  file: string;
-  w: number;
-  h: number;
-  offsetX: number;
-  offsetY: number;
-  /** Full sprite canvas size. */
-  canvasW: number;
-  canvasH: number;
-  id: number;
-  frame: number;
-}
-
-/** Loads every frame of a sprite by its cache id. */
-export async function loadSprite(spritesBase: string, manifest: unknown, id: number): Promise<SpriteFrame[]> {
-  const frames = Object.values(manifest as Record<string, ManifestFrame>)
-    .filter((f) => f.id === id)
-    .sort((a, b) => a.frame - b.frame);
-  if (frames.length === 0) throw new Error(`Sprite ${id} is missing from the manifest`);
-  return Promise.all(
-    frames.map(async (f) => ({
-      image: await loadImage(joinUrl(spritesBase, f.file)),
-      w: f.w,
-      h: f.h,
-      offsetX: f.offsetX,
-      offsetY: f.offsetY,
-      maxWidth: f.canvasW,
-      maxHeight: f.canvasH,
-    })),
-  );
+/** A packed sprite ready to draw, or null when its image can't be decoded. */
+export async function loadSpriteFrame(sprite: PackedSprite): Promise<SpriteFrame | null> {
+  const image = await loadImage(sprite.url).catch(() => null);
+  if (!image) return null;
+  const { w, h, offsetX, offsetY, canvasW, canvasH } = sprite;
+  return { image, w, h, offsetX, offsetY, maxWidth: canvasW, maxHeight: canvasH };
 }
 
 /** Font families the engine draws with. */

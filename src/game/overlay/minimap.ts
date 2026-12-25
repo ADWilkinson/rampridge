@@ -170,7 +170,7 @@ export function minimapTileAt(
   return { x: Math.floor(x + ux / CSS_TILE_PX), y: Math.floor(y - uy / CSS_TILE_PX) };
 }
 
-/** Cache sprites the minimap draws with; any may be missing from an older bake. */
+/** Cache sprites the minimap draws with; the engine fills them in when the sprite pack arrives. */
 export interface MinimapSprites {
   /** mapdots (300): frame 1 NPC, frame 2 player. */
   npcDot: SpriteFrame | null;
