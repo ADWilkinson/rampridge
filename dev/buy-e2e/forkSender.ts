@@ -66,7 +66,7 @@ export function createForkSender(address: Address, forkRpcUrl: string): { sender
   const sender = createExternalSender(
     address,
     { getProvider: async () => provider, switchToBase: async () => undefined },
-    { reader: reader as never, receiptTimeoutMs: 120_000 },
+    { reader: reader as never, getAuthorizationToken: async () => null, receiptTimeoutMs: 120_000 },
   );
   return { sender, log };
 }

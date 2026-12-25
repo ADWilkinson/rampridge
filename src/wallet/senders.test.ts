@@ -93,7 +93,7 @@ const REFERRAL = {
 } as const;
 
 function env(reader: ChainReader, onSettled = vi.fn()): SenderEnvironment {
-  return { reader, onSettled, receiptTimeoutMs: 1000 };
+  return { reader, getAuthorizationToken: async () => "login-token", onSettled, receiptTimeoutMs: 1000 };
 }
 
 /** An EIP-1193 wallet that starts on `chainId`, switches on request and records transactions. */
@@ -126,6 +126,14 @@ function fakeExternalWallet(chainId: number, opts: { rejectSendIndex?: number; r
   };
   return { state, adapter };
 }
+
+describe("login token", () => {
+  it("comes with the wallet an earlier login used too, which needs it to read who to pay", async () => {
+    const adapter = { send: vi.fn(), getProvider: vi.fn() };
+    const sender = createEmbeddedSender(ACCOUNT, adapter, { sponsored: false }, env(fakeReader()));
+    expect(await sender.getAuthorizationToken?.()).toBe("login-token");
+  });
+});
 
 describe("createSmartSender", () => {
   it("submits every call in ONE user operation and returns the bundle receipt", async () => {

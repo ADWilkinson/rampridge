@@ -44,7 +44,7 @@ export function eoaSender(address: Address): TxSender {
   return createExternalSender(
     address,
     { getProvider: async () => forkProvider, switchToBase: async () => undefined },
-    { reader, receiptTimeoutMs: 60_000 },
+    { reader, getAuthorizationToken: async () => null, receiptTimeoutMs: 60_000 },
   );
 }
 
@@ -176,7 +176,7 @@ export async function smartSender(version: "1" | "1.1" = "1"): Promise<SmartWall
           message: payload.message,
         } as never),
     },
-    { reader, receiptTimeoutMs: 60_000 },
+    { reader, getAuthorizationToken: async () => null, receiptTimeoutMs: 60_000 },
   );
   return { sender, account, owner, operations };
 }

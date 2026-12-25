@@ -46,7 +46,7 @@ const USDC = (n: number) => BigInt(Math.round(n * 1_000_000));
 const chain = createSendChain(forkClient);
 
 function eoaSender(address: Address) {
-  return createExternalSender(address, { getProvider: async () => forkProvider, switchToBase: async () => undefined }, { reader, receiptTimeoutMs: 60_000 });
+  return createExternalSender(address, { getProvider: async () => forkProvider, switchToBase: async () => undefined }, { reader, getAuthorizationToken: async () => null, receiptTimeoutMs: 60_000 });
 }
 
 /**
@@ -92,7 +92,7 @@ async function privySmartWallet(options: { bundlerTransport?: (bundler: ReturnTy
       // WalletProvider's adapter: the smart account client's own transport is the bundler.
       bundlerRequest: ({ method, params }) => client.request({ method, params }),
     },
-    { reader, receiptTimeoutMs: 60_000 },
+    { reader, getAuthorizationToken: async () => null, receiptTimeoutMs: 60_000 },
   );
   return { account, sender, bundler, batches };
 }

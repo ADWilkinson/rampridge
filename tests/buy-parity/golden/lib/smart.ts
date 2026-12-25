@@ -82,7 +82,7 @@ export async function coinbaseSmartSender(client: PublicClient, fork: Rpc): Prom
           message: payload.message,
         } as never),
     },
-    { reader: client as unknown as ChainReader, receiptTimeoutMs: 120_000 },
+    { reader: client as unknown as ChainReader, getAuthorizationToken: async () => null, receiptTimeoutMs: 120_000 },
   );
   return { sender, batches, bundleTxs };
 }
