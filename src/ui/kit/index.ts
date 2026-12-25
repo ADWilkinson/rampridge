@@ -78,7 +78,6 @@ export { ScrollArea, Scrollbar, type ScrollAreaProps, type ScrollbarProps } from
 export { Sprite, spriteSize, type SpriteProps } from "./Sprite";
 export {
   SPRITES,
-  SPRITE_BASE,
   coinsSpriteFor,
   ensureSprites,
   spriteState,

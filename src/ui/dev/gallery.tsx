@@ -39,10 +39,10 @@ import {
   VolumeSlider,
   Window,
   coinsSpriteFor,
-  SPRITE_BASE,
   ensureSprites,
   formatDecimal,
   useChatPrompt,
+  useSprite,
   useSpritesReady,
   type ItemData,
 } from "@/ui/kit";
@@ -235,11 +235,12 @@ function useDemoMinimap(canvas: RefObject<HTMLCanvasElement | null>, yaw: number
 
 /** Draws the compass the way Engine.attachCompass does: the whole sprite fitted to the canvas, turned by the yaw. */
 function useDemoCompass(canvas: RefObject<HTMLCanvasElement | null>, yaw: number, enabled: boolean) {
+  const { url } = useSprite("compass");
   useEffect(() => {
     const el = canvas.current;
-    if (!enabled || !el) return;
+    if (!enabled || !el || !url) return;
     const img = new Image();
-    img.src = `${SPRITE_BASE}compass.png`;
+    img.src = url;
     img.onload = () => {
       const ctx = el.getContext("2d");
       if (!ctx) return;
@@ -258,7 +259,7 @@ function useDemoCompass(canvas: RefObject<HTMLCanvasElement | null>, yaw: number
       ctx.drawImage(img, (-img.width / 2) * scale, (-img.height / 2) * scale, img.width * scale, img.height * scale);
       ctx.restore();
     };
-  }, [canvas, yaw, enabled]);
+  }, [canvas, yaw, enabled, url]);
 }
 
 function BankWindowDemo({ onClose, children }: { onClose?: () => void; children?: ReactNode }) {

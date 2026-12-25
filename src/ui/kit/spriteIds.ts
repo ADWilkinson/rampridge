@@ -6,12 +6,15 @@
  *  - `rl`: the RuneLite `net.runelite.api.gameval.SpriteID` name (items:
  *    `ItemID`),
  *  - `bake`: the name the bake exports it under
- *    (scripts/bake/steps/sprites.ts), which is what the kit loads it by.
+ *    (scripts/bake/steps/sprites.ts), which is its name in the sprite pack. The
+ *    bake packs the sprites listed here, so run it after adding one.
  *
  * Geometry is the exported image: `w`/`h` trimmed size, `ox`/`oy` its offset
  * inside the `mw` x `mh` canvas; `avg` is the average opaque colour, used as
  * the fallback fill when the file is missing. Pure data: safe in Node.
  */
+
+import type { PackedSpriteName } from "../../lib/spritePack.generated";
 
 export interface SpriteDef {
   /** Sprite archive id (index 8), or the item id for item icons. */
@@ -20,8 +23,8 @@ export interface SpriteDef {
   frame?: number;
   /** RuneLite SpriteID / ItemID name. */
   rl: string;
-  /** Name in the bake's manifest. */
-  bake: string;
+  /** Name in the sprite pack. */
+  bake: PackedSpriteName;
   w: number;
   h: number;
   ox: number;

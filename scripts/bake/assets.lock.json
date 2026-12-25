@@ -218,6 +218,7 @@
     "public/game/sprites/orb_icon_run.png": { "bytes": 217, "sha256": "9de4413d50a77b878408ce4d357711693f5ba119293575be41817d166032cd5d" },
     "public/game/sprites/orb_icon_special.png": { "bytes": 227, "sha256": "96422a3d5aa95346bf5e0d8facb6ff693f2c4d9747f6a522178884987f3ee2df" },
     "public/game/sprites/orb_icon_walk.png": { "bytes": 233, "sha256": "ca9dc6ec55ab9d73b263bb47f23b7995b2899957e041a116f5a30124511ead33" },
+    "public/game/sprites/pack.bin": { "bytes": 138306, "sha256": "d15e8b434fb1be00a2b38eaa9b4d44085397b923b797edcb6f6e38dac15b87c2" },
     "public/game/sprites/parchment_scroll.png": { "bytes": 4772, "sha256": "7fa9735abd51b03e7def1ca291698417de980f676b8f1f22e26c188ad2c4c1e4" },
     "public/game/sprites/scrollbar_down.png": { "bytes": 308, "sha256": "913d98f6e27a77b591d7d3801a88b701bdc49ac64193745d382ac247438f831a" },
     "public/game/sprites/scrollbar_parchment_down.png": { "bytes": 298, "sha256": "d6bebf0cabdfb52bdda23a923cc6d188182bd91727388d4a1cc366a01118654d" },
