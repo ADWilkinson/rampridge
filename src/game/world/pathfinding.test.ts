@@ -63,17 +63,21 @@ describe("findPath on open ground", () => {
     expect(findPath(map, t(2, 2), t(2, 2))).toEqual([t(2, 2)]);
   });
 
-  it("breaks ties in the client's order: west before east and south before north, straight or diagonal", () => {
-    const around = (block: Tile, goal: Tile) => {
+  it("breaks ties in the client's order: W, E, S, N, SW, SE, NW, NE", () => {
+    const route = (blocks: Tile[], goal: Tile) => {
       const g = grid(9, 9);
-      g.block(block.x, block.y);
+      for (const b of blocks) g.block(b.x, b.y);
       return findPath(g.map, t(4, 4), goal);
     };
-    // Both ways round each block are equally short.
-    expect(around(t(4, 5), t(4, 7))).toEqual([t(4, 4), t(3, 4), t(3, 5), t(3, 6), t(4, 7)]);
-    expect(around(t(3, 4), t(1, 4))).toEqual([t(4, 4), t(4, 3), t(3, 3), t(2, 3), t(1, 4)]);
-    expect(around(t(4, 6), t(4, 7))).toEqual([t(4, 4), t(3, 5), t(3, 6), t(3, 7), t(4, 7)]);
-    expect(around(t(4, 2), t(4, 1))).toEqual([t(4, 4), t(3, 3), t(3, 2), t(3, 1), t(4, 1)]);
+    // Every goal has at least two equally short routes. Between them they fail if any two neighbours in the order swap.
+    expect(route([t(4, 5)], t(4, 7))).toEqual([t(4, 4), t(3, 4), t(3, 5), t(3, 6), t(4, 7)]);
+    expect(route([t(3, 4)], t(1, 4))).toEqual([t(4, 4), t(4, 3), t(3, 3), t(2, 3), t(1, 4)]);
+    expect(route([t(4, 6)], t(4, 7))).toEqual([t(4, 4), t(3, 5), t(3, 6), t(3, 7), t(4, 7)]);
+    expect(route([t(4, 2)], t(4, 1))).toEqual([t(4, 4), t(3, 3), t(3, 2), t(3, 1), t(4, 1)]);
+    expect(route([t(2, 4)], t(1, 4))).toEqual([t(4, 4), t(3, 3), t(2, 3), t(1, 3), t(1, 4)]);
+    expect(route([t(5, 3)], t(6, 2))).toEqual([t(4, 4), t(5, 4), t(6, 4), t(6, 3), t(6, 2)]);
+    expect(route([t(2, 4), t(2, 5)], t(1, 5))).toEqual([t(4, 4), t(4, 5), t(3, 6), t(2, 6), t(1, 6), t(1, 5)]);
+    expect(route([t(2, 4), t(2, 5), t(3, 3), t(4, 2), t(4, 6), t(7, 5)], t(1, 3))).toEqual([t(4, 4), t(5, 3), t(5, 2), t(5, 1), t(4, 1), t(3, 1), t(2, 2), t(1, 3)]);
   });
 
   it("caps the path at MAX_PATH_STEPS tiles", () => {

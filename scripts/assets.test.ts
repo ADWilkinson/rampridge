@@ -80,6 +80,11 @@ describe("lock, compare and copy", () => {
     expect(lock.files["public/og.png"]).toEqual({ bytes: 4, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
   });
 
+  it("agrees with the fixture's code", () => {
+    const root = fixture();
+    expect(codeProblems(root, readLock(root))).toEqual([]);
+  });
+
   it("reports missing and changed files", () => {
     const root = fixture();
     fs.rmSync(path.join(root, "public/og.png"));

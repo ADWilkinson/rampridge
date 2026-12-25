@@ -120,7 +120,7 @@ describe.skipIf(!baked)("baked actors.bin", () => {
   });
 
   it("round-trips through the encoder byte for byte", () => {
-    // The first differing byte, not toEqual: comparing 1.4 MB element by element takes vitest seconds.
+    // The first differing byte, not toEqual: comparing half a megabyte element by element takes vitest over a second.
     const again = encodeActorData(data);
     expect(again.length).toBe(bin.length);
     expect(again.findIndex((byte, i) => byte !== bin[i])).toBe(-1);

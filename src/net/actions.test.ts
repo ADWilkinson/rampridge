@@ -69,6 +69,19 @@ describe("postAct", () => {
     expect(calls.filter((c) => c.path === "/api/act")).toHaveLength(4);
   });
 
+  it("gives up after three attempts, with a wait before each retry", async () => {
+    vi.useFakeTimers();
+    replies["/api/session"]!.push(sessionReply("t1"));
+    for (const status of [502, 504, 503, 502]) replies["/api/act"]!.push(json({ ok: false, error: "busy", code: "server", now: 0 }, status));
+    const attempts = () => calls.filter((c) => c.path === "/api/act").length;
+    const sent = postAct({ type: "heartbeat" }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(attempts()).toBe(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await sent).toMatchObject({ status: 503 });
+    expect(attempts()).toBe(3);
+  });
+
   it("does not retry chat after an ambiguous failure", async () => {
     replies["/api/session"]!.push(sessionReply("t1"));
     replies["/api/act"]!.push(new TypeError("offline"));
