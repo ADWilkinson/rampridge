@@ -459,7 +459,7 @@ const director: Director = {
   say(pid, text, fx = null) {
     const name = pid === LOCAL.pid ? LOCAL.name : (CROWD.find((c) => c.pid === pid)?.name ?? pid);
     engine.showChat({ pid }, text, fx);
-    setState({ lines: appendLines(state.lines, [chatLine("public", text, { name, fx })]) });
+    setState({ lines: appendLines(state.lines, [chatLine("public", text, { name })]) });
   },
   emote: (pid, emote: EmoteId) => engine.playEmote(pid, emote),
   celebrate(pid) {
@@ -600,7 +600,6 @@ function Shell() {
       side={{
         active: s.tab,
         onChange: (tab) => setState({ tab }),
-        mobile: PHONE,
         panels: {
           inventory: (
             <InventoryPanel

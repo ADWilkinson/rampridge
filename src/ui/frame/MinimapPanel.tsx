@@ -11,9 +11,6 @@ export const MINIMAP_SIZE = { width: 145, height: 151 } as const;
 export interface MinimapPanelProps {
   /** The engine draws the map into this canvas every frame (EngineApi.attachMinimap). */
   canvasRef?: Ref<HTMLCanvasElement>;
-  /** Backing-store size of the canvas; defaults to the CSS size times devicePixelRatio. */
-  canvasWidth?: number;
-  canvasHeight?: number;
   /**
    * Camera yaw in radians for the compass needle, the engine's getCameraYaw():
    * 0 faces north and positive turns the needle clockwise on screen, the
@@ -31,7 +28,6 @@ export interface MinimapPanelProps {
   onUsdcClick?: () => void;
   /** Mouseover line for the HUD ("Toggle Run"), or null when the pointer leaves. */
   onHover?: (entry: MenuEntry | null) => void;
-  className?: string;
 }
 
 /** Whole-dollar orb label: "125", "12K", "3M". */
@@ -92,8 +88,6 @@ function Orb({ label, value, color, fill, level, icon, onClick, pressed, hover, 
  */
 export function MinimapPanel({
   canvasRef,
-  canvasWidth,
-  canvasHeight,
   compassAngle = 0,
   onCompassClick,
   runEnergy,
@@ -102,20 +96,19 @@ export function MinimapPanel({
   usdcBalance,
   onUsdcClick,
   onHover,
-  className,
 }: MinimapPanelProps) {
   const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
   const energy = Math.max(0, Math.min(100, Math.floor(runEnergy)));
   const bal = orbBalanceLabel(usdcBalance);
   const usdcLabel = usdcBalance === null ? "USDC balance: no wallet connected" : `USDC balance: ${formatDecimal(usdcBalance, 2)}`;
   return (
-    <div className={cx("rs-minimap rs-game", className)}>
+    <div className="rs-minimap rs-game">
       <div className="rs-minimap__map">
         <canvas
           ref={canvasRef}
           className="rs-minimap__canvas"
-          width={canvasWidth ?? Math.round(MINIMAP_SIZE.width * dpr)}
-          height={canvasHeight ?? Math.round(MINIMAP_SIZE.height * dpr)}
+          width={Math.round(MINIMAP_SIZE.width * dpr)}
+          height={Math.round(MINIMAP_SIZE.height * dpr)}
           aria-label="Minimap"
         />
       </div>

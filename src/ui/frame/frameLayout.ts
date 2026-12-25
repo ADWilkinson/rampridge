@@ -19,8 +19,6 @@ export interface FrameLayoutInput {
 }
 
 export interface FrameLayout {
-  /** The chatbox shows in full (always on desktop). */
-  chatOpen: boolean;
   /** The HUD is hidden (screen-record mode). */
   hudHidden: boolean;
   /** Modifier classes for `.rs-gameframe`. */
@@ -51,7 +49,7 @@ export function canHideHud(mode: LayoutMode, interfaceOpen: boolean, chatCovered
 export function frameLayout({ mode, chatExpanded, chatCovered, sideOpen, interfaceOpen = false, hudHidden = false }: FrameLayoutInput): FrameLayout {
   if (!mode.sheet) {
     const hidden = hudHidden && canHideHud(mode, interfaceOpen, chatCovered);
-    return { chatOpen: true, hudHidden: hidden, classes: hidden ? ["rs-gameframe--hud-hidden"] : [] };
+    return { hudHidden: hidden, classes: hidden ? ["rs-gameframe--hud-hidden"] : [] };
   }
   const chatOpen = chatExpanded || chatCovered;
   const classes = ["rs-gameframe--mobile"];
@@ -60,5 +58,5 @@ export function frameLayout({ mode, chatExpanded, chatCovered, sideOpen, interfa
   if (chatCovered) classes.push("rs-gameframe--chat-covered");
   if (sideOpen) classes.push("rs-gameframe--sheet-open");
   if (interfaceOpen && !mode.compact) classes.push("rs-gameframe--iface-open");
-  return { chatOpen, hudHidden: false, classes };
+  return { hudHidden: false, classes };
 }

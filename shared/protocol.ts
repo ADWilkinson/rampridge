@@ -110,7 +110,7 @@ export interface ChatRecord {
 
 /** `worlds/{id}/events/{pushId}` — verified on-chain milestones, written to every open world. */
 export interface WorldEventRecord {
-  kind: "bought" | "listed" | "sold";
+  kind: "bought" | "listed";
   pid: string | null;
   n: string;
   usdc: string;

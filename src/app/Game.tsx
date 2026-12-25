@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Appearance } from "@shared/protocol";
 import { track } from "@/lib/telemetry";
-// Submodules, not the "@/net" barrel: it re-exports the realtime client, whose Firebase SDK loads on entry (./session).
+// Not "@/net/world": it carries the Firebase SDK, which loads on entry (./session).
 import { ensureSession, getSession, type Session } from "@/net/session";
 import { serverNow, useMe } from "@/net/store";
 import { ChatPromptProvider } from "@/ui/kit";
@@ -233,7 +233,6 @@ export function Game({ runtime }: { runtime: GameRuntime }) {
         current = getSession() ?? current;
       }
       saveAppearance(appearance);
-      session.setAppearance(appearance);
       await enter(current, appearance);
       track("design_done");
       if (name === null) gameMessage("You can change your display name from the Account tab.");

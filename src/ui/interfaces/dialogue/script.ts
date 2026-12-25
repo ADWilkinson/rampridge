@@ -1,4 +1,4 @@
-import type { ChatheadSubject, InterfaceId, OpenInterface } from "@/ui/interfaces/context";
+import type { ChatheadSubject, OpenInterface } from "@/ui/interfaces/context";
 
 /**
  * Chat-head dialogue trees as plain data, so every branch can be checked in
@@ -19,11 +19,8 @@ export interface DialogueLine {
   /** NPC lines show the NPC's name on the left; player lines the player's on the right. */
   kind: "npc" | "player";
   text: string;
-  /**
-   * Drawn in red, for the one warning a player must not miss: true for the
-   * whole line, or the part of `text` to draw in red.
-   */
-  warning?: boolean | string;
+  /** The part of `text` drawn in red, for the one warning a player must not miss. */
+  warning?: string;
   next: DialogueAction;
 }
 
@@ -34,8 +31,6 @@ export interface DialogueChoice {
 
 export interface DialogueOptions {
   kind: "options";
-  /** Defaults to "Select an Option", as in the original. */
-  title?: string;
   options: readonly DialogueChoice[];
 }
 
@@ -61,54 +56,16 @@ export const MAX_OPTIONS = 5;
  */
 export const MAX_LINE_CHARS = 170;
 
-/** Every interface id the shell can open (kept complete by the type checker). */
-const INTERFACE_IDS: Record<InterfaceId, true> = {
-  bank: true,
-  exchange: true,
-  trade: true,
-  payment: true,
-  verify: true,
-  practice: true,
-  sell: true,
-  collection: true,
-  send: true,
-  receive: true,
-  dialogue: true,
-  intro: true,
-  "how-it-works": true,
-  terms: true,
-};
-
-export function isInterfaceId(value: string): value is InterfaceId {
-  return Object.prototype.hasOwnProperty.call(INTERFACE_IDS, value);
-}
-
 /** The actions a node can take next. */
 export function nodeActions(node: DialogueNode): DialogueAction[] {
   return node.kind === "options" ? node.options.map((o) => o.action) : [node.next];
 }
 
-function actionProblem(action: DialogueAction, script: DialogueScript): string | null {
-  switch (action.type) {
-    case "goto":
-      return script.nodes[action.node] ? null : `goes to missing node "${action.node}"`;
-    case "close":
-      return null;
-    case "open": {
-      const target = action.target;
-      if (!isInterfaceId(target.id)) return `opens unknown interface "${String(target.id)}"`;
-      if (target.id === "trade" && !target.target) return "opens a trade without a target";
-      if (target.id === "dialogue" && !target.name) return "opens a dialogue without an NPC name";
-      return null;
-    }
-  }
-}
-
 /**
  * Structural problems with a script, as readable strings (empty when valid):
- * missing start or targets, unknown interfaces, empty or overlong text,
- * option counts outside 1..5, duplicate labels, unreachable nodes, and nodes
- * from which the player can never leave the conversation.
+ * a missing start or target node, empty or overlong text, option counts
+ * outside 1..5, duplicate labels, unreachable nodes, and nodes from which the
+ * player can never leave the conversation.
  */
 export function validateScript(script: DialogueScript): string[] {
   const problems: string[] = [];
@@ -131,13 +88,12 @@ export function validateScript(script: DialogueScript): string[] {
     } else {
       if (!node.text.trim()) problems.push(`${id}: has no text`);
       if (node.text.length > MAX_LINE_CHARS) problems.push(`${id}: text is ${node.text.length} characters (max ${MAX_LINE_CHARS})`);
-      if (typeof node.warning === "string" && (!node.warning.trim() || !node.text.includes(node.warning))) {
+      if (node.warning !== undefined && (!node.warning.trim() || !node.text.includes(node.warning))) {
         problems.push(`${id}: its warning is not part of its text`);
       }
     }
     for (const action of nodeActions(node)) {
-      const problem = actionProblem(action, script);
-      if (problem) problems.push(`${id}: ${problem}`);
+      if (action.type === "goto" && !script.nodes[action.node]) problems.push(`${id}: goes to missing node "${action.node}"`);
     }
   }
 
@@ -174,23 +130,12 @@ export function validateScript(script: DialogueScript): string[] {
 }
 
 /**
- * A line's text split around its warning: `[before, warning, after]`, with
- * the whole text as the warning when `warning` is true and none when it is
- * absent or not part of the text.
+ * A line's text split around its warning: `[before, warning, after]`, with an
+ * empty warning when it is absent or not part of the text.
  */
 export function splitWarning(line: Pick<DialogueLine, "text" | "warning">): [string, string, string] {
-  if (line.warning === true) return ["", line.text, ""];
-  if (typeof line.warning !== "string" || !line.warning) return [line.text, "", ""];
+  if (!line.warning) return [line.text, "", ""];
   const at = line.text.indexOf(line.warning);
   if (at < 0) return [line.text, "", ""];
   return [line.text.slice(0, at), line.warning, line.text.slice(at + line.warning.length)];
-}
-
-/** Every interface a script can open, for tests and the dev harness. */
-export function scriptTargets(script: DialogueScript): OpenInterface[] {
-  const out: OpenInterface[] = [];
-  for (const node of Object.values(script.nodes)) {
-    for (const action of nodeActions(node)) if (action.type === "open") out.push(action.target);
-  }
-  return out;
 }

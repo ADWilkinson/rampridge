@@ -84,7 +84,7 @@ function HeadSlot({ element }: { element: HTMLElement }) {
   return <div ref={slot} className="npcd__headSlot" aria-hidden="true" />;
 }
 
-/** A line's text with its warning (the whole line or one part) in red. */
+/** A line's text with its warning in red. */
 function LineText({ line }: { line: DialogueLine }) {
   const [before, warning, after] = splitWarning(line);
   if (!warning) return <>{line.text}</>;
@@ -178,13 +178,12 @@ function Conversation({ script, startAt }: ScriptedDialogueProps) {
     <div ref={root} className="npcd rs-chatarea rs-game" data-node={nodeId}>
       {/* Persists across lines (the kit Dialogue remounts per line), so screen readers announce each new line. */}
       <p className="rs-visually-hidden" aria-live="polite">
-        {node.kind === "options" ? (node.title ?? "Select an Option") : `${speakerName}: ${node.text}`}
+        {node.kind === "options" ? "Select an Option" : `${speakerName}: ${node.text}`}
       </p>
       {node.kind === "options" ? (
         <Dialogue
           key={nodeId}
           kind="options"
-          title={node.title}
           options={node.options.map((o) => ({ label: o.label, onSelect: () => run(o.action) }))}
         />
       ) : (
