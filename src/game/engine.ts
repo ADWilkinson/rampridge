@@ -12,14 +12,15 @@ import {
 } from "three";
 import { decodeEffects, parseEffects, type ChatEffects } from "@shared/chat";
 import { decodePath, type Appearance, type EmoteId, type PlayerRecord, type StallSummary, type Tile } from "@shared/protocol";
+import { loadSpritePack, spritePackArrived, type SpritePack } from "@/lib/spritePack";
+import type { PackedSpriteName } from "@/lib/spritePack.generated";
 import {
   defaultAssetBase,
-  fetchJson,
   fetchJsonOptional,
   joinUrl,
   loadEngineFonts,
   loadImage,
-  loadSprite,
+  loadSpriteFrame,
   type SpriteFrame,
 } from "./assets";
 import { SoundBoard } from "./audio";
@@ -41,6 +42,7 @@ import { InputController } from "./input";
 import { BANKER_EXAMINE, BOOTH_EXAMINE, buildMenu, merchantExamine, playerExamine, stallTag, type MenuHit } from "./menu";
 import type { CharacterFactory } from "./osrs/types";
 import { CHAT_LIFETIME_MS } from "./overlay/chatEffects";
+import { ENGINE_SPRITES } from "./overlay/engineSprites";
 import { HintMemory, hintBob, nearestBanker } from "./overlay/hintArrow";
 import { CHAT_ASCENT, Overlay, TAG_ASCENT, TAG_LINE, createBubble, type ChatBubble } from "./overlay/overlay";
 import {
@@ -294,7 +296,8 @@ export class GameEngine implements Engine {
   private hoverKey = "";
   private lastMenuPoint = { x: 0, y: 0 };
   private cross: { x: number; y: number; red: boolean; startedAt: number } | null = null;
-  private crossFrames: SpriteFrame[] = [];
+  /** Filled in when the sprite pack arrives (loadSprites); a missing one isn't drawn. */
+  private readonly sprites: MinimapSprites & { cross: (SpriteFrame | null)[] } = { cross: [], compass: null, npcDot: null, playerDot: null, marker: null };
   private minimap: Minimap | null = null;
   private minimapCanvas: HTMLCanvasElement | null = null;
   private compassCanvas: HTMLCanvasElement | null = null;
@@ -381,6 +384,23 @@ export class GameEngine implements Engine {
     return this.loadPromise;
   }
 
+  /** Decodes the sprites the engine draws itself; one that fails stays missing. */
+  private async loadSprites(pack: SpritePack): Promise<void> {
+    const frame = (name: PackedSpriteName) => {
+      const sprite = pack.get(name);
+      return sprite ? loadSpriteFrame(sprite) : null;
+    };
+    const names = ENGINE_SPRITES;
+    const [cross, compass, npcDot, playerDot, marker] = await Promise.all([
+      Promise.all(names.cross.map(frame)),
+      frame(names.compass),
+      frame(names.npcDot),
+      frame(names.playerDot),
+      frame(names.marker),
+    ]);
+    Object.assign(this.sprites, { cross, compass, npcDot, playerDot, marker });
+  }
+
   private async doLoad(): Promise<void> {
     const parts = { world: 0, characters: 0, assets: 0 };
     const report = (label: string) => {
@@ -421,24 +441,13 @@ export class GameEngine implements Engine {
         report("Loading interfaces");
         return v;
       });
-    const spritesBase = joinUrl(this.assetBase, "sprites/");
+    // An engine that starts without the pack gets its sprites when a later try brings it.
+    const sprites = spritePackArrived.then((pack) => this.loadSprites(pack));
     const spriteTask = assetStep(
-      fetchJson(joinUrl(spritesBase, "manifest.json")).then(async (manifest) => {
-        const optional = (id: number) => loadSprite(spritesBase, manifest, id).catch(() => null);
-        const [cross, compass, dots, marker] = await Promise.all([
-          loadSprite(spritesBase, manifest, 299),
-          optional(169),
-          optional(300),
-          optional(422),
-        ]);
-        const minimapSprites: MinimapSprites = {
-          compass: compass?.[0] ?? null,
-          npcDot: dots?.[1] ?? null,
-          playerDot: dots?.[2] ?? null,
-          marker: marker?.[0] ?? null,
-        };
-        return { cross, minimap: minimapSprites };
-      }),
+      loadSpritePack().then(
+        () => sprites,
+        () => undefined,
+      ),
     );
     const minimapBase = joinUrl(this.assetBase, "world/");
     const minimapTask = assetStep(
@@ -452,7 +461,7 @@ export class GameEngine implements Engine {
     const fontTask = assetStep(loadEngineFonts(this.assetBase));
     const soundTask = assetStep(this.sound.load(this.assetBase));
 
-    const [world, , sprites, [minimapImage, [minimapJson, minimapIcons]]] = await Promise.all([
+    const [world, , , [minimapImage, [minimapJson, minimapIcons]]] = await Promise.all([
       worldTask,
       characterTask,
       spriteTask,
@@ -467,12 +476,11 @@ export class GameEngine implements Engine {
 
     this.world = world;
     this.scene.add(world.root);
-    this.crossFrames = sprites.cross;
     const geo = parseMinimapGeo(minimapJson, minimapImage.width, minimapImage.height) ?? SEED_MINIMAP_GEO;
     this.minimap = new Minimap(
       minimapImage,
       geo,
-      sprites.minimap,
+      this.sprites,
       (tile) => this.onMinimapWalk(tile),
       () => this.onCompassPress(),
       minimapIcons,
@@ -1684,7 +1692,7 @@ export class GameEngine implements Engine {
     const cross = this.cross;
     if (cross) {
       const elapsed = time - cross.startedAt;
-      const frame = this.crossFrames[Math.min(3, Math.floor((elapsed / CROSS_MS) * 4)) + (cross.red ? 4 : 0)];
+      const frame = this.sprites.cross[Math.min(3, Math.floor((elapsed / CROSS_MS) * 4)) + (cross.red ? 4 : 0)];
       if (elapsed >= CROSS_MS) this.cross = null;
       else if (frame) overlay.drawSprite(frame, cross.x, cross.y);
     }

@@ -43,8 +43,9 @@ from the files on disk without baking (after a new scripts/og capture).
 `scripts/deploy.sh` copies exactly these files from the checkout into the
 deploy and refuses to deploy if one is missing or different, or if the lock
 disagrees with the code (an asset the code loads by name that the lock lacks,
-`actors.bin` other than `catalog.generated.ts` describes, or a cache other
-than `shared/world-meta.json` names). `scripts/assets.ts` implements this and
+`actors.bin` or `pack.bin` other than `catalog.generated.ts` and
+`spritePack.generated.ts` describe, or a cache other than
+`shared/world-meta.json` names). `scripts/assets.ts` implements this and
 `scripts/assets.test.ts` checks the committed lock against the code in CI.
 
 ## Outputs
@@ -54,7 +55,8 @@ than `shared/world-meta.json` names). `scripts/assets.ts` implements this and
 | `collision` | `public/game/world/collision.json`, `shared/collision.json` (identical), `shared/world-meta.json` | engine pathfinding and placement, API move validation |
 | `world` | `public/game/world/varrock-west-bank.glb` | engine scene |
 | `minimap` | `public/game/world/minimap.png`, `minimap.json`, `minimap-icons/*.png` | engine minimap |
-| `sprites` | `public/game/sprites/*.png`, `manifest.json` | UI interfaces, engine click crosses |
+| `sprites` | `public/game/sprites/pack.bin`, `src/lib/spritePack.generated.ts` | UI interfaces, engine click crosses and minimap |
+| | `public/game/sprites/*.png`, `manifest.json` | bake previews and tests |
 | `fonts` | `public/game/fonts/*.ttf`, `fonts.css`, `LICENSE.md` | UI |
 | `sounds` | `public/game/sounds/*.wav`, `manifest.json`, `sources.json` | UI and engine sound |
 | `ui` | `public/game/ui/{logo,privy-logo,favicon,apple-touch-icon,icon-192,icon-512,icon-maskable-512}.png`, `public/og-coins.png` | title screen, Privy, `index.html`, web app manifest, share cards |
@@ -268,6 +270,15 @@ visible area) at (25, 5), `compass_mask` at (0, 0). `dev/bake.html?page=minimap`
 draws it.
 
 ### Sprites
+
+The site makes one request for its sprites: `pack.bin` is the PNGs it draws
+(those in `src/ui/kit/spriteIds.ts` and `src/game/overlay/engineSprites.ts`)
+laid end to end in name order, and `src/lib/spritePack.generated.ts`
+(committed) says where each lies and carries the pack's content hash, which is
+in its URL. After adding a sprite to either list, export it here if it is new,
+run `bun run bake -- --only=sprites` and commit the generated module with the
+lock. A checkout whose pack is missing or older than its code starts the game
+with flat colours in place of the sprites.
 
 `manifest.json`: `{ name: { file, w, h, offsetX, offsetY, canvasW, canvasH, id, frame } }`.
 `offsetX/offsetY` place the PNG inside the sprite's canvas, like the client's
