@@ -11,7 +11,7 @@ export interface CharacterPreview {
 }
 
 export interface CharacterPreviewOptions {
-  /** Its materials are not disposed with the preview. */
+  /** Shared with the caller, so closing the preview leaves its materials alone. */
   factory: OsrsCharacterFactory;
   /**
    * Seconds per sway cycle (left, back through the front, right and back).

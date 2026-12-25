@@ -3,7 +3,6 @@
  * baked world with simulated remote players walking random routes, two
  * merchants, a player with a stall, the minimap, a plain HTML
  * context menu and a message log. Query parameters:
- *   ?actors=seed   use the research seed models instead of the OSRS runtime
  *   ?debug=1       draw the collision grid and tile coordinates
  *   ?view=default|rotated|zoomed|title|menu   stage a view for screenshots
  *   ?players=N     number of simulated players (default 8)
