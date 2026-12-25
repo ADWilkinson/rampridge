@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { promptKeyAction, promptOutcome, type PromptKeyFocus } from "./promptKeys";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { listenForPromptSubmit, promptKeyAction, promptOutcome, type PromptKeyFocus } from "./promptKeys";
 
 const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; isComposing: boolean }> = {}) => ({
   key: k,
@@ -60,5 +61,26 @@ describe("promptOutcome", () => {
 
   it("submits text trimmed", () => {
     expect(promptOutcome("  Zezima ", "text")).toEqual({ type: "submit", value: "Zezima", amount: null });
+  });
+});
+
+describe("listenForPromptSubmit", () => {
+  it("takes the submit on the form itself, so the browser never reloads the page", () => {
+    const form = new EventTarget();
+    const submit = vi.fn();
+    const stop = listenForPromptSubmit(form, submit);
+    const event = new Event("submit", { bubbles: true, cancelable: true });
+    form.dispatchEvent(event);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+    stop();
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("is how the prompt submits: a React onSubmit never fires when the prompt opens inside the Sell form", () => {
+    const source = readFileSync(new URL("./ChatPrompt.tsx", import.meta.url), "utf8");
+    expect(source).toContain("listenForPromptSubmit(form.current");
+    expect(source).not.toMatch(/<form\b[^>]*\bonSubmit=/);
   });
 });
