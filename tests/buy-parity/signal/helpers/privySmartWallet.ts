@@ -292,7 +292,7 @@ export async function privySmartWallet(version: "1" | "1.1" = "1.1"): Promise<Pr
           message: payload.message,
         } as never),
     },
-    { reader: forkClient as unknown as ChainReader, receiptTimeoutMs: 120_000 },
+    { reader: forkClient as unknown as ChainReader, getAuthorizationToken: async () => null, receiptTimeoutMs: 120_000 },
   );
   return { sender, account, owner, operations, paymasterRequests };
 }

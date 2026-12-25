@@ -41,6 +41,8 @@ export interface ChainReader extends ReceiptSource {
 
 export interface SenderEnvironment {
   reader: ChainReader;
+  /** The login's token, the same for every wallet of the player (TxSender.getAuthorizationToken). */
+  getAuthorizationToken: () => Promise<string | null>;
   /** Called after every sendCalls attempt (success or failure), e.g. to refresh balances. */
   onSettled?: () => void;
   receiptTimeoutMs?: number;
@@ -161,6 +163,7 @@ function finishSender(core: SenderCore, env: SenderEnvironment): TxSender {
     address: core.address,
     kind: core.kind,
     sponsored: core.sponsored,
+    getAuthorizationToken: env.getAuthorizationToken,
     sendCalls,
     ...(core.userOperationStatus ? { userOperationStatus: core.userOperationStatus } : {}),
     signMessage,

@@ -74,7 +74,7 @@ it("reads the V4 signal and releases exactly the historical USDC through RampRid
     const sender = createExternalSender(
       release.from,
       { getProvider: async () => ({ request: ({ method, params }) => local.request({ method: method as never, params: params as never }) }), switchToBase: async () => undefined },
-      { reader: local as unknown as ChainReader, receiptTimeoutMs: 45_000 },
+      { reader: local as unknown as ChainReader, getAuthorizationToken: async () => null, receiptTimeoutMs: 45_000 },
     );
     await fork.fork("anvil_setBalance", [release.from, "0xde0b6b3a7640000"]);
     await fork.fork("evm_setNextBlockTimestamp", [Number(block.timestamp)]);
@@ -140,7 +140,7 @@ it("submits the exact archived V4 reservation, recovers a lost receipt and cance
     const sender = createExternalSender(historical.from, {
       getProvider: async () => ({ request: ({ method, params }) => local.request({ method: method as never, params: params as never }) }),
       switchToBase: async () => undefined,
-    }, { reader: local as unknown as ChainReader });
+    }, { reader: local as unknown as ChainReader, getAuthorizationToken: async () => null });
     const peer = createPeerClient({ sender });
     const gross = signal.amount;
     const quote: BuyQuote = {
