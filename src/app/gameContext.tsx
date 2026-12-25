@@ -286,7 +286,7 @@ let lastBankerIndex: number | null = null;
 function loadBankerNpcIds(): void {
   bankerNpcIdsLoad ??= import("@/game/world/worldMeta")
     .then(({ bundledWorldMeta, parseWorldMeta }) => {
-      bankerNpcIds = parseWorldMeta(bundledWorldMeta()).bankers.map((b) => b.npcId);
+      bankerNpcIds = parseWorldMeta(bundledWorldMeta).bankers.map((b) => b.npcId);
     })
     .catch((err: unknown) => console.warn("[chathead] world meta", err));
 }

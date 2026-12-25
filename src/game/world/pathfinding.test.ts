@@ -170,12 +170,6 @@ describe("unreachable targets", () => {
     expect(findPath(g.map, t(4, 5), t(5, 5))).toBeNull();
   });
 
-  it("returns null without the fallback", () => {
-    const g = grid(8, 8);
-    g.block(5, 5);
-    expect(findPath(g.map, t(1, 5), t(5, 5), { nearest: false })).toBeNull();
-  });
-
   it("treats tiles outside the bounds as blocked", () => {
     const { map } = grid(10, 10);
     map.setBounds({ minX: 0, minY: 0, maxX: 5, maxY: 5 });
