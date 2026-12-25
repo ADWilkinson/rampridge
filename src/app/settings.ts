@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { Appearance } from "@shared/protocol";
 import { validateAppearance } from "@shared/validate";
 import type { GameSettings } from "@/ui/frame/panels/SettingsPanel";
-import { readStored, removeStored, writeStored } from "./storage";
+import { readStored, writeStored } from "./storage";
 
 /**
  * Per-device preferences: the Settings tab, the run toggle, the character's
@@ -73,10 +73,6 @@ export function loadAppearance(): Appearance | null {
 
 export function saveAppearance(appearance: Appearance): void {
   writeStored(APPEARANCE_KEY, appearance);
-}
-
-export function forgetAppearance(): void {
-  removeStored(APPEARANCE_KEY);
 }
 
 export function introSeen(): boolean {

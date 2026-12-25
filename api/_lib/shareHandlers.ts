@@ -75,7 +75,8 @@ function png(bytes: Uint8Array, cacheControl: string): Response {
 
 export function createShareImageHandler(deps: ApiDeps): (request: Request) => Promise<Response> {
   return async (request) => {
-    const origin = requestOrigin(request);
+    // Where public files are fetched from when the function has no copy.
+    const { origin } = new URL(request.url);
     const found = await lookup(deps, request);
     if (found.record) {
       try {
@@ -92,13 +93,4 @@ export function createShareImageHandler(deps: ApiDeps): (request: Request) => Pr
       return Response.redirect(`${SITE_ORIGIN}/${CARD_FILES.fallback}`, 302);
     }
   };
-}
-
-/** Where public files are fetched from when the function has no copy: this deployment, else production. */
-function requestOrigin(request: Request): string {
-  try {
-    return new URL(request.url).origin;
-  } catch {
-    return SITE_ORIGIN;
-  }
 }

@@ -1,4 +1,5 @@
 import type { StallSummary, Tile } from "@shared/protocol";
+import { platformLabel } from "@shared/share";
 import type { MenuOption } from "./types";
 
 /**
@@ -17,30 +18,6 @@ export type MenuHit =
   | { kind: "booth"; boothIndex: number }
   | { kind: "merchant"; merchantId: string; name: string; sharesTile?: boolean }
   | { kind: "player"; pid: string; name: string; stall: StallSummary | null };
-
-const PLATFORM_NAMES: Record<string, string> = {
-  venmo: "Venmo",
-  revolut: "Revolut",
-  wise: "Wise",
-  cashapp: "Cash App",
-  "cash app": "Cash App",
-  zelle: "Zelle",
-  paypal: "PayPal",
-  monzo: "Monzo",
-  mercadopago: "Mercado Pago",
-  chime: "Chime",
-  n26: "N26",
-  alipay: "Alipay",
-  upi: "UPI",
-  monobank: "Monobank",
-  xmoney: "X Money",
-};
-
-export function platformName(platform: string): string {
-  const known = PLATFORM_NAMES[platform.toLowerCase()];
-  if (known) return known;
-  return platform.charAt(0).toUpperCase() + platform.slice(1);
-}
 
 /** Whole USDC with thousands separators, as the stack size the game would show. */
 export function formatUsdc(decimal: string): string {
@@ -61,19 +38,19 @@ export function stallTag(stall: StallSummary): string {
 
 /** Menu suffix for a stall, e.g. "(500 USDC @ 0.79 GBP, Revolut)". */
 export function stallSuffix(stall: StallSummary): string {
-  return `(${formatUsdc(stall.available)} USDC @ ${formatRate(stall.rate)} ${stall.currency.toUpperCase()}, ${platformName(stall.platform)})`;
+  return `(${formatUsdc(stall.available)} USDC @ ${formatRate(stall.rate)} ${stall.currency.toUpperCase()}, ${platformLabel(stall.platform)})`;
 }
 
 export const BANKER_EXAMINE = "Good with money.";
 export const BOOTH_EXAMINE = "The bank teller will serve you from here.";
 
 export function merchantExamine(name: string, platform: string, currency: string): string {
-  return `${name}: sells USDC for ${currency.toUpperCase()} paid by ${platformName(platform)}.`;
+  return `${name}: sells USDC for ${currency.toUpperCase()} paid by ${platformLabel(platform)}.`;
 }
 
 export function playerExamine(name: string, stall: StallSummary | null): string {
   if (!stall) return `${name}, a fellow trader.`;
-  return `${name} is selling ${formatUsdc(stall.available)} USDC for ${stall.currency.toUpperCase()} by ${platformName(stall.platform)} at ${formatRate(stall.rate)} ${stall.currency.toUpperCase()} each.`;
+  return `${name} is selling ${formatUsdc(stall.available)} USDC for ${stall.currency.toUpperCase()} by ${platformLabel(stall.platform)} at ${formatRate(stall.rate)} ${stall.currency.toUpperCase()} each.`;
 }
 
 function optionsFor(hit: MenuHit): MenuOption[] {
@@ -138,20 +115,4 @@ export function buildMenu(hits: readonly MenuHit[], floor: Tile | null): MenuOpt
     });
   }
   return above.concat(below, last);
-}
-
-/** Stable key for comparing hover results without deep equality. */
-export function optionKey(option: MenuOption): string {
-  const t = option.target;
-  const id =
-    t.kind === "banker"
-      ? t.npcIndex
-      : t.kind === "booth"
-        ? t.boothIndex
-        : t.kind === "merchant"
-          ? t.merchantId
-          : t.kind === "player"
-            ? t.pid
-            : `${t.tile.x},${t.tile.y}`;
-  return `${option.verb}|${t.kind}|${id}|${option.targetName}|${option.suffix ?? ""}`;
 }

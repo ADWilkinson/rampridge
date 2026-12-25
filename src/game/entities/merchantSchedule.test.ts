@@ -191,13 +191,16 @@ describe("merchant schedule", () => {
   it("never puts two merchants on one tile (sampled like the audit, every 500 ms for an hour)", () => {
     for (const [name, tiles] of Object.entries(AREAS)) {
       if (tiles.length < 8) continue;
-      const schedules = schedulesFor(tiles, 8);
+      const merchants = schedulesFor(tiles, 8).map((s) => ({ s, k: NaN, m: segmentMotion(map, s, 0) }));
       const t0 = 1_760_000_000_000;
       let shared = 0;
       for (let t = t0; t < t0 + 3_600_000; t += 500) {
         const seen = new Set<string>();
-        for (const s of schedules) {
-          const m = segmentMotion(map, s, segmentAt(s, t));
+        for (const merchant of merchants) {
+          // A segment's motion is the same at every sample in it, so its path is found once.
+          const k = segmentAt(merchant.s, t);
+          if (k !== merchant.k) Object.assign(merchant, { k, m: segmentMotion(map, merchant.s, k) });
+          const { m } = merchant;
           const at = m.path[positionAt(m.path, m.startedAt, m.run, t).index]!;
           if (seen.has(key(at))) shared++;
           seen.add(key(at));

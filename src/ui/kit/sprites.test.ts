@@ -1,43 +1,102 @@
-import { describe, expect, it } from "vitest";
-import { SPRITE_BASE, UI_SPRITE_IDS, UI_SPRITE_REFS, coinsSpriteFor, parseSpriteManifest } from "./sprites";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SPRITE_PACK, SPRITE_PACK_BYTES } from "@/lib/spritePack.generated";
+import { SPRITES, coinsSpriteFor, type SpriteDef } from "./spriteIds";
 
-describe("parseSpriteManifest", () => {
-  it("reads the bake's named manifest", () => {
-    const m = parseSpriteManifest({
-      close_button: { file: "close_button.png", w: 21, h: 21, id: 535, frame: 0 },
-      item_coins_1000: { file: "item_coins_1000.png", id: 995, frame: 1000 },
+/** Called when a component that reads the sprites would draw again. */
+const redraw = vi.fn();
+vi.mock("react", () => ({
+  useEffect: () => undefined,
+  useSyncExternalStore: (subscribe: (fn: () => void) => void, snapshot: () => number) => {
+    subscribe(redraw);
+    return snapshot();
+  },
+}));
+
+describe("ensureSprites", () => {
+  /** URLs whose image doesn't decode. */
+  let broken: Set<string>;
+  let online: boolean;
+  let properties: Map<string, string>;
+  let kit: typeof import("./sprites");
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    broken = new Set();
+    online = true;
+    properties = new Map();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("document", {
+      documentElement: { style: { setProperty: (k: string, v: string) => properties.set(k, v), removeProperty: (k: string) => properties.delete(k) } },
     });
-    expect(m.byName.get("close_button")).toBe(`${SPRITE_BASE}close_button.png`);
-    expect(m.byId.get("535_0")).toBe(`${SPRITE_BASE}close_button.png`);
-    expect(m.byId.get("995_1000")).toBe(`${SPRITE_BASE}item_coins_1000.png`);
+    vi.stubGlobal("fetch", async () => {
+      if (!online) throw new TypeError("Failed to fetch");
+      return new Response(new Uint8Array(SPRITE_PACK_BYTES));
+    });
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload?: () => void;
+        onerror?: () => void;
+        set src(url: string) {
+          queueMicrotask(() => (broken.has(url) ? this.onerror?.() : this.onload?.()));
+        }
+      },
+    );
+    kit = await import("./sprites");
   });
 
-  it("reads the research manifest keyed by archive id with frames", () => {
-    const m = parseSpriteManifest({ "299": { label: "cross_click", frames: [{ file: "299_0.png" }, { file: "299_1.png" }] } });
-    expect(m.byId.get("299_0")).toBe(`${SPRITE_BASE}299_0.png`);
-    expect(m.byId.get("299_1")).toBe(`${SPRITE_BASE}299_1.png`);
+  const statuses = () => new Set((Object.keys(SPRITES) as (keyof typeof SPRITES)[]).map((name) => kit.spriteState(name).status));
+
+  it("loads every sprite and publishes it as a CSS property", async () => {
+    expect(statuses()).toEqual(new Set(["pending"]));
+    await kit.ensureSprites();
+    expect(statuses()).toEqual(new Set(["ok"]));
+    expect(properties.size).toBe(Object.keys(SPRITES).length);
+    expect(properties.get("--spr-compass")).toBe(`url("${kit.spriteState("compass").url}")`);
   });
 
-  it("reads arrays, id_frame keys, RuneLite names and absolute paths", () => {
-    expect(parseSpriteManifest([{ id: 1017, frame: 0, file: "/x/chat.png" }]).byId.get("1017_0")).toBe("/x/chat.png");
-    expect(parseSpriteManifest({ "1031_0": { file: "side.png" } }).byId.get("1031_0")).toBe(`${SPRITE_BASE}side.png`);
-    expect(parseSpriteManifest({ sprites: { "CloseButtons._1": "hover.png" } }).byId.get("536_0")).toBe(`${SPRITE_BASE}hover.png`);
+  it("marks the sprites missing when the pack can't be loaded, and fills them in on a later call", async () => {
+    online = false;
+    expect(kit.useSpritesReady()).toBe(false);
+    await kit.ensureSprites();
+    expect(statuses()).toEqual(new Set(["missing"]));
+    expect(properties.size).toBe(0);
+    expect(kit.useSpritesReady()).toBe(true);
+
+    online = true;
+    redraw.mockClear();
+    await kit.ensureSprites();
+    expect(redraw).toHaveBeenCalled();
+    expect(statuses()).toEqual(new Set(["ok"]));
+    expect(properties.size).toBe(Object.keys(SPRITES).length);
   });
 
-  it("tolerates junk", () => {
-    expect(parseSpriteManifest(null).byId.size).toBe(0);
-    expect(parseSpriteManifest({ a: 3, b: { nope: true } }).byName.size).toBe(0);
+  it("tries a sprite whose image failed again, and only that one", async () => {
+    const { loadSpritePack } = await import("@/lib/spritePack");
+    const url = (await loadSpritePack()).get("compass")!.url;
+    broken.add(url);
+    await kit.ensureSprites();
+    expect(kit.spriteState("compass").status).toBe("missing");
+    const minimap = kit.spriteState("minimapFrame");
+    expect(minimap.status).toBe("ok");
+
+    broken.clear();
+    await kit.ensureSprites();
+    expect(kit.spriteState("compass")).toMatchObject({ status: "ok", url });
+    expect(kit.spriteState("minimapFrame")).toBe(minimap);
   });
 });
 
-describe("registry", () => {
-  it("lists every referenced sprite once with unique names", () => {
-    const names = UI_SPRITE_REFS.map((r) => r.name);
-    expect(new Set(names).size).toBe(names.length);
-    expect(UI_SPRITE_IDS).toContain(535);
-    expect(UI_SPRITE_IDS).not.toContain(995);
+describe("SPRITES", () => {
+  it("has the geometry of the baked images", () => {
+    for (const { bake, w, h, ox, oy, mw, mh } of Object.values(SPRITES) as SpriteDef[]) {
+      expect([w, h, ox, oy, mw, mh], bake).toEqual(SPRITE_PACK[bake].slice(2));
+    }
   });
+});
 
+describe("coinsSpriteFor", () => {
   it("picks the coins pile the client draws for a stack", () => {
     expect(coinsSpriteFor(1)).toBe("itemCoins1");
     expect(coinsSpriteFor(4)).toBe("itemCoins4");

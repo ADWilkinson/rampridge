@@ -8,7 +8,6 @@
     "setup": "tsx setup.ts",
     "fetch-cache": "tsx fetch-cache.ts",
     "fetch-fonts": "tsx fetch-fonts.ts",
-    "optimize-png": "tsx optimize-png.ts",
     "shoot": "tsx preview/shoot.ts",
     "typecheck": "../../node_modules/.bin/tsc -p tsconfig.json --noEmit"
   },

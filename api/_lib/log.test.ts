@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   agentsPath,
@@ -8,7 +7,6 @@ import {
   errorCountPath,
   errorsPath,
   ERRORS_PER_DAY,
-  FUNNEL_EVENTS,
   LOG_BUCKET,
   LOG_MAX_BYTES,
   logBucketPath,
@@ -138,13 +136,6 @@ describe("funnel counters", () => {
     expect(metrics()).toBeNull();
     expect(storedErrors()).toEqual([]);
     expect(db.read(agentsPath(today()))).toEqual({ bot: 1 });
-  });
-
-  it("lists the same events as the client", () => {
-    // Read as text: the browser module is typed for the DOM, which the server's tsconfig does not load.
-    const source = readFileSync(new URL("../../src/lib/telemetry.ts", import.meta.url), "utf8");
-    const list = /export const FUNNEL_EVENTS = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
-    expect([...list.matchAll(/"([a-z_]+)"/g)].map((m) => m[1])).toEqual([...FUNNEL_EVENTS]);
   });
 });
 

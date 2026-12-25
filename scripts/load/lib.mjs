@@ -90,7 +90,7 @@ export function countingProxy(target) {
   const sockets = [];
   const totals = { down: 0, up: 0, frames: 0 };
   const server = net.createServer((client) => {
-    const entry = { down: 0, up: 0, frames: 0, openedAt: Date.now(), closedAt: null };
+    const entry = { down: 0 };
     sockets.push(entry);
     const upstream = net.connect(port, host);
     let headerDone = false;
@@ -118,7 +118,6 @@ export function countingProxy(target) {
         }
         if (pending[1] & 0x80) offset += 4;
         if (pending.length < offset + len) return;
-        entry.frames++;
         totals.frames++;
         pending = pending.subarray(offset + len);
       }
@@ -128,14 +127,10 @@ export function countingProxy(target) {
       totals.down += chunk.length;
       countFrames(chunk);
     });
-    client.on("data", (chunk) => {
-      entry.up += chunk.length;
-      totals.up += chunk.length;
-    });
+    client.on("data", (chunk) => (totals.up += chunk.length));
     upstream.pipe(client);
     client.pipe(upstream);
     const close = () => {
-      entry.closedAt ??= Date.now();
       client.destroy();
       upstream.destroy();
     };
@@ -272,19 +267,9 @@ export async function subscribeWorld(name, proxyPort, counters, worldId = worlds
   db.connectDatabaseEmulator(database, "127.0.0.1", proxyPort);
   const players = new Map();
   const unsubscribes = [];
-  let offset = 0;
-  let connectedAt = null;
   const count = (kind) => {
     counters[kind] = (counters[kind] ?? 0) + 1;
   };
-  unsubscribes.push(
-    db.onValue(db.ref(database, ".info/connected"), (snap) => {
-      if (snap.val() === true) connectedAt ??= Date.now();
-    }),
-    db.onValue(db.ref(database, ".info/serverTimeOffset"), (snap) => {
-      if (typeof snap.val() === "number") offset = snap.val();
-    }),
-  );
   const playersRef = db.ref(database, worlds.playersPath(worldId));
   unsubscribes.push(
     db.onChildAdded(playersRef, (snap) => {
@@ -309,8 +294,6 @@ export async function subscribeWorld(name, proxyPort, counters, worldId = worlds
   }
   return {
     players,
-    serverNow: () => Date.now() + offset,
-    connected: () => connectedAt !== null,
     async stop() {
       for (const unsubscribe of unsubscribes) unsubscribe();
       db.goOffline(database);

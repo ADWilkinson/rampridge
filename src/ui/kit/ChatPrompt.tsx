@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { filterAmountKeystrokes } from "./amount";
 import { StoneButton } from "./buttons";
 import { cx } from "./cx";
@@ -168,7 +168,8 @@ export function ChatboxPrompt({ request, onDone, className }: ChatboxPromptProps
   const handlers = useRef({ submit, setValue });
   handlers.current = { submit, setValue };
 
-  useEffect(() => (form.current ? listenForPromptSubmit(form.current, () => handlers.current.submit()) : undefined), []);
+  // Before the prompt is painted, so no submit can come first and reload the page.
+  useLayoutEffect(() => (form.current ? listenForPromptSubmit(form.current, () => handlers.current.submit()) : undefined), []);
 
   useEffect(() => {
     trackKeyboardFocus();

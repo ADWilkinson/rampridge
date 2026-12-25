@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { ChatPromptProvider, useChatPrompt } from "@/ui/kit/ChatPrompt";
 import { cx } from "@/ui/kit/cx";
 import { useEscapeLayer, useLayoutMode } from "@/ui/kit/hooks";
+import { isTextField } from "@/ui/kit/promptKeys";
 import { Chatbox, type ChatboxProps } from "./Chatbox";
-import { ClickBlocker } from "./ClickBlocker";
 import { canHideHud, frameLayout } from "./frameLayout";
 import { HudVisibilityContext, hudKeyAction, type HudVisibility } from "./hud";
 import { HudHoverContext } from "./hudHover";
@@ -18,8 +18,8 @@ export interface GameFrameProps {
   /** The engine's `hover` event payload. */
   hover?: { first: MenuEntry; more: number } | null;
   minimap: MinimapPanelProps;
-  chat: ChatboxProps;
-  side: SidePanelProps;
+  chat: Omit<ChatboxProps, "mobile" | "expanded" | "onExpandedChange">;
+  side: Omit<SidePanelProps, "mobile">;
   /** Open interfaces (Window, ParchmentScroll...), centred above the chatbox. */
   interfaces?: ReactNode;
   /** The open Choose Option menu (a <ContextMenu/>), drawn above everything. */
@@ -47,7 +47,7 @@ export interface GameFrameProps {
  * Desktop players can hide the HUD to film the bank (Alt+H, or Settings);
  * H or Esc brings it back, and so does any interface or chatbox question.
  * On monitors of 2200x1200 CSS pixels and up the HUD and interfaces draw at
- * 2x (--rs-ui-zoom in styles/tokens.css, UI_ZOOM_QUERY in kit/layout.ts).
+ * 2x (--rs-ui-zoom in styles/tokens.css).
  */
 export function GameFrame(props: GameFrameProps) {
   return (
@@ -70,10 +70,6 @@ function useHasChildren(ref: RefObject<HTMLElement | null>): boolean {
     return () => mo.disconnect();
   }, [ref]);
   return has;
-}
-
-function isTextField(el: EventTarget | null): boolean {
-  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 }
 
 /** How long the "Interface hidden" hint shows after hiding the HUD. */
@@ -178,7 +174,7 @@ function GameFrameLayout({ viewport, hover = null, minimap, chat, side, interfac
         )}
       >
         <div className="rs-gameframe__viewport">{viewport}</div>
-        {blocking && <ClickBlocker className="rs-gameframe__blocker" />}
+        {blocking && <div className="rs-gameframe__blocker" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()} />}
         {!mode.sheet && !hudHidden && <MouseoverText first={first} more={more} className="rs-gameframe__mouseover" />}
         {!contained && (
           <p className="rs-gameframe__hud-hint rs-b12 rs-shadow" role="status">

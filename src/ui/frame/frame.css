@@ -275,15 +275,12 @@
  * The 51x51 COMPASS sprite at 1:1 with its middle pixel (25, 25) on the
  * hole's (16, 16), turning about that pixel, as the client draws it.
  */
-.rs-minimap__needle,
-.rs-minimap__compass-canvas {
+.rs-minimap__needle {
   position: absolute;
   left: -9px;
   top: -9px;
   width: 51px;
   height: 51px;
-}
-.rs-minimap__needle {
   display: block;
   transform-origin: 25.5px 25.5px;
 }
@@ -436,10 +433,6 @@
 }
 .rs-chat__news {
   color: var(--rs-chat-news);
-}
-.rs-chat__private {
-  color: var(--rs-chat-private);
-  text-shadow: var(--rs-shadow);
 }
 .rs-chat__sep {
   position: absolute;

@@ -5,8 +5,7 @@
  * decoded locs and the client's own collision logic (vendored rs-map-viewer
  * SceneBuilder + CollisionMap), then cross-checked with assertions.
  *
- * Writes public/game/world/collision.json, shared/collision.json (identical)
- * and shared/world-meta.json.
+ * Writes shared/collision.json and shared/world-meta.json.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -28,7 +27,7 @@ import {
   walkable,
 } from "../lib/grid";
 import { type RawLoc, decodeLocsInRect } from "../lib/locs";
-import { BAKE_DIR, SHARED_DIR, WORLD_DIR, rel, writeIfChanged, writeJson } from "../lib/paths";
+import { BAKE_DIR, SHARED_DIR, rel, writeIfChanged, writeJson } from "../lib/paths";
 import { ENTRY_CLEARANCE, merchantTiles, spawnTiles } from "../lib/placement";
 import {
   CORE,
@@ -72,9 +71,7 @@ export interface WorldMeta {
   cache: { name: string; revision: number; timestamp: string };
   origin: Tile;
   floorHeight: number;
-  exported: Rect;
   bounds: Rect;
-  interior: Rect;
   indoors: number[];
   heightMap: { originX: number; originY: number; width: number; height: number; values: number[] };
   spawn: Tile[];
@@ -109,7 +106,6 @@ export interface WorldMeta {
     outside: Tile[];
     edge: Dir;
   }[];
-  landmarks: { locId: number; name: string; tile: Tile; size: [number, number] }[];
   collision: {
     flags: Record<string, number>;
     blocked: number;
@@ -373,21 +369,6 @@ export async function bakeCollision(cache: BakeCache): Promise<{ grid: Collision
     );
   }
 
-  // ---- landmarks (named solid locs inside) ---------------------------------
-  const landmarks = locs
-    .filter((l) => (l.type === LocModelType.NORMAL || l.type === LocModelType.NORMAL_DIAGIONAL) && inRect(interior, l.x, l.y))
-    .map((l) => {
-      const t = locTypes.load(l.id);
-      const swap = l.rotation % 2 === 1;
-      return {
-        locId: resolvedId(l),
-        name: nameOf(l),
-        tile: { x: l.x, y: l.y },
-        size: (swap ? [t.sizeY, t.sizeX] : [t.sizeX, t.sizeY]) as [number, number],
-      };
-    })
-    .filter((l) => l.name !== "null");
-
   // ---- heights -------------------------------------------------------------
   const heights = scene.tileHeights[0]!;
   const values: number[] = [];
@@ -423,9 +404,7 @@ export async function bakeCollision(cache: BakeCache): Promise<{ grid: Collision
     cache: { name: cache.info.name, revision: cache.info.revision, timestamp: cache.info.timestamp },
     origin: { x: ORIGIN.x, y: ORIGIN.y },
     floorHeight,
-    exported: { ...CORE },
     bounds,
-    interior,
     indoors,
     heightMap: { originX: CORE.minX, originY: CORE.minY, width: width + 1, height: height + 1, values },
     spawn,
@@ -433,7 +412,6 @@ export async function bakeCollision(cache: BakeCache): Promise<{ grid: Collision
     booths,
     merchantArea,
     doors,
-    landmarks,
     collision: {
       flags: Object.fromEntries(Object.entries(FLAG)),
       blocked: BLOCKED,
@@ -462,10 +440,9 @@ export async function bakeCollision(cache: BakeCache): Promise<{ grid: Collision
     }
   }
 
-  writeJson(path.join(WORLD_DIR, "collision.json"), grid);
   writeJson(path.join(SHARED_DIR, "collision.json"), grid);
   writeJson(path.join(SHARED_DIR, "world-meta.json"), meta);
-  console.log(`  collision ${width}x${height} -> ${rel(path.join(WORLD_DIR, "collision.json"))} + ${rel(path.join(SHARED_DIR, "collision.json"))}`);
+  console.log(`  collision ${width}x${height} -> ${rel(path.join(SHARED_DIR, "collision.json"))}`);
   console.log(
     `  world-meta: ${booths.length} booths, ${bankers.length} bankers, ${spawn.length} spawn, ${merchantArea.length} merchant tiles, ${doors.length} doors -> ${rel(path.join(SHARED_DIR, "world-meta.json"))}`,
   );

@@ -62,7 +62,7 @@
       ]
     },
     {
-      "source": "/game/((?!actors/).*)",
+      "source": "/game/((?!actors/|sprites/pack.bin).*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -71,7 +71,7 @@
       ]
     },
     {
-      "source": "/game/actors/(.*)",
+      "source": "/game/(actors/.*|sprites/pack.bin)",
       "headers": [
         {
           "key": "Cache-Control",

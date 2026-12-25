@@ -29,7 +29,7 @@ describe("createInterfaceLoader", () => {
       buyAttempts += 1;
       return buyAttempts === 1
         ? Promise.reject(new TypeError("Failed to fetch dynamically imported module"))
-        : Promise.resolve({ interfaces: { exchange: Exchange }, useBuyOrderEvents, chatboxInterfaces: [] } as unknown as LoadedModule);
+        : Promise.resolve({ interfaces: { exchange: Exchange }, useBuyOrderEvents } as unknown as LoadedModule);
     });
     const loader = createInterfaceLoader({ "/a/bank/index.ts": bank, "/a/buy/index.ts": buy }, ["useBuyOrderEvents"], { log: quiet });
 

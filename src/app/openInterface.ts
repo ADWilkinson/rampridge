@@ -7,16 +7,8 @@ import type { InterfaceId, OpenInterface } from "@/ui/interfaces/context";
  * without stale closures.
  */
 
-/**
- * Interfaces drawn in the chatbox (chat-head dialogues), like the original;
- * everything else is a centred window. Modules can add ids by exporting
- * `chatboxInterfaces`.
- */
-const chatboxIds = new Set<InterfaceId>(["dialogue", "intro"]);
-
-export function registerChatboxInterfaces(ids: Iterable<InterfaceId>): void {
-  for (const id of ids) chatboxIds.add(id);
-}
+/** Interfaces drawn in the chatbox (chat-head dialogues), like the original; everything else is a centred window. */
+const chatboxIds: ReadonlySet<InterfaceId> = new Set<InterfaceId>(["dialogue", "intro"]);
 
 export function placementOf(id: InterfaceId): "chat" | "window" {
   return chatboxIds.has(id) ? "chat" : "window";

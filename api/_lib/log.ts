@@ -21,6 +21,8 @@
 import { createHash } from "node:crypto";
 import { ServerValue } from "firebase-admin/database";
 import { isReferrerClass, type ReferrerClass } from "../../shared/referrer.js";
+import { ERROR_KINDS, FUNNEL_EVENTS, type ClientErrorReport, type ErrorKind, type FunnelEvent } from "../../shared/telemetry.js";
+import { isRecord } from "../../shared/validate.js";
 import type { Db } from "./db.js";
 import type { ApiDeps } from "./deps.js";
 import { assertSameSite, badRequest, clientIp, rateLimited, readJson, withErrors } from "./http.js";
@@ -28,62 +30,10 @@ import { scrubStack, scrubText, uaClass } from "./logScrub.js";
 import { hashIp, takeToken } from "./ratelimit.js";
 import type { BucketSpec, TokenBucket } from "./ratelimit.js";
 
-/** Funnel steps the client may count. Mirrors FUNNEL_EVENTS in src/lib/telemetry.ts (a test keeps them equal). */
-export const FUNNEL_EVENTS = [
-  "page_view",
-  "play",
-  "design_done",
-  "login",
-  "quote",
-  "signal_ok",
-  "signal_fail",
-  "verify_start",
-  "fulfil_ok",
-  "fulfil_fail",
-  "sell_start",
-  "deposit_ok",
-  "deposit_fail",
-  "share_click",
-  "gas_fail",
-  "send_ok",
-  "send_fail",
-  "send_unconfirmed",
-  "practice_start",
-  "practice_done",
-] as const;
-export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 const FUNNEL_SET: ReadonlySet<string> = new Set(FUNNEL_EVENTS);
 
 /** Counted by the server for every error report; not sendable as an event. */
 export const CLIENT_ERROR_METRIC = "client_error";
-
-export const ERROR_KINDS = ["error", "rejection", "report"] as const;
-export type ErrorKind = (typeof ERROR_KINDS)[number];
-
-/** One batch from a page. Short keys keep beacons small. */
-export interface LogBatch {
-  v: 1;
-  /** Build id: the entry chunk's name, e.g. "index-B3x9aQ1z". */
-  b?: string;
-  /** Funnel counts since the last batch. */
-  e?: Partial<Record<FunnelEvent, number>>;
-  /** Where the visit came from, with the page view. */
-  r?: ReferrerClass;
-  /** Client errors since the last batch. */
-  x?: ClientErrorReport[];
-}
-
-export interface ClientErrorReport {
-  k: ErrorKind;
-  /** Message. */
-  m: string;
-  /** Stack. */
-  s?: string;
-  /** location.pathname. */
-  p?: string;
-  /** Code-supplied context for report() calls, e.g. "fulfil". */
-  c?: string;
-}
 
 /** `ops/errors/{day}/{key}`. */
 export interface StoredClientError {
@@ -137,10 +87,6 @@ export interface ParsedBatch {
   referrer: ReferrerClass | null;
   events: Array<[FunnelEvent, number]>;
   errors: ClientErrorReport[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

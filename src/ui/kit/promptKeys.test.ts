@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
-import { listenForPromptSubmit, promptKeyAction, promptOutcome, type PromptKeyFocus } from "./promptKeys";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isTextField, listenForPromptSubmit, promptKeyAction, promptOutcome, typingGoesToChat, type PromptKeyFocus } from "./promptKeys";
 
 const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; isComposing: boolean }> = {}) => ({
   key: k,
@@ -11,6 +11,43 @@ const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altK
 });
 const clickedButton: PromptKeyFocus = { inPrompt: false, inTextField: false, keyboardControl: false };
 const tabbedButton: PromptKeyFocus = { inPrompt: false, inTextField: false, keyboardControl: true };
+
+describe("typing with a control focused", () => {
+  class FakeElement {
+    isContentEditable = false;
+    type: string;
+    constructor(type = "") {
+      this.type = type;
+    }
+  }
+  class FakeInput extends FakeElement {}
+  class FakeButton extends FakeElement {}
+  const element = (el: FakeElement) => el as unknown as Element;
+
+  beforeEach(() => {
+    vi.stubGlobal("HTMLElement", FakeElement);
+    vi.stubGlobal("HTMLInputElement", FakeInput);
+    vi.stubGlobal("HTMLButtonElement", FakeButton);
+    vi.stubGlobal("HTMLTextAreaElement", class extends FakeElement {});
+    vi.stubGlobal("HTMLSelectElement", class extends FakeElement {});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("goes to chat after a click on a checkbox or a button, except the Space that presses it", () => {
+    for (const control of [element(new FakeInput("checkbox")), element(new FakeButton("button"))]) {
+      expect(isTextField(control)).toBe(false);
+      expect(typingGoesToChat("h", control)).toBe(true);
+      expect(typingGoesToChat(" ", control)).toBe(false);
+    }
+    expect(typingGoesToChat(" ", null)).toBe(true);
+    expect(typingGoesToChat("Enter", null)).toBe(false);
+  });
+
+  it("stays in a text field", () => {
+    expect(isTextField(element(new FakeInput("text")))).toBe(true);
+    expect(typingGoesToChat("h", element(new FakeInput("text")))).toBe(false);
+  });
+});
 
 describe("promptKeyAction", () => {
   it("routes typing to the prompt after a click moved focus to an interface button", () => {
@@ -80,7 +117,8 @@ describe("listenForPromptSubmit", () => {
 
   it("is how the prompt submits: a React onSubmit never fires when the prompt opens inside the Sell form", () => {
     const source = readFileSync(new URL("./ChatPrompt.tsx", import.meta.url), "utf8");
-    expect(source).toContain("listenForPromptSubmit(form.current");
+    expect(source).toContain("useLayoutEffect(() => (form.current ? listenForPromptSubmit(form.current");
+    expect(source).toMatch(/<form\b[^>]*\bref=\{form\}/);
     expect(source).not.toMatch(/<form\b[^>]*\bonSubmit=/);
   });
 });

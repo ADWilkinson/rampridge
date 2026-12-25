@@ -26,16 +26,11 @@ const ZIP_SHA256 = "aebff4ab4633aad9552e6ba7df5f85466707be673760613daa7a2463f398
 
 /** The faces RampRidge uses, from the zip's ttf/ directory, with their SHA-256. */
 export const RUNESTAR_FONTS: Readonly<Record<string, string>> = {
-  "RuneScape-Barbarian-Assault.ttf": "3d0616cafb6186347bdd9cc3754e77f785fa5ae55d76256ca6e9c5e5362adb9c",
   "RuneScape-Bold-12.ttf": "923b3dfad56e554859e9d0dde111956ff767ed38f20dba58cf6ce36694493ba6",
-  "RuneScape-Fairy-Large.ttf": "6f4edb51c5890d572c013302c350f18f84f8bc23c5d1819f049947f12022f40c",
-  "RuneScape-Fairy.ttf": "cfe7a6b8c4103e51869a1e3ae8dec831d3808bbdebd07d1ffc4e1c110ff1a49b",
   "RuneScape-Plain-11.ttf": "347b37ae9947ba8fcaba4dbc759f294531ea79ca65186768fc7babd3d46d5af0",
   "RuneScape-Plain-12.ttf": "a4bb4b07cbbad7a25d8f4b801882dcd9a01a156c8eb1c1da068d8700077ad90c",
   "RuneScape-Quill-8.ttf": "aeee13731f38975b47ef286a592fead443fde5b779542482de81ccccaeb9dc52",
-  "RuneScape-Quill-Caps.ttf": "b1a12808cf7cb04d06bfb9251eadd60bf17e7ce5de1710c5bbf908b8f76ecf80",
   "RuneScape-Quill.ttf": "44a5bdbeb3236e9266e183c65b1344f4be6cf950956877382d3cb022fa072c35",
-  "RuneScape-Surok.ttf": "258d2d74e224522e04632039c62769c487f3274b6bd45e5b982a28c11e43f078",
 };
 
 export const RUNESTAR_FONTS_DIR = path.join(REPO_DIR, ".cache/runestar-fonts", RUNESTAR_RELEASE);

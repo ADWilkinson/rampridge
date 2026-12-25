@@ -151,15 +151,6 @@ export class Actor {
     this.root.rotation.y = yaw;
   }
 
-  /** Swaps the model (appearance rebuilt by a new handle). */
-  replaceHandle(handle: CharacterHandle): void {
-    this.root.remove(this.handle.object);
-    this.handle.dispose();
-    this.handle = handle;
-    this.root.add(handle.object);
-    this.locomotion = null;
-  }
-
   /** The tile currently occupied (last reached). */
   currentTile(): Tile {
     const p = this.motion.path[this.sample.index] ?? this.motion.path[0];

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { UI_ZOOM, UI_ZOOM_QUERY, layoutMode, uiZoomFor } from "@/ui/kit/layout";
+import { layoutMode } from "@/ui/kit/layout";
 import { canHideHud, frameLayout } from "./frameLayout";
 
 const desktop = layoutMode(false, false);
@@ -11,18 +11,16 @@ const closed = { chatExpanded: false, chatCovered: false, sideOpen: false };
 
 describe("frameLayout", () => {
   it("adds nothing on desktop, where the chatbox always shows", () => {
-    expect(frameLayout({ mode: desktop, ...closed, chatCovered: true, sideOpen: true })).toEqual({ chatOpen: true, hudHidden: false, classes: [] });
+    expect(frameLayout({ mode: desktop, ...closed, chatCovered: true, sideOpen: true })).toEqual({ hudHidden: false, classes: [] });
   });
 
   it("keeps the phone chatbox to one line until opened or covered", () => {
-    expect(frameLayout({ mode: portrait, ...closed })).toEqual({ chatOpen: false, hudHidden: false, classes: ["rs-gameframe--mobile"] });
+    expect(frameLayout({ mode: portrait, ...closed })).toEqual({ hudHidden: false, classes: ["rs-gameframe--mobile"] });
     expect(frameLayout({ mode: portrait, ...closed, chatExpanded: true }).classes).toEqual(["rs-gameframe--mobile", "rs-gameframe--chat-open"]);
   });
 
   it("opens the chatbox for a prompt or dialogue so interfaces refit above it", () => {
-    const layout = frameLayout({ mode: portrait, ...closed, chatCovered: true });
-    expect(layout.chatOpen).toBe(true);
-    expect(layout.classes).toEqual(["rs-gameframe--mobile", "rs-gameframe--chat-open", "rs-gameframe--chat-covered"]);
+    expect(frameLayout({ mode: portrait, ...closed, chatCovered: true }).classes).toEqual(["rs-gameframe--mobile", "rs-gameframe--chat-open", "rs-gameframe--chat-covered"]);
   });
 
   it("marks an open side sheet so it draws above interfaces", () => {
@@ -49,7 +47,7 @@ describe("frameLayout", () => {
   });
 
   it("hides the HUD on desktop when asked, unless an interface is open or the chatbox asks something", () => {
-    expect(frameLayout({ mode: desktop, ...closed, hudHidden: true })).toEqual({ chatOpen: true, hudHidden: true, classes: ["rs-gameframe--hud-hidden"] });
+    expect(frameLayout({ mode: desktop, ...closed, hudHidden: true })).toEqual({ hudHidden: true, classes: ["rs-gameframe--hud-hidden"] });
     expect(frameLayout({ mode: desktop, ...closed, hudHidden: true, interfaceOpen: true }).hudHidden).toBe(false);
     expect(frameLayout({ mode: desktop, ...closed, hudHidden: true, chatCovered: true }).hudHidden).toBe(false);
     expect(frameLayout({ mode: desktop, ...closed, hudHidden: false }).classes).toEqual([]);
@@ -65,19 +63,7 @@ describe("frameLayout", () => {
   });
 });
 
-describe("big-monitor zoom", () => {
-  it("doubles the interface from 2200x1200 CSS pixels", () => {
-    expect(uiZoomFor(2560, 1440)).toBe(UI_ZOOM);
-    expect(uiZoomFor(2200, 1200)).toBe(2);
-    expect(uiZoomFor(2199, 1440)).toBe(1);
-    expect(uiZoomFor(2560, 1199)).toBe(1);
-    expect(uiZoomFor(1920, 1080)).toBe(1);
-  });
-
-  it("uses the same query in the stylesheet as in layout.ts", () => {
-    const css = readFileSync(path.resolve(__dirname, "../../styles/tokens.css"), "utf8");
-    expect(css).toContain(`@media ${UI_ZOOM_QUERY} {`);
-    expect(css).toMatch(new RegExp(`--rs-ui-zoom: ${UI_ZOOM};`));
-  });
+it("doubles the interface on big monitors", () => {
+  const css = readFileSync(path.resolve(__dirname, "../../styles/tokens.css"), "utf8");
+  expect(css).toMatch(/@media \(min-width: 2200px\) and \(min-height: 1200px\) \{\s*:root \{\s*--rs-ui-zoom: 2;/);
 });
-
