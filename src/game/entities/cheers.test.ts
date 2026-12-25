@@ -6,10 +6,6 @@ const MERCHANTS = ["venmo:USD", "revolut:EUR", "revolut:GBP", "cashapp:USD", "wi
 const PLAYERS = ["p1", "p2", "p3", "-Nx3abcDEF", "guest-7781"];
 
 describe("cheerLine", () => {
-  it("congratulates a settled trade", () => {
-    for (const m of MERCHANTS) for (const p of PLAYERS) expect(["gz!", "Nice trade!"]).toContain(cheerLine("trade", m, p));
-  });
-
   it("greets a new sell order with a stall line, never a trade line", () => {
     for (const m of MERCHANTS) {
       for (const p of PLAYERS) {

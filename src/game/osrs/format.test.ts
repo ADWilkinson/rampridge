@@ -120,7 +120,10 @@ describe.skipIf(!baked)("baked actors.bin", () => {
   });
 
   it("round-trips through the encoder byte for byte", () => {
-    expect(encodeActorData(data)).toEqual(bin);
+    // The first differing byte, not toEqual: comparing half a megabyte element by element takes vitest over a second.
+    const again = encodeActorData(data);
+    expect(again.length).toBe(bin.length);
+    expect(again.findIndex((byte, i) => byte !== bin[i])).toBe(-1);
   });
 
   it("offers selectable kits for every slot of both body types", () => {
@@ -151,7 +154,7 @@ describe.skipIf(!baked)("baked actors.bin", () => {
       expect(m.x).toHaveLength(m.vertexCount);
       expect(m.skins).toHaveLength(m.vertexCount);
       expect(m.colors).toHaveLength(m.faceCount);
-      for (const idx of [m.a, m.b, m.c]) for (const v of idx) expect(v).toBeLessThan(m.vertexCount);
+      for (const idx of [m.a, m.b, m.c]) expect(idx.findIndex((v) => v >= m.vertexCount), `model ${m.id}`).toBe(-1);
     }
   });
 

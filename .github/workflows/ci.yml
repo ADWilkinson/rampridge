@@ -1,4 +1,4 @@
-# Typecheck, lint, tests and the production build on every push and pull request.
+# Typecheck, lint, tests and the production build on every pull request and every push to main.
 # Needs no secrets and deploys nothing. The game assets are not in the repository
 # (they are Jagex's), so the tests that read them are skipped here; the fork and
 # parity suites need RPC keys and run outside CI.
@@ -6,6 +6,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -15,18 +16,35 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Between them the two jobs run every step of `bun run check`: a step added there belongs in one of these too.
+# --bun runs vite, vitest and tsc on Bun instead of the runner's preinstalled Node.
 jobs:
-  check:
-    name: bun run check
+  build:
+    name: typecheck, lint and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
-      # --bun runs vite, vitest and tsc on Bun instead of the runner's preinstalled Node.
-      - run: bun --bun run check
+      - &install
+        run: bun install --frozen-lockfile
+      - run: bun --bun run typecheck
+      - run: bun --bun run lint
+      # Not `bun run build`, which would type-check everything a second time.
+      - run: bun --bun x vite build
+
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *bun
+      - *install
+      - run: bun --bun run test

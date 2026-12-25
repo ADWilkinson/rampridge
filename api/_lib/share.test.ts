@@ -260,8 +260,9 @@ describe("GET /api/og", () => {
     const response = await image("?id=Zz9Zz9Zz9Z");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    expect(bytes).toEqual(new Uint8Array(await readFile(publicFile(CARD_FILES.fallback))));
+    // equals, not toEqual, which takes vitest half a second on a 500 KB image.
+    const served = Buffer.from(await response.arrayBuffer());
+    expect(served.equals(await readFile(publicFile(CARD_FILES.fallback)))).toBe(true);
   });
 });
 
