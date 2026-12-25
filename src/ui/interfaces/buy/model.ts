@@ -393,6 +393,20 @@ export function amountRules(platform: BuyPlatform | null, currency: FiatCode, gu
   return rules;
 }
 
+/** Why an accepted trade fell through: shown until the player changes the amount or an offer for it arrives. */
+export interface TradeNote {
+  text: string;
+  /** The amount it was about. */
+  amount: number;
+  /** When it was said (ms). */
+  at: number;
+}
+
+/** Whether a note still holds, given the amount now entered and when the offer on screen arrived (null without one). */
+export function noteHolds(note: TradeNote | null, amount: number, offerAt: number | null): note is TradeNote {
+  return note !== null && note.amount === amount && (offerAt === null || offerAt <= note.at);
+}
+
 /** The pad's number as a plain decimal string Curator accepts ("100", "99.50"). */
 export function fiatAmountText(value: number, currency: FiatCode): string {
   const decimals = fiatDisplayDecimals(currency);

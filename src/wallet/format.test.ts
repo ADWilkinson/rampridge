@@ -3,11 +3,11 @@ import { addressesEqual, formatEth, formatUnitsTruncated, formatUsdc, shortAddre
 
 describe("shortAddress", () => {
   it("shortens a full address", () => {
-    expect(shortAddress("0x1234567890abcdef1234567890abcdef1234abcd")).toBe("0x1234…abcd");
+    expect(shortAddress("0x1234567890abcdef1234567890abcdef1234abcd")).toBe("0x1234...abcd");
   });
 
   it("supports custom lengths", () => {
-    expect(shortAddress("0x1234567890abcdef1234567890abcdef1234abcd", 6, 2)).toBe("0x123456…cd");
+    expect(shortAddress("0x1234567890abcdef1234567890abcdef1234abcd", 6, 2)).toBe("0x123456...cd");
   });
 
   it("handles empty and short values", () => {

@@ -12,8 +12,7 @@ import { canListSellPlatform } from "./platformPolicy";
 import { RECOMMENDED_MIN_SELL_AMOUNT as RECOMMENDED_MIN_CASHOUT_AMOUNT, type SellCapabilities as CashCapabilities, type SellFillStats as CashFillStats, type CurrencyType } from "@zkp2p/sdk";
 import { type SellerClient as CashClient } from "@/peer/sell/sdk";
 import { isMajorCurrency } from "@shared/currencies";
-import { BASE_RPC_URL, PEER_REFERRAL_CODE, PEER_REFERRER } from "@/config";
-import { usdcToNumber } from "./amount";
+import { BASE_RPC_URL, PEER_REFERRAL_CODE, PEER_REFERRER, USDC_DECIMALS } from "@/config";
 import { payeeField, platformName } from "./payees";
 import { singleOrderPolicy } from "./singleOrder";
 import { withSpreadOrders } from "./spreadOrders";
@@ -185,9 +184,17 @@ export async function fetchSellRate(
   };
 }
 
-/** Approximate fiat for a USDC amount at a rate, truncated to cents. An estimate, never a quote. */
+/** Decimals of the rate `estimateReceive` multiplies by. */
+const RATE_DECIMALS = 12;
+
+/**
+ * Approximate fiat for a USDC amount at a rate, truncated to cents. An
+ * estimate, never a quote. Multiplied as integers: 4.35 * 100 is
+ * 434.99999999999994 in floating point, which would truncate to 4.34.
+ */
 export function estimateReceive(amount: bigint, rate: number): number {
-  return Math.floor(usdcToNumber(amount) * rate * 100) / 100;
+  const scaledRate = BigInt(rate.toFixed(RATE_DECIMALS).replace(".", ""));
+  return Number((amount * scaledRate) / 10n ** BigInt(USDC_DECIMALS + RATE_DECIMALS - 2)) / 100;
 }
 
 /** The fill-stats key the SDK uses: `platform:CUR` or a sorted set `platform:EUR+GBP+USD`. */

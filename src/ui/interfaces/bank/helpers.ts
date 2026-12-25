@@ -204,8 +204,10 @@ const STATE_LABELS: Readonly<Record<CashOrderState, string>> = {
   returned: "Closed",
 };
 
-export function stateLabel(state: CashOrderState): string {
-  return STATE_LABELS[state] ?? "Unknown";
+/** An order that has sold in part stays "delivering" between buyers, when nobody holds any of it. */
+export function stateLabel(row: Pick<SellOrderRow, "state" | "pendingAmount">): string {
+  if (row.state === "delivering" && row.pendingAmount === 0n) return "Part filled, waiting for a buyer";
+  return STATE_LABELS[row.state] ?? "Unknown";
 }
 
 export interface PayoutGroup {
@@ -314,7 +316,7 @@ export interface ExamineInput {
 export function examineLines({ row, payouts, payoutsLoading = false, advertised = false, hold = "unknown" }: ExamineInput): string[] {
   const remaining = remainingAmount(row);
   const expired = hold === "expired";
-  const state = expired ? (row.filledAmount > 0n ? "Part filled, a buyer's time ran out" : "A buyer's time ran out") : stateLabel(row.state);
+  const state = expired ? (row.filledAmount > 0n ? "Part filled, a buyer's time ran out" : "A buyer's time ran out") : stateLabel(row);
   const lines = [`${usdcText(remaining)} USDC left of ${usdcText(row.totalAmount)} USDC.`, `${state}.`];
   const filled = [`Filled: ${usdcText(row.filledAmount)} USDC.`];
   if (row.pendingAmount > 0n) filled.push(`${expired ? "Held by an expired buyer" : "Held for a buyer"}: ${usdcText(row.pendingAmount)} USDC.`);
@@ -754,7 +756,7 @@ export function errorButtons(error: Pick<SellFlowError, "recovery">): ErrorButto
         ? [{ kind: "reconcile", label: "Check status" }, { kind: "discard", label: "Start a new order" }]
         : [{ kind: "reconcile", label: "Check status" }];
     case "retryAccessPolicy":
-      return [{ kind: "recover", label: "Finish setup" }];
+      return [{ kind: "recover", label: error.recovery.label }];
     case "editForm":
     case "fundWallet":
       return [{ kind: "dismiss", label: "Edit order" }];

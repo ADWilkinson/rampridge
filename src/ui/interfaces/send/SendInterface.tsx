@@ -47,6 +47,7 @@ import {
   feeView,
   inFlightText,
   initialSendState,
+  mayStillBeTyping,
   releaseHint,
   sendFailure,
   sendReducer,
@@ -372,7 +373,7 @@ function SendForm({ state, dispatch, sender, balance, balanceError, onRetryBalan
 
   // Errors show once they are certain: a bad character at once, a short address only once the player moves on.
   const showRecipientError =
-    recipient.status === "invalid" && (submitted || toBlurred || state.toText.replace(/\s+/g, "").length >= 42 || !/^0x[0-9a-f]*$/i.test(state.toText.replace(/\s+/g, "") || "0x"));
+    recipient.status === "invalid" && (submitted || toBlurred || !mayStillBeTyping(state.toText));
   const amountMessage = amount.status === "invalid" ? amount.message : submitted && amount.status === "empty" ? "Enter an amount to send." : null;
   const recipientMessage = showRecipientError && recipient.status === "invalid" ? recipient.message : submitted && recipient.status === "empty" ? "Enter the address to send to." : null;
 
