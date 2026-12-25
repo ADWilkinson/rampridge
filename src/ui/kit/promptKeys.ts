@@ -46,10 +46,21 @@ export function promptKeyAction(e: PromptKeyEvent, focus: PromptKeyFocus): Promp
 const ACTIVATABLE =
   'button, a[href], summary, select, input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"]';
 
-export function isTextField(el: Element | null): boolean {
+/** Somewhere typed characters go: a text input, not a checkbox or a button. */
+export function isTextField(el: EventTarget | null): boolean {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
   if (el instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image"].includes(el.type);
   return el instanceof HTMLElement && el.isContentEditable;
+}
+
+/**
+ * Whether a key typed with `active` focused belongs in the chat input. A
+ * control the player clicked (a button, a Settings checkbox) keeps focus but
+ * takes no text, so typing goes on to chat; Space still presses it.
+ */
+export function typingGoesToChat(key: string, active: Element | null): boolean {
+  if (key.length !== 1 || isTextField(active)) return false;
+  return !(key === " " && (active instanceof HTMLButtonElement || active instanceof HTMLInputElement));
 }
 
 let tracking = false;
