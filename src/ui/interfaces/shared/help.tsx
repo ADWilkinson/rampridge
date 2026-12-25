@@ -90,7 +90,8 @@ export function orderDetailsText(order: OrderDetailsInput, platformName?: string
   ].join("\n");
 }
 
-async function copyText(text: string): Promise<boolean> {
+/** Copies `text`; false when the browser allows neither way of doing it. */
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -113,6 +114,18 @@ async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Shown when copying was blocked: the whole text, selected with one click, to copy by hand. `what` names it ("this link"). */
+export function CopyFailed({ what, text, className }: { what: string; text: string; className?: string }) {
+  return (
+    <p className={className} role="alert">
+      Couldn't copy. Select {what} and copy it:{" "}
+      <span className="rs-c-white rs-selectable" style={{ WebkitUserSelect: "all", userSelect: "all", overflowWrap: "anywhere" }}>
+        {text}
+      </span>
+    </p>
+  );
 }
 
 /** "Copy order details": puts orderDetailsText on the clipboard and says so. */

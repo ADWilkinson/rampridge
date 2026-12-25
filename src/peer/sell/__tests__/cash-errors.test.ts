@@ -11,6 +11,7 @@ import {
   sellCapabilities,
 } from "../cash";
 import * as spread from "../spread";
+import { spreadRate } from "../spreadRate";
 import { classifySendFailure, provenNotBroadcast, toSellFlowError } from "../errors";
 import { createPendingSellStore, memoryStorage, readLastSellDeposit, rememberLastSellDeposit } from "../persistence";
 import { cashError, mockCashClient, OWNER, plan, PAYPAL_METHOD, userRejection } from "./helpers";
@@ -42,6 +43,14 @@ describe("estimates and ETA", () => {
     expect(client.estimate).toHaveBeenCalledWith({ amount: 1_000_000n, currency: "GBP", platform: "revolut" }, { includeEta: false });
     expect(rate).toEqual({ currency: "GBP", platform: "revolut", rate: 0.7912, asOf: 1, stale: false });
     expect(estimateReceive(125_400_000n, rate.rate)).toBe(99.21);
+  });
+
+  it("truncates to the cent without losing one to rounding", () => {
+    expect(estimateReceive(4_350_000n, 1)).toBe(4.35);
+    expect(estimateReceive(4_359_999n, 1)).toBe(4.35);
+    expect(estimateReceive(100_000_000n, spreadRate(0.79, 25))).toBe(79.19);
+    expect(estimateReceive(1_000_000n, 26_145.5)).toBe(26_145.5);
+    for (let cents = 100; cents < 100_000; cents++) expect(estimateReceive(BigInt(cents) * 10_000n, 1)).toBe(cents / 100);
   });
 
   it("keys fill stats like the SDK and gates liquidity", () => {
