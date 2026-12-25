@@ -151,6 +151,6 @@ export function eoaSender(fork: ForkAccount): TxSender {
   return createExternalSender(
     fork.address,
     { getProvider: async () => provider, switchToBase: async () => undefined },
-    { reader: forkClient as unknown as ChainReader, receiptTimeoutMs: 120_000 },
+    { reader: forkClient as unknown as ChainReader, getAuthorizationToken: async () => null, receiptTimeoutMs: 120_000 },
   );
 }
